@@ -1,6 +1,6 @@
 # Irredeemable
 
-A 3D zombie survival game that runs in the browser. Up to 10 players per server, a new randomly generated building every round.
+A 3D zombie survival game that runs in the browser. Up to 10 players per server hold a boarded-up gas station against 18 zombies. Everyone, living or dead, is a physics ragdoll that has to walk and get up with its own muscles.
 
 ## Play it
 
@@ -17,26 +17,32 @@ then open http://localhost:8000.
 | | Touch | Mouse and keyboard |
 |---|---|---|
 | Body | Left stick: top walks, bottom backs up, sides turn | W A S D and mouse |
-| Arms | Right stick: left side, right side, or middle for both | Hold Q or E and move the mouse |
-| Fire, swing, grab, open | The ring around the right stick | Left and right mouse button |
-| Drop | Buttons above the right stick | Z and X |
+| Arms | Right stick, top left or top right (top middle for both) | Hold Q or E and move the mouse |
+| Legs | Right stick, bottom left or bottom right | Hold R or T and move the mouse |
+| Grab | Point an arm and let go, or press Grab | Let go of Q or E, or press F |
+| Fire, swing, use, throw | The ring around the right stick | Left and right mouse button |
+| Drop or let go | Buttons above the right stick | Z and X |
 | First or third person | View | V |
+
+You can grab doors, boards, crates, walls and zombies. Holding a loose board at a window or door and using it nails it up. Barrels and fuel cans explode.
 
 ## How it works
 
-- **Multiplayer** is peer to peer (WebRTC). The first player to reach a server hosts it and everyone else connects to them. If the host leaves, another player takes over the same building. Players find each other through the free public PeerJS matchmaking server; add `?peer=host:port` to the address to use your own.
+- **Bodies** (`js/doll.js`) are six rigid parts on ball joints. Nothing holds them up or pushes them along: each muscle is a torque between the trunk and one limb, walking is placing the next foot where the fall is heading, and getting up is arms and legs shoving against the floor. The numbers in `TUNE`, `STEP`, `RECOVER` and `RISE` were found by trial and error in simulation, so change them with care.
+- **Multiplayer** is peer to peer (WebRTC). The first player to reach a server hosts it and everyone else connects to them. If the host leaves, another player takes over the same round. Players find each other through the free public PeerJS matchmaking server; add `?peer=host:port` to the address to use your own.
+- **Who simulates what:** you run your own body, the host runs the zombies, and loose objects and doors belong to whoever is closest.
 - **Rounds** end when everyone is dead, or when all zombies are dead and one player is left standing.
-- **Bullets** carry real energy (mass and velocity). Each wall takes some away depending on its material and thickness, so a rifle goes through brick and a pistol stops in wood. The numbers are in `js/items.js` (`GUNS`) and `js/map.js` (`RESIST`).
+- **Bullets** carry real energy (mass and velocity). Each surface takes some away depending on its material and thickness. The numbers are in `js/items.js` (`GUNS`) and `js/map.js` (`RESIST`).
 
 | File | What is in it |
 |---|---|
-| `js/map.js` | Building generator |
-| `js/world.js` | Collision, rays, zombie pathfinding, baked light |
-| `js/body.js` | Characters, wounds, clothes textures |
+| `js/map.js` | The gas station and what is lying around in it |
+| `js/world.js` | Physics world, doors, boards, rays, zombie pathfinding, baked light |
+| `js/doll.js` | The active ragdoll |
+| `js/body.js` | Character shape, wounds, clothes textures |
 | `js/items.js` | Guns, melee weapons, props |
 | `js/game.js` | Players, zombies, combat, rounds, syncing |
-| `js/phys.js` | Rigid bodies and ragdolls |
-| `js/net.js` | Matchmaking and connections |
+| `js/net.js`, `js/pack.js` | Matchmaking, connections, compact poses |
 | `js/input.js`, `js/audio.js`, `js/gfx.js`, `js/main.js` | Joysticks, sound, rendering, menu |
 
-Uses three.js, cannon-es and PeerJS (MIT, in `vendor/`).
+Uses three.js and PeerJS (MIT) and Rapier (Apache 2.0), all in `vendor/`.

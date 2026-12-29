@@ -9,18 +9,24 @@ import { clamp, rand, wrapAngle } from './util.js';
 export const HEAD = 0, BODY = 1, ARML = 2, ARMR = 3, LEGL = 4, LEGR = 5;
 export const HIP = [0.1, 0.63], LEG = 0.63, SH = [0.2, 1.21], HAND = 0.52, HAND_R = 0.082, HEAD_Y = 1.53, HEAD_R = 0.145, BODY_Y = 0.97;
 // Collision groups: membership in the high half, filter in the low half.
-export const G = { WALL: 1, CHAR: 2, PROP: 4, HELD: 8, BITS: 16, DOOR: 32, LIMB: 64 };
+export const G = { WALL: 1, CHAR: 2, PROP: 4, HELD: 8, BITS: 16, DOOR: 32, LIMB: 64, FLOOR: 128 };
+const SOLID = G.WALL | G.FLOOR;
 const grp = (m, f) => ((m << 16) | f) >>> 0;
 export const GROUPS = {
-  wall: grp(G.WALL, 0xffff), char: grp(G.CHAR, G.WALL | G.CHAR | G.LIMB | G.PROP | G.DOOR), limb: grp(G.LIMB, G.WALL | G.CHAR | G.PROP | G.DOOR),
-  prop: grp(G.PROP, G.WALL | G.CHAR | G.LIMB | G.PROP | G.HELD | G.DOOR), held: grp(G.HELD, G.WALL | G.PROP), bits: grp(G.BITS, G.WALL | G.DOOR),
-  door: grp(G.DOOR, G.CHAR | G.LIMB | G.PROP | G.BITS), limp: grp(G.BITS, G.WALL | G.DOOR),
+  wall: grp(G.WALL, 0xffff), floor: grp(G.FLOOR, 0xffff), char: grp(G.CHAR, SOLID | G.CHAR | G.LIMB | G.PROP | G.DOOR), limb: grp(G.LIMB, SOLID | G.CHAR | G.PROP | G.DOOR),
+  prop: grp(G.PROP, SOLID | G.CHAR | G.LIMB | G.PROP | G.HELD | G.DOOR), held: grp(G.HELD, SOLID | G.PROP), bits: grp(G.BITS, SOLID | G.DOOR),
+  door: grp(G.DOOR, G.CHAR | G.LIMB | G.PROP | G.BITS), limp: grp(G.BITS, SOLID | G.DOOR),
+  // A foot in mid-step passes over the ground and small litter, but not through furniture or people.
+  lift: grp(G.LIMB, G.WALL | G.CHAR | G.DOOR),
 };
 // Where each part's frame sits when standing.
 export const REST = [[0, HEAD_Y, 0], [0, BODY_Y, 0], [-SH[0], SH[1], 0], [SH[0], SH[1], 0], [-HIP[0], HIP[1], 0], [HIP[0], HIP[1], 0]];
 const MASS = [3, 24, 3, 3, 8, 8];
 // Learned by trial and error in simulation (see README): how a body places its feet and leans.
-export const TUNE = { kp: 812.677, kd: 0.105, sp: 2087.699, sd: 0.026, max: 500, T: 0.266, Tv: 0.027, fv: 0.486, fe: 0.029, lat: 0.02, lv: 0.211, le: 0.111, lean: 0.011, lerr: 0.147, push: 0.061, pv: -0.025, tuck: 0.702, fd: -0.059, ld: -0.074, ki: 0.134, kl: 0.121, pl: 0.126, kp2: 0.022, co: 0.556 };
+export const TUNE = { kp: 949.293, kd: 0.083, sp: 1997.294, sd: 0.035, max: 412.656, T: 0.272, Tv: 0.029, fv: 0.437, fe: 0.033, lat: 0.008, lv: 0.23, le: 0.088, lean: 0.015, lerr: 0.159, push: 0.041, pv: -0.028, tuck: 0.757, fd: -0.059, ld: -0.078, ki: 0.11, kl: 0.098, pl: 0.094, kp2: 0.021, co: 0.56 };
+// Everyday footwork: how far the hips turn into a sidestep, how much slower a moving body turns, how firmly
+// a standing one steps back to its spot, and how quickly it changes its mind about speed.
+export const STEP = { hip: 0.672, slow: 1.393, turn: 4.526, home: 1.38, near: 0.516, acc: 6.815 };
 export const RECOVER = { kp: 1064.76, kd: 0.11, sp: 3000, sd: 0.022, max: 304.678, T: 0.394, Tv: 0.025, fv: 0.387, fe: 0.007, lat: 0.02, lv: 0.086, le: 0.048, lean: 0.031, lerr: 0.12, push: 0.041, pv: -0.093, tuck: 0.95, fd: -0.038, ld: -0.088, ki: 0.038, kl: 0.132, pl: 0.133, kp2: 0.044, co: 0.56 };
 export const RISE = { a1: 0.449, b1: -0.392, ls: 0.7, as: 0.774, kl: 1130.849, ka: 605.349, ra: 9, kd: 0.046, ml: 217.96, ma: 201.262, hold: 0.25, h: 0.45, u: 0.45 };
 const AX = [3, 4, 5];
@@ -73,26 +79,32 @@ export class Doll {
     if (this.up && (low || P < 0.3)) { this.up = 0; this.gt = 0; this.ready = 0; this.fresh = 0; }
     else if (!this.up && P > 0.5 && (this.ready > RISE.hold || (h > 0.8 && up > 0.75))) {
       // Face whichever way standing straight up from here would leave the chest pointing.
-      this.up = 1; this.calm = 0; this.eff.f = this.eff.s = 0; this.fresh = 1; this.good = 0; const n = a.set(0, 1, 0).applyQuaternion(this.rot[BODY]).clone(); a.set(0, 0, -1).applyQuaternion(qb.setFromUnitVectors(n, UP).multiply(this.rot[BODY])); this.yaw = Math.atan2(-a.x, -a.z);
+      this.up = 1; this.calm = 0; this.eff.f = this.eff.s = 0; this.go = null; this.fresh = 1; this.good = 0; const n = a.set(0, 1, 0).applyQuaternion(this.rot[BODY]).clone(); a.set(0, 0, -1).applyQuaternion(qb.setFromUnitVectors(n, UP).multiply(this.rot[BODY])); this.yaw = Math.atan2(-a.x, -a.z);
       this.stance = this.foot(0, a).distanceTo(this.com) < this.foot(1, X).distanceTo(this.com) ? 0 : 1; this.t = 0;
     }
     if (this.fresh && this.up) { this.good = up > 0.92 && h > 0.88 ? this.good + dt : 0; if (this.good > 0.35) this.fresh = 0; }
-    if (this.up) { if (!this.fresh) this.yaw += clamp(wrapAngle(c.yaw - this.yaw), -dt * 5, dt * 5); qa.setFromAxisAngle(UP, this.yaw); Y.copy(qa); }
+    if (this.up) { if (!this.fresh) {
+        const w = Math.hypot(c.wx, c.wz), sn = Math.sin(c.yaw), cs = Math.cos(c.yaw), f = -c.wx * sn - c.wz * cs, l = -c.wx * cs + c.wz * sn, to = c.yaw + (w > 0.3 ? clamp(f > -0.2 ? Math.atan2(l, Math.max(f, 0)) : Math.atan2(-l, -f), -STEP.hip, STEP.hip) : 0), k = dt * STEP.turn / (1 + STEP.slow * this.cv.length());
+        this.yaw += clamp(wrapAngle(to - this.yaw), -k, k);
+      } qa.setFromAxisAngle(UP, this.yaw); Y.copy(qa); }
     this.muscle(HEAD, this.rel(qb.setFromAxisAngle(a.set(Math.cos(c.yaw), 0, -Math.sin(c.yaw)), clamp(c.look || 0, -0.9, 0.9)).multiply(Y)), 26 * P, 1.6 * P + 0.3, 14);
     if (this.up) this.stand(dt, c, Y, P); else this.rise(dt, c, Y, P);
   }
   armsTo(c, P) {
     if (this.fresh && a.set(0, 1, 0).applyQuaternion(this.rot[BODY]).y < 0.75) { for (let i = 0; i < 2; i++) { const b = e.copy(DOWN).applyQuaternion(qb.copy(this.rot[BODY]).invert()); b.x += (i ? 1 : -1) * 0.35; this.muscle(ARML + i, qc.setFromUnitVectors(FRONT, b.normalize()), RISE.ka * P, RISE.ka * RISE.kd * P + 0.4, RISE.ma * P); } return; }
  for (let i = 0; i < 2; i++) { const t = c.arms?.[i]; if (t) this.muscle(ARML + i, this.rel(t.q), t.k * P, t.d * P + 0.4, (t.max || 60) * P); else this.muscle(ARML + i, qc.identity(), 0, 1.2, 10); } }
-  tucked(i, on) { if (on !== this.tuck[i]) { this.tuck[i] = on; this.feet[i].setCollisionGroups(on ? 0 : GROUPS.limb); } }
+  tucked(i, on) { if (on !== this.tuck[i]) { this.tuck[i] = on; this.feet[i].setCollisionGroups(on ? GROUPS.lift : GROUPS.limb); } }
 
   // Upright: the planted leg's hip steers the trunk, the free leg goes where the fall can be caught.
   stand(dt, c, Y, P) {
     const K = this.fresh ? RECOVER : TUNE, s = this.s, L = LEG * s, V = this.cv, f0 = this.foot(0), f1 = this.foot(1), fwd = X.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw)).clone(), side = X.set(Math.cos(this.yaw), 0, -Math.sin(this.yaw)).clone();
-    const vf = V.dot(fwd), vs = V.dot(side), wf = c.wx * fwd.x + c.wz * fwd.z, ws = c.wx * side.x + c.wz * side.z, want = Math.hypot(wf, ws), w0 = Math.sqrt(9.8 / (0.95 * s));
+    const go = this.go ||= { x: 0, z: 0 }, idle = Math.hypot(c.wx, c.wz) < 0.15; let gx = c.wx, gz = c.wz;
+    if (!idle || this.fresh) this.home = null; else if (this.home || Math.hypot(V.x, V.z) < 0.35) { this.home ||= this.com.clone(); const hx = this.home.x - this.com.x, hz = this.home.z - this.com.z, l = Math.hypot(hx, hz); if (l > 0.9) this.home = null; else { gx = clamp(hx * STEP.home, -STEP.near, STEP.near); gz = clamp(hz * STEP.home, -STEP.near, STEP.near); } }
+    const ax = gx - go.x, az = gz - go.z, al = Math.hypot(ax, az), am = al > STEP.acc * dt ? STEP.acc * dt / al : 1; go.x += ax * am; go.z += az * am;
+    const vf = V.dot(fwd), vs = V.dot(side), wf = go.x * fwd.x + go.z * fwd.z, ws = go.x * side.x + go.z * side.z, want = Math.hypot(wf, ws), w0 = Math.sqrt(9.8 / (0.95 * s));
     // Where the fall is heading, compared with the middle of the feet.
     const mx = (f0.x + f1.x) / 2 - this.com.x - V.x / w0, mz = (f0.z + f1.z) / 2 - this.com.z - V.z / w0, ef = -(mx * fwd.x + mz * fwd.z), es = -(mx * side.x + mz * side.z), split = Math.abs((f0.x - f1.x) * fwd.x + (f0.z - f1.z) * fwd.z), wide = (f1.x - f0.x) * side.x + (f1.z - f0.z) * side.z;
-    const free = !this.fresh && c.legs && (c.legs[0] || c.legs[1]), ok = !this.fresh && want < 0.15 && Math.abs(ef) < (this.calm ? 0.1 : 0.05) && Math.abs(es) < (this.calm ? 0.16 : 0.07) && split < 0.12 && wide > 0.08 && wide < 0.5;
+    const free = !this.fresh && c.legs && (c.legs[0] || c.legs[1]), ok = !this.fresh && idle && want < 0.4 && Math.abs(ef) < (this.calm ? 0.1 : 0.05) && Math.abs(es) < (this.calm ? 0.16 : 0.07) && split < 0.12 && wide > 0.08 && wide < 0.5;
     this.calm = ok && !free ? 1 : 0; this.walk += clamp((this.calm ? 0 : 1) - this.walk, -dt * 6, dt * 6);
     const tl = clamp(wf * K.lean + (wf - vf) * K.lerr, -0.3, 0.35), ts = clamp(ws * K.lean + (ws - vs) * K.lerr, -0.25, 0.25), trunk = X.copy(UP).addScaledVector(fwd, tl).addScaledVector(side, ts).normalize();
     const TW = q().setFromUnitVectors(UP, trunk).multiply(Y), TI = TW.clone().invert();
@@ -101,7 +113,9 @@ export class Doll {
       this.t = 0; this.armsTo(c, P); return;
     }
     // Effort builds while the body is slower than intended, whatever the reason.
-    const I = this.eff; I.f = want > 0.15 ? clamp(I.f + (wf - vf) * dt, -1.2, 1.2) : I.f * 0.95; I.s = want > 0.15 ? clamp(I.s + (ws - vs) * dt, -1.2, 1.2) : I.s * 0.95;
+    // It is remembered as a direction in the world, so turning does not swing it round.
+    const I = this.eff; { const da = wrapAngle(this.yaw - (I.yaw ?? this.yaw)), cc = Math.cos(da), ss = Math.sin(da), f = I.f, l = I.s; I.f = f * cc - l * ss; I.s = l * cc + f * ss; I.yaw = this.yaw; }
+    I.f = want > 0.15 ? clamp(I.f + (wf - vf) * dt, -1.2, 1.2) : I.f * 0.95; I.s = want > 0.15 ? clamp(I.s + (ws - vs) * dt, -1.2, 1.2) : I.s * 0.95;
     // Next step: when time is up, or early if the fall is getting ahead.
     let T_ = K.T - K.Tv * want; const sw = 1 - this.stance; if (this.t > T_ || (this.t > T_ * 0.6 && Math.abs(ef) > 0.4)) { this.stance = sw; this.t = 0; }
     const S = this.stance, W = 1 - S, sn = W ? 1 : -1, k = clamp(this.t / T_, 0, 1), hs = 0.5 * T_;

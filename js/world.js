@@ -6,7 +6,7 @@ import { DEF } from './items.js';
 import * as T from '../vendor/three.min.js';
 import { clamp } from './util.js';
 
-const C = 2, GW = W / C, GD = D / C; // ray hash cells
+const C = 2, GW = Math.ceil(W / C), GD = Math.ceil(D / C); // ray hash cells
 const N = 0.5, NW = W / N, ND = D / N; // navigation cells
 export const DT = 1 / 60;
 export const plankCount = g => (g.planks & 1) + ((g.planks >> 1) & 1) + ((g.planks >> 2) & 1) + ((g.planks >> 3) & 1);
@@ -22,7 +22,7 @@ export class World {
     this.solids = map.boxes.filter(b => b.solid); this.cells = Array.from({ length: GW * GD }, () => []); this.gcells = Array.from({ length: GW * GD }, () => []);
     const fixed = (x0, y0, z0, x1, y1, z1, cyl) => {
       const s = [(x1 - x0) / 2, (y1 - y0) / 2, (z1 - z0) / 2], d = cyl === 1 ? R.ColliderDesc.cylinder(s[1], s[0]) : cyl === 2 ? R.ColliderDesc.cylinder(s[0], s[1]).setRotation(q.setFromAxisAngle(v.set(0, 0, 1), Math.PI / 2)) : cyl === 3 ? R.ColliderDesc.cylinder(s[2], s[0]).setRotation(q.setFromAxisAngle(v.set(1, 0, 0), Math.PI / 2)) : R.ColliderDesc.cuboid(...s);
-      return w.createCollider(d.setTranslation((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2).setFriction(1).setCollisionGroups(GROUPS.wall));
+      return w.createCollider(d.setTranslation((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2).setFriction(1).setCollisionGroups(y1 < 0.35 ? GROUPS.floor : GROUPS.wall));
     };
     this.fixed = fixed; fixed(-20, -2, -20, W + 20, -0.4, D + 20);
     for (const b of this.solids) { b.s = 0; fixed(b.x0, b.y0, b.z0, b.x1, b.y1, b.z1, b.cyl); this.each(b.x0, b.z0, b.x1, b.z1, c => c.push(b)); }

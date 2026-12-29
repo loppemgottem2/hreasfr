@@ -59,6 +59,7 @@ fieldset .dye[aria-pressed=true] { box-shadow: 0 0 0 3px var(--dark), 0 0 0 6px 
 #grab { position: absolute; right: calc(max(18px, env(safe-area-inset-right)) + var(--stick) * 1.22 + 12px); bottom: calc(max(18px, env(safe-area-inset-bottom)) + 8px); width: 74px; height: 74px; border-radius: 50%; font-weight: 700; }
 #cross { position: absolute; left: 50%; top: 50%; width: 5px; height: 5px; margin: -2.5px; border-radius: 50%; background: #fff4e2d0; box-shadow: 0 0 0 1.5px #0009; }
 .locked .stick { opacity: .4; pointer-events: none; }
+@media (max-width: 620px) and (orientation: portrait) { #grab { right: max(18px, env(safe-area-inset-right)); bottom: calc(max(18px, env(safe-area-inset-bottom)) + var(--stick) * 1.22 + 12px); } #drops { bottom: calc(max(18px, env(safe-area-inset-bottom)) + var(--stick) * 1.22 + 98px); } }
 .dead .stick, .dead #cross, .dead #drops, .dead #grab, .locked #grab { display: none; }
 #fade { position: fixed; inset: 0; background: #0d0809; opacity: 0; pointer-events: none; transition: opacity 1.6s; } #fade.on { opacity: 1; }
 #win { position: fixed; inset: 0; display: grid; place-items: center; pointer-events: none; text-align: center; padding: 20px; font: 400 clamp(36px, 9vw, 96px)/1 "Bowlby One", Rubik, sans-serif; text-shadow: 0 4px 0 var(--red), 0 6px 30px #000; } #win strong { font-weight: 400; }
