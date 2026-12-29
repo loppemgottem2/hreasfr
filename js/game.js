@@ -17,6 +17,8 @@ const newArms = () => [0, 1].map(i => ({ sw: null, cool: 0, reach: 0, was: false
 const fwd = (yaw, pitch = 0) => V(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
 const turned = (yaw, pitch) => new T.Quaternion().setFromEuler(new T.Euler(pitch, yaw, 0, 'YXZ'));
 // What can hold on: two hands, and a zombie's mouth.
+// The camera circles you at a distance you choose. Closer than NEAR it slips inside your head.
+const FAR_ = 8, NEAR = 0.9, CURVE = 0.5;
 const HOLDS = [0, 1, 2], MOUTH = [0, -0.06, -0.135];
 const xyz = v => ({ x: v.x, y: v.y, z: v.z }), nums = (a, n) => Array.isArray(a) && a.length === n && a.every(Number.isFinite), alive = o => o.alive;
 const t0 = V(), t1 = V(), t2 = V(), t3 = V(), q0 = new T.Quaternion(), S1 = V(1, 1, 1);
@@ -24,7 +26,7 @@ const t0 = V(), t1 = V(), t2 = V(), t3 = V(), q0 = new T.Quaternion(), S1 = V(1,
 export class Game {
   constructor(canvas) {
     this.gfx = new Gfx(canvas); this.objs = new Map(); this.players = new Map(); this.zoms = []; this.bullets = []; this.grips = new Map(); this.dead = [];
-    this.host = true; this.playing = false; this.first = true; this.time = 0; this.sendT = 0; this.keyPid = new Map(); this.eye = V();
+    this.host = true; this.playing = false; this.zoom = 4; this.first = false; this.time = 0; this.sendT = 0; this.keyPid = new Map(); this.eye = V();
     this.ztex = Array.from({ length: 8 }, (_, i) => paintZombie(i + 1)); this.ptex = new Map();
     this.net = new Net({ intro: () => this.intro(), msg: (k, m) => this.onMsg(k, m), left: k => this.onLeft(k), lost: n => this.onLost(n) });
     this.me = null; this.dots = [0, 1].map(i => { const m = new T.Mesh(new T.SphereGeometry(1, 8, 6), new T.ShaderMaterial({ depthTest: true, vertexShader: 'void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: `void main(){gl_FragColor=vec4(${i ? '1.,.3,.15' : '.1,.6,.75'},1.);}` })); m.visible = false; this.gfx.scene.add(m); return m; });
@@ -60,7 +62,7 @@ export class Game {
   texFor(look) { const k = JSON.stringify(look); if (!this.ptex.has(k)) this.ptex.set(k, paintPlayer(look)); return this.ptex.get(k); }
   addPlayer(pid, look, at, mine) {
     const old = this.players.get(pid); old?.ch?.dispose(); old?.doll?.dispose();
-    const s = at || this.map.spawns[pid % 10], p = { pid, key: 'p' + pid, look: cleanLook(look), x: s.x, y: 1, pz: s.z, yaw: s.yaw ?? rand(-0.6, 0.6) + Math.PI, pitch: 0, vx: 0, vz: 0, alive: true, hp: 100, arms: newArms(), ctl: { yaw: 0, wx: 0, wz: 0, arms: [null, null], legs: null, look: 0 }, struggle: 0, scale: 1, net: newPose(), tyaw: 0, tpitch: 0 };
+    const s = at || this.map.spawns[pid % 10], p = { pid, key: 'p' + pid, look: cleanLook(look), x: s.x, y: 1, pz: s.z, yaw: s.yaw ?? rand(-0.6, 0.6) + Math.PI, pitch: -0.2, vx: 0, vz: 0, alive: true, hp: 100, arms: newArms(), ctl: { yaw: 0, wx: 0, wz: 0, arms: [null, null], legs: null, look: 0 }, struggle: 0, scale: 1, net: newPose(), tyaw: 0, tpitch: 0 };
     if (mine) this.me = p; this.body(p); p.ch = new Char(this.texFor(p.look), this.gfx.scene, true, this.gfx); this.players.set(pid, p); return p;
   }
   removePlayer(pid) { const p = this.players.get(pid); if (!p) return; if (this.host) this.dropAll(p.key); for (const [k, g] of this.grips) if (g.k === p.key || g.id === p.key) this.grips.delete(k); p.ch.dispose(); p.doll?.dispose(); this.dead = this.dead.filter(c => c !== p); this.players.delete(pid); }
@@ -71,7 +73,7 @@ export class Game {
     this.addPlayer(1, this.look, { x: 36.4, z: 41.6, yaw: Math.PI }, true); this.spin = 0;
   }
   async play(online) {
-    this.host = true; this.first = true; this.keep = null;
+    this.host = true; this.zoom = 4; this.first = false; this.keep = null;
     const how = online ? await this.net.join() : 'solo';
     if (how !== 'client') { this.host = true; this.build((Math.random() * 1e9) | 0); this.players.clear(); this.hostPid = 1; this.addPlayer(1, this.look, null, true); }
     this.playing = true; this.spec = null; return how;
@@ -334,25 +336,42 @@ export class Game {
   // ---- you
   steer(me, dt) {
     const held = [0, 1].map(i => this.heldBy(me.key, i)), c = me.ctl, tight = [...this.grips.values()].some(g => g.id === me.key && g.k[0] === 'z');
-    if (input.cam) this.first = !this.first;
-    me.yaw = wrapAngle(me.yaw - input.lookX - input.turn * Math.abs(input.turn) ** 0.4 * 2.5 * dt); me.pitch = clamp(me.pitch - input.lookY, -1.35, 1.25);
-    const f = fwd(me.yaw), sp = input.move > 0 ? 2.6 * input.move * (input.strafe ? 0.88 : 1) : 1.4 * input.move, st = input.strafe * (input.move ? 1.1 : 1.6); c.yaw = me.yaw; c.look = me.pitch * 0.8; c.wx = f.x * sp - f.z * st; c.wz = f.z * sp + f.x * st;
-    if (tight) { me.struggle += dt * (Math.abs(input.move) + Math.abs(input.strafe) + Math.min(2, (Math.abs(input.lookX) + Math.abs(input.turn * dt)) * 12) + input.arm.filter(Boolean).length * 0.4); if (me.struggle > 1.7) { me.struggle = 0; this.act('loose', {}); } } else me.struggle = Math.max(0, me.struggle - dt);
+    this.gaze(me, dt); const body = me.doll.yaw, busy = input.use.some(Boolean) || input.arm.some(Boolean) || input.leg.some(Boolean) || me.arms.some(a => a.want > 0 || a.sw);
+    // me.yaw is where the camera looks, me.face where the body does. The body turns to where it walks, and
+    // only turns to where you look when you are using your hands or feet, or looking out of its eyes.
+    me.aimT = busy ? 1.1 : Math.max(0, (me.aimT || 0) - dt); const mag = Math.min(1, Math.hypot(input.move, input.strafe)), sa = Math.atan2(input.strafe, input.move);
+    // Which way is "forward" is settled when the stick is pushed. Circling the camera afterwards does not
+    // steer: the body walks on, and takes a new heading once the stick itself goes another way.
+    if (this.first || me.aimT > 0 || mag < 0.05 || me.steer === undefined || Math.abs(wrapAngle(sa - me.sa)) > 0.6) { me.steer = me.yaw; me.sa = sa; }
+    const going = wrapAngle(me.steer - sa), g = this.grip(me.key, 1) || this.grip(me.key, 0);
+    me.face ??= me.yaw; if (!me.doll.up || me.doll.fresh) me.face = body; let to = me.face; if (g?.at && Math.hypot(g.at[0] - me.x, g.at[2] - me.pz) > 0.15) to = Math.atan2(-(g.at[0] - me.x), -(g.at[2] - me.pz)); else if (this.first || me.aimT > 0) to = me.yaw; else if (mag > 0.05) to = going;
+    me.face = wrapAngle(me.face + clamp(wrapAngle(to - me.face), -10 * dt, 10 * dt)); const f = fwd(me.face), off = wrapAngle(me.yaw - me.face); let dir = going, sp;
+    // Changing direction it walks round in a curve, slowing down for sharp turns, instead of stepping sideways.
+    if (to === going) { const t = wrapAngle(going - body); dir = body + clamp(t, -CURVE, CURVE); sp = mag * lerp(0.5, 2.6, clamp(1.12 - Math.abs(t) * 0.8, 0, 1)); } else { const fr = Math.cos(wrapAngle(going - me.face)); sp = mag * (fr > 0 ? lerp(1.6, 2.6, fr) : lerp(1.6, 1.4, -fr)); }
+    c.yaw = me.face; c.look = me.pitch * 0.8; c.turn = lerp(c.turn || 0, Math.abs(off) < 2 ? clamp(off, -1.1, 1.1) : 0, 1 - Math.exp(-dt * 10)); c.wx = -Math.sin(dir) * sp; c.wz = -Math.cos(dir) * sp;
+    if (tight) { me.struggle += dt * (Math.abs(input.move) + Math.abs(input.strafe) + Math.min(2, Math.abs(input.lookX) * 12) + input.arm.filter(Boolean).length * 0.4); if (me.struggle > 1.7) { me.struggle = 0; this.act('loose', {}); } } else me.struggle = Math.max(0, me.struggle - dt);
     // what the camera points at
-    const cam = this.gfx.cam, d = fwd(me.yaw, me.pitch), s = this.eye.clone().addScaledVector(d, this.first ? 0.25 : 2.3), wh = this.world.ray(s.x, s.y, s.z, d.x, d.y, d.z, 60); let t = wh ? wh.t : 60;
+    const cam = this.gfx.cam, d = fwd(me.yaw, me.pitch), s = (this.first ? this.eye : this.piv || this.eye).clone().addScaledVector(d, 0.25), wh = this.world.ray(s.x, s.y, s.z, d.x, d.y, d.z, 60); let t = wh ? wh.t : 60;
     for (const e of this.chars()) if (e !== me && e.alive) { const h = e.ch.ray(s, d, t); if (h) t = h.t; } const aim = s.addScaledVector(d, Math.max(t, 1.3)); me.aim = aim;
     c.arms = [0, 1].map(i => this.arm(me, i, aim, held[i], dt));
     // legs: up on the stick lifts the leg forward, sideways swings it out
     const L = input.leg; c.legs = L[0] || L[1] ? L.map(l => { if (!l) return null; const a = clamp(Math.hypot(l.x, l.y), 0, 1) * 1.75; return V(0, -Math.cos(a), 0).addScaledVector(f, Math.sin(a) * l.y / (Math.hypot(l.x, l.y) || 1)).addScaledVector(V(-f.z, 0, f.x), Math.sin(a) * l.x / (Math.hypot(l.x, l.y) || 1)).normalize(); }) : null;
   }
+  // Turning, tilting and zooming the camera. It answers to you alone, never to how the body moves.
+  gaze(me, dt) {
+    me.yaw = wrapAngle(me.yaw - input.lookX - input.turn * 2.5 * dt); me.pitch = clamp(me.pitch - input.lookY, -1.35, 1.25);
+    if (input.cam) { if (this.zoom) { this.back = this.zoom; this.zoom = 0; } else this.zoom = this.back || 3; }
+    if (input.zoom) { const z = this.zoom || (input.zoom > 0 ? NEAR : 0), n = z * Math.exp(input.zoom * 0.16) + input.zoom * 0.05; this.zoom = n < NEAR ? 0 : Math.min(FAR_, n); }
+    this.first = !this.zoom;
+  }
   arm(me, i, aim, held, dt) {
     const a = me.arms[i], st = input.arm[i], gun = held && GUNS[held.kind], weapon = held && (gun || MELEE[held.kind]), g = this.grip(me.key, i);
     a.cool = Math.max(0, a.cool - dt); a.reach = Math.max(0, a.reach - dt); a.kick *= Math.exp(-dt * 9); a.busy = false;
-    const S = t0.copy(me.ch.world(2 + i, [0, 0, 0])), to = a.reach > 0 && a.target ? a.target : aim, d = t1.copy(to).sub(S), ay = me.yaw + clamp(wrapAngle(Math.atan2(-d.x, -d.z) - me.yaw), -1.5, 1.5), ap = Math.atan2(d.y, Math.hypot(d.x, d.z)); let ty, tp, k = 240, dm = 15, max = 95;
+    const S = t0.copy(me.ch.world(2 + i, [0, 0, 0])), to = a.reach > 0 && a.target ? a.target : aim, d = t1.copy(to).sub(S), turn = wrapAngle(Math.atan2(-d.x, -d.z) - me.face), behind = !(a.reach > 0) && Math.abs(turn) > 1.9, ay = me.face + (behind ? 0 : clamp(turn, -1.5, 1.5)), ap = behind ? -0.25 : Math.atan2(d.y, Math.hypot(d.x, d.z)); let ty, tp, k = 240, dm = 15, max = 95;
     if (st) { ty = ay - st.x * 1.5; tp = ap + st.y * 1.5; }
     else if (a.reach > 0 || a.sw) { ty = ay; tp = ap; }
-    else if (gun) { ty = ay; tp = ap; k = 380; dm = 21; max = 130; } else if (held && MELEE[held.kind] && held.kind !== 'plank') { ty = me.yaw - a.side * 0.05; tp = -0.55 + me.pitch * 0.4; } else if (held) { ty = me.yaw + a.side * 0.1; tp = -0.5; k = 130; }
-    else if (g) { ty = me.yaw; tp = g.t === 'o' ? -0.35 : clamp(ap, -0.9, 0.7); k = 150; }
+    else if (gun) { ty = ay; tp = ap; k = 380; dm = 21; max = 130; } else if (held && MELEE[held.kind] && held.kind !== 'plank') { ty = me.face - a.side * 0.05; tp = -0.55 + (behind ? 0 : me.pitch * 0.4); } else if (held) { ty = me.face + a.side * 0.1; tp = -0.5; k = 130; }
+    else if (g) { ty = me.face; tp = g.t === 'o' ? -0.35 : clamp(ap, -0.9, 0.7); k = 150; }
     else return null; // an empty, idle arm just hangs
     if (a.sw) {
       const w = a.sw; w.t += dt; const q = w.t / w.T; max = 190;
@@ -369,7 +388,7 @@ export class Game {
 
   // What an empty hand would take hold of right now.
   reach(me, i) {
-    const st = input.arm[i], at = st ? this.armDir(me, i) : fwd(me.yaw, me.pitch), S = st ? me.ch.world(2 + i, [0, 0, 0]) : this.first ? this.eye : me.ch.world(0, [0, 0, 0]), C = V(me.x, me.y + 0.2, me.pz); let best = null;
+    const st = input.arm[i], at = st ? this.armDir(me, i) : Math.abs(wrapAngle(me.yaw - me.face)) < 0.8 ? fwd(me.yaw, me.pitch) : fwd(me.face, -0.5), S = st ? me.ch.world(2 + i, [0, 0, 0]) : this.first ? this.eye : me.ch.world(0, [0, 0, 0]), C = V(me.x, me.y + 0.2, me.pz); let best = null;
     const see = (p, k) => { const q = p.clone().sub(C), n = q.length() || 1; q.divideScalar(n); const h = this.world.ray(C.x, C.y, C.z, q.x, q.y, q.z, n - 0.12); return !h || h.gate && h.gate === k || h.door && h.door === k; };
     const offer = (kind, ref, p, max, bias, x = {}) => { const l = p.distanceTo(C); if (l > max) return; const q = p.clone().sub(S), g = Math.acos(clamp(q.dot(at) / (q.length() || 1), -1, 1)), flat = Math.hypot(p.x - me.x, p.z - me.pz); if (g > (flat < 0.6 ? 1.2 : 0.75)) return; const s = l * 0.6 + g * 1.7 + bias; if ((!best || s < best.s) && see(p, ref)) best = { s, kind, ref, p, ...x }; };
     for (const o of this.objs.values()) if (!o.held && Math.abs(o.pos.x - me.x) < 2.2 && Math.abs(o.pos.z - me.pz) < 2.2) offer('obj', o, o.vp.clone(), o.d.big ? 1.25 + o.d.half[0] : 1.75, (o.d.weapon ? -0.35 : 0) + (o.d.big ? 0.35 : 0));
@@ -391,10 +410,14 @@ export class Game {
     if (!got) for (const i of [0, 1]) if (this.grip(me.key, i)) this.act('let', { h: i });
   }
   hand(me, i, dt) {
-    const a = me.arms[i], use = input.use[i], edge = use && !a.was; a.was = use; if (!use) a.lock = false;
-    const o = this.heldBy(me.key, i), g = this.grip(me.key, i); a.hover = null;
+    const a = me.arms[i], raw = input.use[i], o = this.heldBy(me.key, i), g = this.grip(me.key, i); let edge = raw && !a.was, use = raw; a.was = raw; if (!raw) a.lock = false; a.hover = null;
+    // Looking elsewhere, the body has to come round first. A tap is remembered until it has.
+    a.want = edge ? 1.7 : Math.max(0, (a.want || 0) - dt); if (!g && (raw || a.want > 0) && !a.held) {
+      const by = Math.abs(wrapAngle(me.yaw - (me.doll.up ? me.doll.yaw : me.face))), t = me.aim && me.aim.clone().sub(this.handPos(me, i)).normalize(); a.late = (a.late || 0) + dt;
+      if (a.late < 1.6 && (by > 1.2 || o && GUNS[o.kind] && !input.arm[i] && t && this.armDir(me, i).dot(t) < 0.95)) use = edge = false; else if (by > 1.2 && !raw) { use = edge = false; a.want = 0; } else { if (a.want > 0) use = edge = true; a.want = 0; }
+    } else a.late = 0;
     if (input.drop[i]) { if (o) this.toss(me, i, o, 1.5); else if (g) this.act('let', { h: i }); return; }
-    if (g) { if (edge) { if (g.t === 'b') { g.pull += 0.35; me.doll.hit(1, fwd(me.yaw).multiplyScalar(-16).toArray()); } else { const f = fwd(me.yaw, 0.15).multiplyScalar(g.t === 'c' ? 48 : g.t === 'o' ? 34 : 20); a.sw = { t: 0.12, T: FIST.time, fist: true }; this.act('let', { h: i, v: g.t === 'w' ? undefined : f.toArray().map(r2) }); } } }
+    if (g) { if (edge) { if (g.t === 'b') { g.pull += 0.35; me.doll.hit(1, fwd(me.face).multiplyScalar(-16).toArray()); } else { const f = fwd(me.face, 0.15).multiplyScalar(g.t === 'c' ? 48 : g.t === 'o' ? 34 : 20); a.sw = { t: 0.12, T: FIST.time, fist: true }; this.act('let', { h: i, v: g.t === 'w' ? undefined : f.toArray().map(r2) }); } } }
     else if (o && GUNS[o.kind]) this.gun(me, i, o, use && !a.lock && (GUNS[o.kind].auto || edge || a.held), edge, dt);
     else if (o && MELEE[o.kind]) {
       if (o.kind === 'plank') { const n = this.nearGate(me); if (n && plankCount(n) < 4) { a.hover = { kind: 'gate', ref: n }; if (edge) { a.lock = true; a.reach = 0.3; a.target = V(n.x, 1.2, n.z); this.act('gate', { g: n.id, op: 'put', h: i }); return; } } }
@@ -409,9 +432,9 @@ export class Game {
     // a box of rounds in one hand feeds the gun in the other
     if (o && o.kind === 'ammo') { const n = this.heldBy(me.key, 1 - i); if (n && GUNS[n.kind] && !a.loading) { a.loading = true; n.res += GUNS[n.kind].mag * 2; play('reload', me.x, me.pz); this.act('load', { o: o.id }); } } else a.loading = false;
   }
-  nearGate(me) { const f = fwd(me.yaw); let b = null, bd = 1.5; for (const g of this.world.gates) { const dx = g.x - me.x, dz = g.z - me.pz, d = Math.hypot(dx, dz); if (d < bd && (dx * f.x + dz * f.z) / (d || 1) > 0.4) { bd = d; b = g; } } return b; }
+  nearGate(me) { const f = fwd(me.face); let b = null, bd = 1.5; for (const g of this.world.gates) { const dx = g.x - me.x, dz = g.z - me.pz, d = Math.hypot(dx, dz); if (d < bd && (dx * f.x + dz * f.z) / (d || 1) > 0.4) { bd = d; b = g; } } return b; }
   toss(me, i, o, speed) {
-    const p = this.handPos(me, i), d = speed > 4 ? fwd(me.yaw, me.pitch + 0.12) : fwd(me.yaw), k = speed > 4 ? speed * Math.min(1.35, 3.4 / Math.sqrt(o.d.mass + 1.5)) + 1.5 : speed, C = V(me.x, me.y + 0.2, me.pz), q = p.clone().sub(C), l = q.length() || 1; q.divideScalar(l);
+    const p = this.handPos(me, i), d = speed > 4 ? fwd(me.yaw, me.pitch + 0.12) : fwd(me.face), k = speed > 4 ? speed * Math.min(1.35, 3.4 / Math.sqrt(o.d.mass + 1.5)) + 1.5 : speed, C = V(me.x, me.y + 0.2, me.pz), q = p.clone().sub(C), l = q.length() || 1; q.divideScalar(l);
     if (this.world.ray(C.x, C.y, C.z, q.x, q.y, q.z, l + 0.1)) p.copy(C).addScaledVector(d, 0.1); if (speed > 4) { me.arms[i].sw = { t: 0.1, T: FIST.time, fist: true }; me.arms[i].hit.clear(); }
     this.act('drop', { o: o.id, p: p.toArray().map(r3), v: [r2(d.x * k + me.vx), r2(d.y * k + 0.8), r2(d.z * k + me.vz)], mag: o.mag, res: o.res }); play('swing', me.x, me.pz, 0.6);
   }
@@ -489,7 +512,7 @@ export class Game {
     const a = me.arms[i]; if (!w) { a.tipP = null; return; }
     const tip = this.handPos(me, i, o ? V(0, w.tip, HAND_Z) : V(0, 0, HAND_Z - 0.06)), mid = o ? this.handPos(me, i, V(0, w.tip * 0.55, HAND_Z)) : null, old = a.tipP; a.tipP = tip.clone(); if (!old || dt <= 0) return;
     const vel = tip.clone().sub(old).divideScalar(dt).sub(V(me.vx, 0, me.vz)), sp = vel.length(), q = a.sw ? a.sw.t / a.sw.T : 0, active = a.sw && q > (o ? 0.42 : 0.34) && sp > 1.6; if (sp > 60 || (!active && sp < (o ? 5.2 : 4.6))) return;
-    const force = active ? clamp(sp / 7, 0.55, 1.15) : clamp(sp / 11, 0.3, 1), dir = active ? fwd(me.yaw, -0.1).lerp(vel.clone().normalize(), 0.4).normalize() : vel.clone().normalize();
+    const force = active ? clamp(sp / 7, 0.55, 1.15) : clamp(sp / 11, 0.3, 1), dir = active ? fwd(me.face, -0.1).lerp(vel.clone().normalize(), 0.4).normalize() : vel.clone().normalize();
     for (const e of this.chars()) {
       if (e === me || !e.ch.mesh.visible || (a.hit.get(e) || 0) > this.time || Math.hypot(e.x - me.x, e.pz - me.pz) > 3) continue;
       let h = null; for (const s of [tip, old.clone().lerp(tip, 0.5), mid]) if (s) { const n = e.ch.near(s); if (n && n.d < (o ? 0.13 : 0.1) && (!h || n.d < h.d)) h = n; } if (!h) continue; a.hit.set(e, this.time + 0.45); this.wound(me, e, h, w, vel, dir, force, o);
@@ -636,18 +659,22 @@ export class Game {
 
   // ---- seeing
   camera(p, dt) {
-    const c = this.gfx.cam; if (c.view?.enabled) c.clearViewOffset(); if (c.fov !== 74) { c.fov = 74; c.updateProjectionMatrix(); } this.viewed = p; const head = p.ch.world(0, [0, 0.04, 0]), d = fwd(p.yaw, p.pitch), h = fwd(p.yaw);
-    if (this.eyeOf !== p || this.eye.distanceToSquared(head) > 4) { this.eye.copy(head); this.eyeOf = p; } else { const k = 1 - Math.exp(-dt * 16), v = 1 - Math.exp(-dt * 9); this.eye.x = lerp(this.eye.x, head.x, k); this.eye.z = lerp(this.eye.z, head.z, k); this.eye.y = lerp(this.eye.y, head.y, v); }
-    if (this.first) { c.position.copy(this.eye).addScaledVector(h, 0.1); }
-    else {
-      const o = this.eye.clone(), r = V(-h.z, 0, h.x), cast = (v, l) => { const n = v.clone().normalize(), q = this.world.ray(o.x, o.y, o.z, n.x, n.y, n.z, l + 0.25); return n.multiplyScalar(q ? Math.max(0, q.t - 0.22) : l); }; o.y += 0.12;
-      o.add(cast(r, 0.42)); o.add(cast(d.clone().negate(), 2.4)); c.position.copy(o);
+    const c = this.gfx.cam, me = this.me; if (c.view?.enabled) c.clearViewOffset(); if (c.fov !== 74) { c.fov = 74; c.updateProjectionMatrix(); } this.viewed = p; const own = p === me || !this.first, yaw = own ? me.yaw : p.yaw, d = fwd(yaw, own ? me.pitch : p.pitch), head = p.ch.world(0, [0, 0.04, 0]), b = p.ch.c;
+    if (this.eyeOf !== p || this.eye.distanceToSquared(head) > 4) { this.eye.copy(head); (this.piv ||= V()).set(b.x, b.y + 0.85, b.z); this.eyeOf = p; } else {
+      const k = 1 - Math.exp(-dt * 16), v = 1 - Math.exp(-dt * 9), s = 1 - Math.exp(-dt * 14); this.eye.x = lerp(this.eye.x, head.x, k); this.eye.z = lerp(this.eye.z, head.z, k); this.eye.y = lerp(this.eye.y, head.y, v);
+      // The middle of the circle glides after the trunk, so a wobbling head does not shake the picture.
+      this.piv.x = lerp(this.piv.x, b.x, s); this.piv.z = lerp(this.piv.z, b.z, s); this.piv.y = lerp(this.piv.y, b.y + 0.85, 1 - Math.exp(-dt * 4));
     }
-    c.lookAt(t0.copy(c.position).add(d)); if (this.shake > 0.01) { this.shake *= Math.exp(-dt * 5); c.rotateZ(rand(-1, 1) * this.shake * 0.05); c.rotateX(rand(-1, 1) * this.shake * 0.04); } c.updateMatrixWorld(); ear.x = p.x; ear.z = p.pz; ear.yaw = p.yaw;
+    if (this.first) { this.gap = 0; c.position.copy(this.eye).addScaledVector(fwd(yaw), 0.1); }
+    else {
+      // Straight back from there, stopping short of walls, floors and ceilings.
+      const o = this.piv, n = t1.copy(d).negate(), q = this.world.ray(o.x, o.y, o.z, n.x, n.y, n.z, this.zoom + 0.25), want = q ? clamp(q.t - 0.22, 0.05, this.zoom) : this.zoom; this.gap = want < (this.gap ?? 0) ? Math.max(want, lerp(this.gap, want, q ? 1 : 1 - Math.exp(-dt * 14))) : lerp(this.gap || 0, want, 1 - Math.exp(-dt * 9)); c.position.copy(o).addScaledVector(n, this.gap);
+    }
+    c.lookAt(t0.copy(c.position).add(d)); if (this.shake > 0.01) { this.shake *= Math.exp(-dt * 5); c.rotateZ(rand(-1, 1) * this.shake * 0.05); c.rotateX(rand(-1, 1) * this.shake * 0.04); } c.updateMatrixWorld(); ear.x = p.x; ear.z = p.pz; ear.yaw = yaw;
   }
   spectate(dt) {
-    this.deadT += dt; const me = this.me, live = [...this.players.values()].filter(p => p.alive); if (input.cam) this.first = !this.first;
-    if (this.deadT < 3 || !live.length) { const b = me.ch.c, c = this.gfx.cam; this.viewed = null; if (c.fov !== 74) { c.fov = 74; c.updateProjectionMatrix(); } const a = me.yaw, y = Math.max(0.4, b.y), d = V(Math.sin(a), 0.75, Math.cos(a)).normalize(), h = this.world.ray(b.x, y, b.z, d.x, d.y, d.z, 3.2); c.position.lerp(V(b.x, y, b.z).addScaledVector(d, h ? Math.max(0.3, h.t - 0.2) : 3), Math.min(1, dt * 3)); c.lookAt(b.x, b.y + 0.2, b.z); me.yaw += input.lookX * -1; return; }
+    this.deadT += dt; const me = this.me, live = [...this.players.values()].filter(p => p.alive); this.gaze(me, dt);
+    if (this.deadT < 3 || !live.length) { const f = this.first, z = this.zoom; this.first = false; this.zoom = Math.max(2.5, z); this.camera(me, dt); this.first = f; this.zoom = z; return; }
     let i = live.findIndex(p => p.pid === this.spec); if (i < 0) i = 0; if (input.next) i = (i + input.next + live.length) % live.length; this.spec = live[i].pid; this.camera(live[i], dt);
   }
   draw(dt) {
@@ -660,7 +687,7 @@ export class Game {
     }
     for (const a of this.world.gates) if (a.planks && seen(t0.set(a.x, 1.2, a.z), 1.6)) for (let i = 0; i < 4; i++) if (a.planks >> i & 1) { const b = boardBox(a, i), tilt = Math.sin(a.id * 7.1 + i * 3.3) * 0.045; solid.compose(t0.set(b[0], b[1], b[2]), q.setFromEuler(e.set(a.ax ? tilt : 0, 0, a.ax ? 0 : tilt)), t1.set(b[3] * 2, 0.2, b[5] * 2)); g.slab(solid, i % 2 ? 0xb9854f : 0xc6935c, gl === a.id && (gq < 0 || gq === i)); }
     g.endItems(); g.panes(this.world.gates);
-    for (const c of this.chars()) { const m = c.ch.mesh; if (!c.alive && !c.still && !c.doll) continue; const near = seen(c.ch.c, 1.2) && c.ch.c.distanceToSquared(cam.position) < 8100; m.layers.mask = near ? 1 : 0; c.ch.u.uHide.value = this.playing && this.first && c === this.viewed ? 1 : 0; c.ch.u.uGlow.value = hz.has(c) ? 0.14 : 0; if (near) { const p = c.ch.c; sh.push([p.x, p.z, 0.95, this.world.low(p.x, p.z)]); } }
+    for (const c of this.chars()) { const m = c.ch.mesh; if (!c.alive && !c.still && !c.doll) continue; const near = seen(c.ch.c, 1.2) && c.ch.c.distanceToSquared(cam.position) < 8100; m.layers.mask = near ? 1 : 0; c.ch.u.uHide.value = this.playing && c === this.viewed && (this.gap || 0) < 0.45 ? 1 : 0; c.ch.u.uGlow.value = hz.has(c) ? 0.14 : 0; if (near) { const p = c.ch.c; sh.push([p.x, p.z, 0.95, this.world.low(p.x, p.z)]); } }
     g.shadows(sh);
     this.dots.forEach((m, i) => { const o = this.playing && this.me.alive && this.heldBy(this.me.key, i); m.visible = false; if (!o || !GUNS[o.kind]) return; const d = this.bore(this.me, i), s = this.handPos(this.me, i, V(0, o.d.muzzle[1] - o.d.grip[1], -0.02)), w = this.world.ray(s.x, s.y, s.z, d.x, d.y, d.z, 45); let t = w ? w.t : 45; for (const z of this.zoms) if (z.alive) { const h = z.ch.ray(s, d, t); if (h) t = h.t; } if (t < 0.6) return; s.addScaledVector(d, t - 0.02); m.position.copy(s); m.scale.setScalar(0.0032 * s.distanceTo(cam.position) + 0.004); m.visible = true; });
     g.update(dt); g.render(this.viewed?.ch.c || this.me.ch.c);

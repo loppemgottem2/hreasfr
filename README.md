@@ -16,13 +16,14 @@ then open http://localhost:8000.
 
 | | Touch | Mouse and keyboard |
 |---|---|---|
-| Body | Left stick: top walks, bottom backs up, sides turn | W A S D and mouse |
+| Body | Left stick: push where you want to go | W A S D |
+| Camera | Drag the view to swing it around you, pinch to zoom | Mouse, scroll to zoom |
 | Arms | Right stick, top left or top right (top middle for both) | Hold Q or E and move the mouse |
 | Legs | Right stick, bottom left or bottom right | Hold R or T and move the mouse |
 | Grab | Point an arm and let go, or press Grab | Let go of Q or E, or press F |
 | Fire, swing, use, throw | The ring around the right stick | Left and right mouse button |
 | Drop or let go | Buttons above the right stick | Z and X |
-| First or third person | View | V |
+| First or third person | View, or zoom all the way in | V, or zoom all the way in |
 
 You can grab doors, boards, crates, walls and zombies. Holding a loose board at a window or door and using it nails it up. Barrels and fuel cans explode.
 

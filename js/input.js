@@ -1,18 +1,18 @@
 // Two on-screen joysticks plus mouse and keyboard.
-// Left stick: walk and turn. Right stick: the four limbs. Where a finger lands picks the limb (top left arm,
+// Left stick: walk, in whatever direction the camera looks. Dragging the view swings the camera, pinching or scrolling zooms. Right stick: the four limbs. Where a finger lands picks the limb (top left arm,
 // top right arm, bottom left leg, bottom right leg, middle column = both), dragging then moves it.
 // Letting go of an arm takes hold of whatever it points at. The ring fires, swings and uses.
 import { clamp } from './util.js';
 
 export const input = {
-  move: 0, turn: 0, strafe: 0, lookX: 0, lookY: 0,
+  move: 0, turn: 0, strafe: 0, lookX: 0, lookY: 0, zoom: 0, // zoom: above 0 is further away
   arm: [null, null], leg: [null, null], // {x, y} in -1..1 while that limb is being steered
   use: [false, false], let: [false, false], drop: [false, false], grab: false, cam: false, next: 0, locked: false, touch: false,
 };
 const $ = id => document.getElementById(id);
 let body, pad, bodyNub, padNub, ringL, ringR, zones, canvas;
 const keys = new Set(), KEYED = { KeyQ: 0, KeyE: 1, KeyR: 2, KeyT: 3 };
-let B = null, looks = new Map(), fingers = new Map(), mouseUse = [false, false], keyLimb = [0, 1, 2, 3].map(() => ({ x: 0, y: 0 }));
+let B = null, pinch = 0, looks = new Map(), fingers = new Map(), mouseUse = [false, false], keyLimb = [0, 1, 2, 3].map(() => ({ x: 0, y: 0 }));
 
 function bodyAt(e) {
   const r = body.getBoundingClientRect(), k = r.width / 2; let x = (e.clientX - r.left - k) / (k * 0.8), y = (e.clientY - r.top - k) / (k * 0.8);
@@ -34,6 +34,9 @@ function refresh() {
   padNub.style.transform = lead && lead.limbs.length ? `translate(${lead.nx * 208}%, ${lead.ny * 208}%)` : ''; padNub.hidden = !(lead && lead.limbs.length); pad.classList.toggle('on', !!lead); zones.forEach((z, i) => z.classList.toggle('on', lit.has(i)));
 }
 
+// How far apart two fingers on the view are.
+const spread = () => { const [a, b] = looks.values(); return b ? Math.hypot(a.x - b.x, a.y - b.y) : 0; };
+
 export function initInput(cv) {
   canvas = cv; body = $('body'); pad = $('arms'); bodyNub = $('bodyNub'); padNub = $('armNub'); ringL = $('ringL'); ringR = $('ringR'); zones = [0, 1, 2, 3].map(i => $('zone' + i));
   const hold = (el, down, move, up) => {
@@ -45,14 +48,15 @@ export function initInput(cv) {
   hold(pad, e => { const p = {}; fingers.set(e.pointerId, p); padAt(p, e, true); }, e => { const p = fingers.get(e.pointerId); if (p) padAt(p, e); }, e => { const p = fingers.get(e.pointerId); if (!p) return; fingers.delete(e.pointerId); if (e.type === 'pointerup' && !p.fired) for (const i of p.limbs) if (i < 2) input.let[i] = true; });
   hold(canvas, e => {
     if (e.pointerType === 'mouse') { if (input.locked || document.pointerLockElement) { mouseUse[e.button === 2 ? 1 : 0] = true; return; } if (document.body.classList.contains('playing')) try { const q = canvas.requestPointerLock?.(); q?.catch?.(() => {}); } catch { /* dragging still looks around */ } }
-    looks.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, t: performance.now() });
+    looks.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, t: performance.now() }); pinch = spread();
   }, e => {
     if (document.pointerLockElement) return;
-    const l = looks.get(e.pointerId); if (!l) return; const k = e.pointerType === 'mouse' ? 0.004 : 0.0062; mouse((e.clientX - l.x) * k, (e.clientY - l.y) * k); l.x = e.clientX; l.y = e.clientY;
+    const l = looks.get(e.pointerId); if (!l) return; const k = e.pointerType === 'mouse' ? 0.004 : 0.0062; const dx = e.clientX - l.x, dy = e.clientY - l.y; l.x = e.clientX; l.y = e.clientY; if (looks.size < 2) return mouse(dx * k, dy * k); const n = spread(); input.zoom += (pinch - n) / 45; pinch = n; for (const q of looks.values()) q.t = 0;
   }, e => {
     if (e.pointerType === 'mouse' && document.pointerLockElement) { mouseUse[e.button === 2 ? 1 : 0] = false; }
-    const l = looks.get(e.pointerId); if (l && e.type === 'pointerup' && performance.now() - l.t < 260 && Math.abs(e.clientX - l.sx) < 12) input.next = e.clientX < innerWidth / 2 ? -1 : 1; looks.delete(e.pointerId);
+    const l = looks.get(e.pointerId); if (l && e.type === 'pointerup' && performance.now() - l.t < 260 && Math.abs(e.clientX - l.sx) < 12) input.next = e.clientX < innerWidth / 2 ? -1 : 1; looks.delete(e.pointerId); pinch = spread();
   });
+  canvas.addEventListener('wheel', e => { e.preventDefault(); input.zoom += clamp(e.deltaY * (e.deltaMode ? 30 : 1) / 100, -3, 3); }, { passive: false });
   const mouse = (dx, dy) => { let any = false; for (const k in KEYED) if (keys.has(k)) { any = true; const l = keyLimb[KEYED[k]]; l.x = clamp(l.x + dx * 0.9, -1, 1); l.y = clamp(l.y + dy * 0.9, -1, 1); } if (!any) { input.lookX += dx; input.lookY += dy; } };
   document.addEventListener('mousemove', e => { if (document.pointerLockElement) mouse(clamp(e.movementX, -200, 200) * 0.0024, clamp(e.movementY, -200, 200) * 0.0024); });
   document.addEventListener('pointerlockchange', () => { input.locked = !!document.pointerLockElement; if (!input.locked) mouseUse = [false, false]; document.body.classList.toggle('locked', input.locked); });
@@ -73,10 +77,10 @@ export function initInput(cv) {
 export function readInput() {
   const k = (...c) => (c.some(x => keys.has(x)) ? 1 : 0), dz = v => (Math.abs(v) < 0.14 ? 0 : (v - Math.sign(v) * 0.14) / 0.86);
   input.move = clamp((B ? -dz(B.y) : 0) + k('KeyW', 'ArrowUp') - k('KeyS', 'ArrowDown'), -1, 1);
-  input.turn = clamp((B ? dz(B.x) : 0) + k('ArrowRight') - k('ArrowLeft'), -1, 1); input.strafe = k('KeyD') - k('KeyA');
+  input.turn = k('ArrowRight') - k('ArrowLeft'); input.strafe = clamp((B ? dz(B.x) : 0) + k('KeyD') - k('KeyA'), -1, 1); input.zoom += (k('KeyO') - k('KeyI')) * 0.12;
   const L = [null, null, null, null], use = [mouseUse[0] || !!k('Space'), mouseUse[1] || !!k('KeyG', 'Space')];
   for (const p of fingers.values()) { for (const i of p.limbs) L[i] = { x: p.dx, y: -p.dy }; for (const i of p.use) use[i] = true; }
   for (const c in KEYED) if (keys.has(c)) L[KEYED[c]] = { x: keyLimb[KEYED[c]].x, y: -keyLimb[KEYED[c]].y };
   input.arm = [L[0], L[1]]; input.leg = [L[2], L[3]]; input.use = use; ringL.classList.toggle('on', use[0]); ringR.classList.toggle('on', use[1]);
 }
-export function endInput() { input.lookX = input.lookY = 0; input.drop = [false, false]; input.let = [false, false]; input.cam = input.grab = false; input.next = 0; }
+export function endInput() { input.lookX = input.lookY = input.zoom = 0; input.drop = [false, false]; input.let = [false, false]; input.cam = input.grab = false; input.next = 0; }
