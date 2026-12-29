@@ -54,7 +54,8 @@ function skin(iso, h) {
 const smooth = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
 // Which limb a point belongs to and how strongly: the skin stretches across shoulders and hips.
 function weight(p) {
-  if (p[1] > 1.3 && Math.abs(p[0]) < 0.17) return [0, smooth(1.3, 1.4, p[1])];
+  if (p[1] > 1.3 && Math.abs(p[0]) < 0.17) return [0, smooth(1.255, 1.4, p[1])];
+  if (p[1] > 1.255 && Math.abs(p[0]) < 0.15) return [0, smooth(1.255, 1.4, p[1]) * (1 - smooth(0.09, 0.15, Math.abs(p[0])))];
   const s = p[0] < 0 ? -1 : 1, l = limbs(s), k = s > 0 ? 1 : 0, along = (a, b) => ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / Math.hypot(b[0] - a[0], b[1] - a[1]);
   const da = cone(p, ...l.arm, 0.08, 0.07), dt = cone(p, [0, 0.74], [0, 1.1], 0.158, 0.17, 1.22);
   const wa = smooth(-0.055, 0.1, along(...l.arm) + (dt - da) * 0.25) * (p[1] > 0.8 && da < 0.05 ? 1 : 0), wl = smooth(-0.075, 0.085, along(...l.leg)) * (Math.abs(p[0]) < 0.24 && p[1] < 0.78 ? 1 : 0);
@@ -77,7 +78,7 @@ function build(layers) {
   const g = new T.BufferGeometry(), at = (n, a, s) => g.setAttribute(n, new T.BufferAttribute(new Float32Array(a), s)); at('position', pos, 3); at('normal', nor, 3); at('wt', wt, 3); g.setIndex(idx); return g;
 }
 
-export const SKIN = `attribute vec3 wt; uniform mat4 uB[6]; mat4 bone(float p){ return p < .5 ? uB[0] : p < 1.5 ? uB[1] : p < 2.5 ? uB[2] : p < 3.5 ? uB[3] : p < 4.5 ? uB[4] : uB[5]; } mat4 skinM(){ return wt.y > .999 ? bone(wt.x) : uB[1] * (1. - wt.y) + bone(wt.x) * wt.y; }`;
+export const SKIN = `attribute vec3 wt; uniform mat4 uB[7]; mat4 bone(float p){ return p < .5 ? uB[0] : p < 1.5 ? uB[1] : p < 2.5 ? uB[2] : p < 3.5 ? uB[3] : p < 4.5 ? uB[4] : uB[5]; } mat4 skinM(){ return wt.y > .999 ? bone(wt.x) : wt.x < .5 ? (wt.y < .5 ? uB[1] * (1. - wt.y * 2.) + uB[6] * wt.y * 2. : uB[6] * (2. - wt.y * 2.) + uB[0] * (wt.y * 2. - 1.)) : uB[1] * (1. - wt.y) + bone(wt.x) * wt.y; }`;
 const VERT = SKIN + `varying vec3 vL, vW, vN, vM; varying vec3 vP;
 void main(){ mat4 m = skinM(); vL = position; vM = normal; vP = wt; vec4 w = m * vec4(position, 1.); vW = w.xyz; vN = normalize(mat3(m) * normal); gl_Position = projectionMatrix * viewMatrix * w; }`;
 const FRAG = LIT + /* glsl */`
@@ -117,11 +118,11 @@ void main(){
   gl_FragColor = vec4(fogged(c, vW), 1.);
 }`;
 
-const m4 = new T.Matrix4(), va = V(0, 0, 0), vb = V(0, 0, 0), vc = V(0, 0, 0), S1 = V(1, 1, 1);
+const NECK_Y = HEAD_Y - 0.18, qn = new T.Quaternion(), m4 = new T.Matrix4(), va = V(0, 0, 0), vb = V(0, 0, 0), vc = V(0, 0, 0), S1 = V(1, 1, 1);
 export class Char {
   constructor(tex, scene, layered, gfx) {
     GEO ||= { full: build(true), skin: build(false) };
-    this.mats = REST.map(() => new T.Matrix4()); this.inv = REST.map(() => new T.Matrix4()); this.bone = REST.map(() => new T.Matrix4()); this.marks = []; this.c = V(0, 0, 0); this.scene = scene; this.s = 1;
+    this.mats = REST.map(() => new T.Matrix4()); this.inv = REST.map(() => new T.Matrix4()); this.bone = [...REST, 0].map(() => new T.Matrix4()); /* the seventh is the neck */ this.marks = []; this.c = V(0, 0, 0); this.scene = scene; this.s = 1;
     const four = () => Array.from({ length: MAXM }, () => new T.Vector4());
     this.u = { ...U, uT: { value: tex }, uB: { value: this.bone }, uN: { value: 0 }, uHide: { value: 0 }, uGlow: { value: 0 }, uMA: { value: four() }, uMB: { value: four() } };
     this.mesh = new T.Mesh(layered ? GEO.full : GEO.skin, new T.ShaderMaterial({ uniforms: this.u, vertexShader: VERT, fragmentShader: FRAG, side: layered ? T.DoubleSide : T.FrontSide }));
@@ -144,6 +145,8 @@ export class Char {
       else this.mats[i].compose(pos[i], rot[i], vc);
       this.inv[i].copy(this.mats[i]).invert(); this.bone[i].multiplyMatrices(this.mats[i], IBIND[i]);
     }
+    // The neck turns and leans halfway between the chest and the head, so it bends along instead of wringing.
+    va.set(0, NECK_Y - BODY_Y, 0).applyMatrix4(this.mats[1]).add(vb.set(0, NECK_Y - HEAD_Y, 0).applyMatrix4(this.mats[0])).multiplyScalar(0.5); this.bone[6].compose(va, qn.copy(rot[1]).slerp(rot[0], 0.5), vc).multiply(m4.makeTranslation(0, -NECK_Y, 0));
     this.c.copy(pos[1]);
   }
   // Ray against every part. Returns { t, t1, part, lp, lp1, ld } with lp and ld in part space.

@@ -9,15 +9,17 @@ import { clamp, rand, wrapAngle } from './util.js';
 export const HEAD = 0, BODY = 1, ARML = 2, ARMR = 3, LEGL = 4, LEGR = 5;
 export const HIP = [0.1, 0.63], LEG = 0.63, SH = [0.2, 1.21], HAND = 0.52, HAND_R = 0.082, HEAD_Y = 1.53, HEAD_R = 0.145, BODY_Y = 0.97;
 // Collision groups: membership in the high half, filter in the low half.
-export const G = { WALL: 1, CHAR: 2, PROP: 4, HELD: 8, BITS: 16, DOOR: 32, LIMB: 64, FLOOR: 128 };
+export const G = { WALL: 1, CHAR: 2, PROP: 4, HELD: 8, BITS: 16, DOOR: 32, LIMB: 64, FLOOR: 128, DEAD: 256 };
 const SOLID = G.WALL | G.FLOOR;
 const grp = (m, f) => ((m << 16) | f) >>> 0;
 export const GROUPS = {
-  wall: grp(G.WALL, 0xffff), floor: grp(G.FLOOR, 0xffff), char: grp(G.CHAR, SOLID | G.CHAR | G.LIMB | G.PROP | G.DOOR), limb: grp(G.LIMB, SOLID | G.CHAR | G.PROP | G.DOOR),
+  wall: grp(G.WALL, 0xffff), floor: grp(G.FLOOR, 0xffff), char: grp(G.CHAR, SOLID | G.CHAR | G.LIMB | G.PROP | G.DOOR | G.DEAD), arm: grp(G.LIMB, SOLID | G.CHAR | G.LIMB | G.PROP | G.DOOR | G.DEAD),
+  // Legs wade through the dead, or every body on the floor would trip everyone.
+  leg: grp(G.LIMB, SOLID | G.CHAR | G.LIMB | G.PROP | G.DOOR),
   prop: grp(G.PROP, SOLID | G.CHAR | G.LIMB | G.PROP | G.HELD | G.DOOR), held: grp(G.HELD, SOLID | G.PROP), bits: grp(G.BITS, SOLID | G.DOOR),
-  door: grp(G.DOOR, G.CHAR | G.LIMB | G.PROP | G.BITS), limp: grp(G.BITS, SOLID | G.DOOR),
+  door: grp(G.DOOR, G.CHAR | G.LIMB | G.PROP | G.BITS | G.DEAD), limp: grp(G.DEAD, SOLID | G.DOOR | G.DEAD | G.CHAR | G.LIMB),
   // A foot in mid-step passes over the ground and small litter, but not through furniture or people.
-  lift: grp(G.LIMB, G.WALL | G.CHAR | G.DOOR),
+  lift: grp(G.LIMB, G.WALL | G.CHAR | G.LIMB | G.DOOR),
 };
 // Where each part's frame sits when standing.
 export const REST = [[0, HEAD_Y, 0], [0, BODY_Y, 0], [-SH[0], SH[1], 0], [SH[0], SH[1], 0], [-HIP[0], HIP[1], 0], [HIP[0], HIP[1], 0]];
@@ -30,6 +32,17 @@ export const STEP = { hip: 0.672, slow: 1.393, turn: 4.526, home: 1.38, near: 0.
 export const RECOVER = { kp: 1227.574, kd: 0.11, sp: 4607.04, sd: 0.038, max: 238.138, T: 0.394, Tv: 0.035, fv: 0.377, fe: 0.006, lat: 0.02, lv: 0.074, le: 0.056, lean: 0.022, lerr: 0.136, push: 0.059, pv: -0.064, tuck: 0.906, fd: -0.029, ld: -0.09, ki: 0.061, kl: 0.134, pl: 0.116, kp2: 0.031, co: 0.779 };
 export const RISE = { a1: 0.293, b1: -0.327, ls: 0.712, as: 0.578, kl: 709.733, ka: 612.123, ra: 13.623, kd: 0.057, ml: 196.842, ma: 132.618, hold: 0.29, h: 0.398, u: 0.283 };
 export const SETTLE = { spin: 9, time: 0.2, kd: 5 };
+// How far a neck goes: turning, nodding and tipping sideways, in radians.
+export const NECK = { turn: 0.95, nod: 0.75, tip: 0.5 };
+// Choosing a foot and where to put it: the gap kept between the feet; what a stretch, a crossed leg and lifting the
+// loaded leg count against a choice; how much better using the same leg again (keep) or changing over mid-step
+// (late, after cut) must be; waiting for a foot to touch down, hurrying when falling, arms swinging and balancing.
+export const PLAN = { gap: 0.15, reach: 1.5, cross: 1.5, load: 0.2, keep: 0.25, late: 0.3, cut: 0.4, wait: 0.05, hurry: 0.4, swing: 0.7, fling: 0.8 };
+// Shoulders sit inside the chest, so an upper arm ignores its own trunk. Everything else on a body is solid
+// to everything else, on that body or another.
+const own = new Map(), trunkOf = new Map();
+export const HOOKS = { filterContactPair: (a, b) => { const x = trunkOf.get(a), y = trunkOf.get(b); return x !== undefined && own.get(b) === x || y !== undefined && own.get(a) === y ? null : 1; }, filterIntersectionPair: () => true };
+let dolls = 0;
 const AX = [3, 4, 5];
 // The JS wrapper leaves motors off generic joints; the engine underneath has them.
 const motor = (j, kp, kd, max) => { for (const x of AX) { j.rawSet.jointConfigureMotorPosition(j.handle, x, 0, kp, kd); j.rawSet.jointSetMotorMaxForce(j.handle, x, max); } };
@@ -41,20 +54,23 @@ export class Doll {
     this.w = world; this.s = scale; this.bodies = []; this.joints = []; this.cols = []; this.feet = [];
     this.power = 1; this.stun = 0; this.kin = false; this.st = 0; this.t = 0; this.stance = 0; this.up = 0; this.calm = 0; this.vel = v(); this.com = v(); this.cv = v(); this.tuck = [false, false]; this.walk = 0; this.cmd = Array.from({ length: 6 }, q); this.gt = 0; this.yaw = yaw; this.fresh = 0; this.eff = { f: 0, s: 0 };
     this.pos = Array.from({ length: 6 }, v); this.rot = Array.from({ length: 6 }, q); this.p0 = Array.from({ length: 6 }, v); this.r0 = Array.from({ length: 6 }, q);
-    const Y = qa.setFromAxisAngle(UP, yaw).clone(), s = scale;
+    const Y = qa.setFromAxisAngle(UP, yaw).clone(), s = scale, me = ++dolls;
     for (let i = 0; i < 6; i++) {
       const r = REST[i], o = a.set(r[0] * s, r[1] * s + 0.005, r[2] * s).applyQuaternion(Y), rot = Y.clone();
       if (i === ARML || i === ARMR) rot.multiply(qb.setFromAxisAngle(RIGHT, -1.4));
       const body = world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(o.x + x, o.y, o.z + z).setRotation(rot).setLinearDamping(0.02).setAngularDamping(0.3).setCanSleep(false));
-      const add = (desc, m) => { const k = world.createCollider(desc.setMass(m * s ** 3).setCollisionGroups(i < 2 ? GROUPS.char : GROUPS.limb).setFriction(1).setRestitution(0), body); this.cols.push(k); return k; };
+      const add = (desc, m) => { const k = world.createCollider(desc.setMass(m * s ** 3).setCollisionGroups(i < 2 ? GROUPS.char : i < 4 ? GROUPS.arm : GROUPS.leg).setFriction(1).setRestitution(0), body); this.cols.push(k); return k; };
       if (i === HEAD) add(R.ColliderDesc.ball(HEAD_R * s), MASS[0]);
-      else if (i === BODY) add(R.ColliderDesc.capsule(0.17 * s, 0.155 * s), MASS[1]);
-      else if (i < 4) { add(R.ColliderDesc.capsule(0.15 * s, 0.066 * s).setTranslation(0, 0, -0.22 * s).setRotation(qb.setFromAxisAngle(RIGHT, Math.PI / 2)), MASS[i] * 0.7); add(R.ColliderDesc.ball(HAND_R * s).setTranslation(0, 0, -HAND * s), MASS[i] * 0.3); }
+      else if (i === BODY) trunkOf.set(add(R.ColliderDesc.capsule(0.17 * s, 0.155 * s), MASS[1]).handle, me);
+      else if (i < 4) {
+        const tube = (z, m) => add(R.ColliderDesc.capsule(0.07 * s, 0.066 * s).setTranslation(0, 0, z * s).setRotation(qb.setFromAxisAngle(RIGHT, Math.PI / 2)), m), k = tube(-0.14, MASS[i] * 0.35); tube(-0.3, MASS[i] * 0.35); k.setActiveHooks(R.ActiveHooks.FILTER_CONTACT_PAIRS); own.set(k.handle, me); add(R.ColliderDesc.ball(HAND_R * s).setTranslation(0, 0, -HAND * s), MASS[i] * 0.3); }
       else { add(R.ColliderDesc.capsule(0.15 * s, 0.075 * s).setTranslation(0, -0.26 * s, 0), MASS[i] * 0.85); this.feet.push(add(R.ColliderDesc.roundCylinder(0.06 * s, 0.062 * s, 0.024 * s).setTranslation(0, (-LEG + 0.084) * s, 0), MASS[i] * 0.15)); }
       this.bodies.push(body);
     }
-    const B = this.bodies[BODY], join = (i, x1, y1, y2) => { const j = world.createImpulseJoint(R.JointData.spherical({ x: x1 * s, y: y1 * s, z: 0 }, { x: 0, y: y2 * s, z: 0 }), B, this.bodies[i], true); j.setContactsEnabled(false); for (const x of AX) j.rawSet.jointConfigureMotorModel(j.handle, x, 1); this.joints[i] = j; };
+    const B = this.bodies[BODY], join = (i, x1, y1, y2) => { const j = world.createImpulseJoint(R.JointData.spherical({ x: x1 * s, y: y1 * s, z: 0 }, { x: 0, y: y2 * s, z: 0 }), B, this.bodies[i], true); j.setContactsEnabled(i === ARML || i === ARMR); for (const x of AX) j.rawSet.jointConfigureMotorModel(j.handle, x, 1); this.joints[i] = j; };
     join(HEAD, 0, HEAD_Y - BODY_Y - 0.18, -0.18);
+    // Ligaments: the neck stops before it could wring itself round, awake, knocked out or dead.
+    { const j = world.createImpulseJoint(R.JointData.generic({ x: 0, y: (HEAD_Y - BODY_Y - 0.18) * s, z: 0 }, { x: 0, y: -0.18 * s, z: 0 }, { x: 1, y: 0, z: 0 }, 0), B, this.bodies[HEAD], true); j.setContactsEnabled(false); for (const [x, l] of [[3, NECK.nod], [4, NECK.turn], [5, NECK.tip]]) j.rawSet.jointSetLimits(j.handle, x, -l, l); this.lig = j; }
     for (const i of [2, 3]) join(i, REST[i][0], SH[1] - BODY_Y, 0);
     for (const i of [4, 5]) join(i, REST[i][0], HIP[1] - BODY_Y, 0);
     this.mass = this.bodies.reduce((m, k) => m + k.mass(), 0);
@@ -94,14 +110,18 @@ export class Doll {
         const w = Math.hypot(c.wx, c.wz), sn = Math.sin(c.yaw), cs = Math.cos(c.yaw), f = -c.wx * sn - c.wz * cs, l = -c.wx * cs + c.wz * sn, to = c.yaw + (w > 0.3 ? clamp(f > -0.2 ? Math.atan2(l, Math.max(f, 0)) : Math.atan2(-l, -f), -STEP.hip, STEP.hip) : 0), k = dt * STEP.turn / (1 + STEP.slow * this.cv.length());
         this.yaw += clamp(wrapAngle(to - this.yaw), -k, k);
       } qa.setFromAxisAngle(UP, this.yaw); Y.copy(qa); }
-    if (this.up || c.jaw) { const y = c.yaw + (c.turn || 0), k = c.jaw ? 2.4 : 1; this.muscle(HEAD, this.rel(qb.setFromAxisAngle(a.set(Math.cos(y), 0, -Math.sin(y)), clamp(c.look || 0, -0.9, 0.9)).multiply(qn.setFromAxisAngle(UP, c.turn || 0)).multiply(Y)), 26 * P * k, 1.6 * P * k + 0.3, 14 * k); }
+    if (this.up || c.jaw) {
+      // The head looks where it is told, but only as far as the neck goes from wherever the chest points.
+      const f = a.set(0, 0, -1).applyQuaternion(this.rot[BODY]), by = Math.hypot(f.x, f.z) > 0.3 ? Math.atan2(-f.x, -f.z) : c.yaw, far = NECK.turn * 0.85, y = by + clamp(wrapAngle(c.yaw + (c.turn || 0) - by), -far, far), k = c.jaw ? 2.4 : 1;
+      this.muscle(HEAD, this.rel(qb.setFromAxisAngle(a.set(Math.cos(y), 0, -Math.sin(y)), clamp(c.look || 0, -0.65, 0.65)).multiply(qn.setFromAxisAngle(UP, y))), 26 * P * k, 1.6 * P * k + 0.3, 14 * k);
+    }
     else this.muscle(HEAD, qb.identity(), 20 * P, 1.6 * P + 0.3, 12); // on the floor the neck just follows the back
     if (this.up) this.stand(dt, c, Y, P); else this.rise(dt, c, Y, P);
   }
   armsTo(c, P) {
     if (this.fresh && a.set(0, 1, 0).applyQuaternion(this.rot[BODY]).y < 0.75) { for (let i = 0; i < 2; i++) { const b = e.copy(DOWN).applyQuaternion(qb.copy(this.rot[BODY]).invert()); b.x += (i ? 1 : -1) * 0.35; this.muscle(ARML + i, qc.setFromUnitVectors(FRONT, b.normalize()), RISE.ka * P, RISE.ka * RISE.kd * P + 0.4, RISE.ma * P); } return; }
- for (let i = 0; i < 2; i++) { const t = c.arms?.[i]; if (t) this.muscle(ARML + i, this.rel(t.q), t.k * P, t.d * P + 0.4, (t.max || 60) * P); else this.muscle(ARML + i, qc.identity(), 0, 1.2, 10); } }
-  tucked(i, on) { if (on !== this.tuck[i]) { this.tuck[i] = on; this.feet[i].setCollisionGroups(on ? GROUPS.lift : GROUPS.limb); } }
+ for (let i = 0; i < 2; i++) { const t = c.arms?.[i]; if (t) this.muscle(ARML + i, this.rel(t.q), t.k * P, t.d * P + 0.4, (t.max || 60) * P); else if (this.sway && this.up) this.muscle(ARML + i, qc.setFromUnitVectors(FRONT, this.sway[i]), 45 * P, 4 * P + 0.4, 28 * P); else this.muscle(ARML + i, qc.identity(), 0, 1.2, 10); } }
+  tucked(i, on) { if (on !== this.tuck[i]) { this.tuck[i] = on; this.feet[i].setCollisionGroups(on ? GROUPS.lift : GROUPS.leg); } }
 
   // Upright: the planted leg's hip steers the trunk, the free leg goes where the fall can be caught.
   stand(dt, c, Y, P) {
@@ -118,20 +138,34 @@ export class Doll {
     const TW = q().setFromUnitVectors(UP, trunk).multiply(Y), TI = TW.clone().invert();
     if (this.calm) {
       for (let i = 0; i < 2; i++) { this.tucked(i, false); e.copy(DOWN).addScaledVector(side, (i ? 1 : -1) * 0.06).addScaledVector(fwd, clamp(ef * 0.6, -0.1, 0.1)).normalize(); qb.setFromUnitVectors(DOWN, e).multiply(Y); this.muscle(LEGL + i, qc.copy(Y).invert().multiply(qb), 1500 * P, 90 * P, K.max * P); }
-      this.t = 0; this.armsTo(c, P); return;
+      this.t = 0; this.sway = null; this.armsTo(c, P); return;
     }
     // Effort builds while the body is slower than intended, whatever the reason.
     // It is remembered as a direction in the world, so turning does not swing it round.
     const I = this.eff; { const da = wrapAngle(this.yaw - (I.yaw ?? this.yaw)), cc = Math.cos(da), ss = Math.sin(da), f = I.f, l = I.s; I.f = f * cc - l * ss; I.s = l * cc + f * ss; I.yaw = this.yaw; }
     I.f = want > 0.15 ? clamp(I.f + (wf - vf) * dt, -1.2, 1.2) : I.f * 0.95; I.s = want > 0.15 ? clamp(I.s + (ws - vs) * dt, -1.2, 1.2) : I.s * 0.95;
-    // Next step: when time is up, or early if the fall is getting ahead.
-    let T_ = K.T - K.Tv * want; const sw = 1 - this.stance; if (this.t > T_ || (this.t > T_ * 0.6 && Math.abs(ef) > 0.4)) { this.stance = sw; this.t = 0; }
-    const S = this.stance, W = 1 - S, sn = W ? 1 : -1, k = clamp(this.t / T_, 0, 1), hs = 0.5 * T_;
-    if (free && c.legs[W]) { this.tucked(W, false); this.legTo(W, c.legs[W], Y, 260 * P, 16 * P, 200 * P); this.t = Math.min(this.t, T_ * 0.5); if (c.legs[S]) this.t = T_; }
+    const Q = PLAN, off = Math.hypot(ef, es), T_ = (K.T - K.Tv * want) * clamp(1 - Q.hurry * Math.max(0, off - 0.15), 0.55, 1), hs = 0.5 * T_, k = clamp(this.t / T_, 0, 1), feet = [f0, f1];
+    // Each leg works out where it would have to land, measured from its own hip: under the fall, clear of the other
+    // foot. A spot out of reach, a crossed leg, or having to lift the leg that carries the weight all count against it.
+    const ox = (this.com.x - (this.pos[4].x + this.pos[5].x) / 2) * K.co, oz = (this.com.z - (this.pos[4].z + this.pos[5].z) / 2) * K.co, bx = ox * fwd.x + oz * fwd.z + vf * hs * (1 + K.fv) + K.fe * (vf - wf) - K.fd * wf - K.ki * I.f, bs = ox * side.x + oz * side.z + vs * hs * (1 + K.lv) + K.le * (vs - ws) - K.ld * ws - K.kl * I.s;
+    const spot = i => {
+      const sn = i ? 1 : -1, o = feet[1 - i], me = feet[i], h = this.pos[LEGL + i], of = (o.x - h.x) * fwd.x + (o.z - h.z) * fwd.z, os = (o.x - h.x) * side.x + (o.z - h.z) * side.z; let f = bx, l = bs + sn * K.lat;
+      const gap = Q.gap * s * clamp(1.6 - Math.abs(f - of) / 0.2, 0, 1), short = Math.max(0, gap - sn * (l - os)); l += sn * short;
+      const len = Math.hypot(f, l), dx = o.x - me.x, dz = o.z - me.z, on = clamp(((this.com.x + V.x * 0.1 - me.x) * dx + (this.com.z + V.z * 0.1 - me.z) * dz) / (dx * dx + dz * dz + 0.01), 0, 1), air = o.y > 0.07 * s ? 1 : 0;
+      return { f, l, cost: Q.reach * Math.max(0, len - 0.38) + Q.cross * short + Q.load * (1 - on) + air };
+    };
+    // The step ends when its time is up and the foot is down, sooner if the other leg is far better placed.
+    let W = 1 - this.stance, at = spot(W); const other = spot(1 - W), down = feet[W].y < 0.045 * s || this.t > T_ + Q.wait;
+    if ((this.t > T_ && down) || (this.t > T_ * 0.6 && Math.abs(ef) > 0.4)) { if (other.cost < at.cost + Q.keep) { this.stance = W; W = 1 - W; at = other; } this.t = 0; }
+    else if (k > Q.cut && other.cost + Q.late < at.cost) { this.stance = W; W = 1 - W; at = other; this.t = 0; }
+    const S = this.stance;
+    // Arms swing against the legs, and are thrown round when tipping so the trunk is turned the other way.
+    const un = qn.copy(this.rot[BODY]).invert(); this.sway ||= [v(), v()]; for (let i = 0; i < 2; i++) { const lg = a.copy(DOWN).applyQuaternion(this.rot[LEGR - i]), sw = (lg.x * fwd.x + lg.z * fwd.z) * Q.swing, m = clamp(off - 0.08, 0, 0.8) / (off + 1e-4) * Q.fling; this.sway[i].copy(DOWN).addScaledVector(fwd, sw - ef * m).addScaledVector(side, (i ? 0.16 : -0.16) - es * m).normalize().applyQuaternion(un); }
+    if (free && c.legs[W]) { this.tucked(W, false); this.legTo(W, c.legs[W], Y, 260 * P, 16 * P, 200 * P); this.t = Math.min(this.t, T_ * 0.5); if (c.legs[S]) this.t = T_ + 1; }
     else {
-      const ox = (this.com.x - (this.pos[4].x + this.pos[5].x) / 2) * K.co, oz = (this.com.z - (this.pos[4].z + this.pos[5].z) / 2) * K.co, px = ox * fwd.x + oz * fwd.z + vf * hs * (1 + K.fv) + K.fe * (vf - wf) - K.fd * wf - K.ki * I.f, ps = ox * side.x + oz * side.z + vs * hs * (1 + K.lv) + K.le * (vs - ws) - K.ld * ws - K.kl * I.s + sn * K.lat, g = Math.min(1, k * 1.7);
-      e.copy(DOWN).multiplyScalar(L).addScaledVector(fwd, clamp(px, -0.42, 0.42) * g).addScaledVector(side, clamp(ps, -0.4, 0.4)).normalize();
-      this.tucked(W, k < K.tuck); this.legTo(W, e, Y, K.sp * P, K.sp * K.sd * P, K.max * P);
+      const g = Math.min(1, this.t / T_ * 1.7);
+      e.copy(DOWN).multiplyScalar(L).addScaledVector(fwd, clamp(at.f, -0.42, 0.42) * g).addScaledVector(side, clamp(at.l, -0.4, 0.4)).normalize();
+      this.tucked(W, this.t / T_ < K.tuck); this.legTo(W, e, Y, K.sp * P, K.sp * K.sd * P, K.max * P);
     }
     // Planted leg: no target of its own. It turns the trunk upright and shoves the ground back.
     this.tucked(S, false); const axis = X.copy(side).multiplyScalar(K.push * wf + K.kp2 * I.f).addScaledVector(fwd, -K.pl * ws - K.kp2 * I.s), pl = axis.length(); qb.copy(this.rot[LEGL + S]); if (pl > 1e-4) qb.premultiply(qc.setFromAxisAngle(axis.divideScalar(pl), clamp(-pl, -0.6, 0.6)));

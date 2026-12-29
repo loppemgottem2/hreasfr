@@ -4,7 +4,7 @@ import { station, RESIST, M, W, D } from './map.js';
 import { World, gateBlocked, plankCount, boardBox, DT, R } from './world.js';
 import { Gfx, T, U } from './gfx.js';
 import { Char, MK, HAND_Z, paintPlayer, paintZombie, cleanLook } from './body.js';
-import { Doll, LEG } from './doll.js';
+import { Doll, LEG, HOOKS } from './doll.js';
 import { DEF, GUNS, MELEE, FIST, KICK, HEAL, NAMES } from './items.js';
 import { input, readInput, endInput } from './input.js';
 import { play, ear } from './audio.js';
@@ -273,7 +273,7 @@ export class Game {
     while (this.acc >= DT) {
       this.acc -= DT; for (const c of live) { c.doll.save(); if (!c.alive) continue; if (c.doll.kin) this.follow(c); else c.doll.drive(DT, c.ctl); }
       for (const o of mv) { o.p0.copy(o.pos); o.q0.copy(o.quat); if (o.kin) { const k = 1 - Math.exp(-DT * 15); t0.copy(o.pos).lerp(o.tp, k); q0.copy(o.quat).slerp(o.tq, k); if (o.pos.distanceToSquared(o.tp) > 1e-6 || Math.abs(o.quat.dot(o.tq)) < 0.99999) { o.body.setNextKinematicTranslation(xyz(t0)); o.body.setNextKinematicRotation(q0); } } }
-      this.pull(live, mv); this.world.w.step();
+      this.pull(live, mv); this.world.w.step(undefined, HOOKS);
       for (const c of live) c.doll.read(); for (const o of mv) if (o.kin || !o.body.isSleeping()) { const p = o.body.translation(), r = o.body.rotation(); o.pos.set(p.x, p.y, p.z); o.quat.set(r.x, r.y, r.z, r.w); if (p.y < -3 && !o.kin) { o.body.setTranslation({ x: 40, y: 1, z: 41 }, true); o.body.setLinvel({ x: 0, y: 0, z: 0 }, true); } }
     }
     const k = this.acc / DT; for (const c of live) this.view(c, k, dt);
@@ -348,7 +348,7 @@ export class Game {
     me.face = wrapAngle(me.face + clamp(wrapAngle(to - me.face), -10 * dt, 10 * dt)); const f = fwd(me.face), off = wrapAngle(me.yaw - me.face); let dir = going, sp;
     // Changing direction it walks round in a curve, slowing down for sharp turns, instead of stepping sideways.
     if (to === going) { const t = wrapAngle(going - body); dir = body + clamp(t, -CURVE, CURVE); sp = mag * lerp(0.5, 2.6, clamp(1.12 - Math.abs(t) * 0.8, 0, 1)); } else { const fr = Math.cos(wrapAngle(going - me.face)); sp = mag * (fr > 0 ? lerp(1.6, 2.6, fr) : lerp(1.6, 1.4, -fr)); }
-    c.yaw = me.face; c.look = me.pitch * 0.8; c.turn = lerp(c.turn || 0, Math.abs(off) < 2 ? clamp(off, -1.1, 1.1) : 0, 1 - Math.exp(-dt * 10)); c.wx = -Math.sin(dir) * sp; c.wz = -Math.cos(dir) * sp;
+    c.yaw = me.face; c.look = me.pitch * 0.8; c.turn = lerp(c.turn || 0, Math.abs(off) < 2 ? clamp(off, -1, 1) * (mag > 0.05 ? 0.4 : 0.75) : 0, 1 - Math.exp(-dt * 10)); c.wx = -Math.sin(dir) * sp; c.wz = -Math.cos(dir) * sp;
     if (tight) { me.struggle += dt * (Math.abs(input.move) + Math.abs(input.strafe) + Math.min(2, Math.abs(input.lookX) * 12) + input.arm.filter(Boolean).length * 0.4); if (me.struggle > 1.7) { me.struggle = 0; this.act('loose', {}); } } else me.struggle = Math.max(0, me.struggle - dt);
     // what the camera points at
     const cam = this.gfx.cam, d = fwd(me.yaw, me.pitch), s = (this.first ? this.eye : this.piv || this.eye).clone().addScaledVector(d, 0.25), wh = this.world.ray(s.x, s.y, s.z, d.x, d.y, d.z, 60); let t = wh ? wh.t : 60;
