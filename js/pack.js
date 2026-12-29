@@ -7,7 +7,7 @@ import { clamp } from './util.js';
 const AB = Array.from({ length: 92 }, (_, i) => String.fromCharCode(35 + i)).filter(c => c !== '\\').slice(0, 90), IX = Object.fromEntries(AB.map((c, i) => [c, i]));
 const put = (v, lo, hi, n) => { const m = 90 ** n - 1; let k = Math.round(clamp((v - lo) / (hi - lo), 0, 1) * m), s = ''; for (let i = 0; i < n; i++) { s = AB[k % 90] + s; k = Math.floor(k / 90); } return s; };
 const get = (s, at, lo, hi, n) => { let k = 0; for (let i = 0; i < n; i++) k = k * 90 + (IX[s[at + i]] ?? 0); return lo + k / (90 ** n - 1) * (hi - lo); };
-const RANGE = [[-8, 104], [-4, 14], [-8, 80]];
+const RANGE = [[-8, 104], [-4, 14], [-8, 94]];
 const quat = q => { const s = q.w < 0 ? -1 : 1; return put(q.x * s, -1, 1, 2) + put(q.y * s, -1, 1, 2) + put(q.z * s, -1, 1, 2); };
 const unquat = (s, at, o) => { const x = get(s, at, -1, 1, 2), y = get(s, at + 2, -1, 1, 2), z = get(s, at + 4, -1, 1, 2); return o.set(x, y, z, Math.sqrt(Math.max(0, 1 - x * x - y * y - z * z))).normalize(); };
 export const packBody = (p, q) => put(p.x, ...RANGE[0], 3) + put(p.y, ...RANGE[1], 3) + put(p.z, ...RANGE[2], 3) + quat(q);
