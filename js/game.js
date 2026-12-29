@@ -292,7 +292,7 @@ export class Game {
   }
   // Hands that hold something pull on it with a spring, and it pulls back just as hard.
   pull(live, mv) {
-    if (this.forced) for (const b of this.forced) if (b.isValid()) b.resetForces(false); const F = this.forced = new Set(), P = (b, l) => t3.set(...l).applyQuaternion(q0.copy(b.rotation())).add(b.translation());
+    if (this.forced) for (const b of this.forced) if (b.isValid()) { b.resetForces(false); b.resetTorques(false); } const F = this.forced = new Set(), P = (b, l) => t3.set(...l).applyQuaternion(q0.copy(b.rotation())).add(b.translation());
     for (const [key, g] of this.grips) {
       const c = this.who(g.k); if (!c?.doll || !c.alive) { this.grips.delete(key); continue; } const arm = c.doll.bodies[2 + g.h], hl = [0, 0, HAND_Z * c.scale], H = P(arm, hl).clone(), hv = arm.velocityAtPoint(xyz(H)); let b = null, Q, qv = { x: 0, y: 0, z: 0 };
       if (g.t === 'c') { const o = this.who(g.id); if (!o?.doll || !o.alive) { this.grips.delete(key); continue; } b = o.doll.bodies[g.part]; Q = P(b, g.l.map(v => v * o.scale)); } else if (g.t === 'o' || g.t === 'd') { b = this.mover(g.id)?.body; if (!b) { this.grips.delete(key); continue; } Q = P(b, g.l); } else Q = t3.set(...g.l);

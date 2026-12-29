@@ -27,13 +27,14 @@ export const TUNE = { kp: 949.293, kd: 0.083, sp: 1997.294, sd: 0.035, max: 412.
 // Everyday footwork: how far the hips turn into a sidestep, how much slower a moving body turns, how firmly
 // a standing one steps back to its spot, and how quickly it changes its mind about speed.
 export const STEP = { hip: 0.672, slow: 1.393, turn: 4.526, home: 1.38, near: 0.516, acc: 6.815 };
-export const RECOVER = { kp: 1064.76, kd: 0.11, sp: 3000, sd: 0.022, max: 304.678, T: 0.394, Tv: 0.025, fv: 0.387, fe: 0.007, lat: 0.02, lv: 0.086, le: 0.048, lean: 0.031, lerr: 0.12, push: 0.041, pv: -0.093, tuck: 0.95, fd: -0.038, ld: -0.088, ki: 0.038, kl: 0.132, pl: 0.133, kp2: 0.044, co: 0.56 };
-export const RISE = { a1: 0.449, b1: -0.392, ls: 0.7, as: 0.774, kl: 1130.849, ka: 605.349, ra: 9, kd: 0.046, ml: 217.96, ma: 201.262, hold: 0.25, h: 0.45, u: 0.45 };
+export const RECOVER = { kp: 1227.574, kd: 0.11, sp: 4607.04, sd: 0.038, max: 238.138, T: 0.394, Tv: 0.035, fv: 0.377, fe: 0.006, lat: 0.02, lv: 0.074, le: 0.056, lean: 0.022, lerr: 0.136, push: 0.059, pv: -0.064, tuck: 0.906, fd: -0.029, ld: -0.09, ki: 0.061, kl: 0.134, pl: 0.116, kp2: 0.031, co: 0.779 };
+export const RISE = { a1: 0.293, b1: -0.327, ls: 0.712, as: 0.578, kl: 709.733, ka: 612.123, ra: 13.623, kd: 0.057, ml: 196.842, ma: 132.618, hold: 0.29, h: 0.398, u: 0.283 };
+export const SETTLE = { spin: 9, time: 0.2, kd: 5 };
 const AX = [3, 4, 5];
 // The JS wrapper leaves motors off generic joints; the engine underneath has them.
 const motor = (j, kp, kd, max) => { for (const x of AX) { j.rawSet.jointConfigureMotorPosition(j.handle, x, 0, kp, kd); j.rawSet.jointSetMotorMaxForce(j.handle, x, max); } };
 const v = () => new T.Vector3(), q = () => new T.Quaternion();
-const a = v(), e = v(), c_ = v(), X = v(), qa = q(), qb = q(), qc = q(), UP = new T.Vector3(0, 1, 0), DOWN = new T.Vector3(0, -1, 0), FRONT = new T.Vector3(0, 0, -1), RIGHT = new T.Vector3(1, 0, 0);
+const a = v(), e = v(), c_ = v(), X = v(), qa = q(), qb = q(), qc = q(), qn = q(), UP = new T.Vector3(0, 1, 0), DOWN = new T.Vector3(0, -1, 0), FRONT = new T.Vector3(0, 0, -1), RIGHT = new T.Vector3(1, 0, 0);
 
 export class Doll {
   constructor(world, x, z, yaw, scale = 1) {
@@ -60,14 +61,20 @@ export class Doll {
     this.read(); this.save();
   }
   read() {
-    this.com.set(0, 0, 0); this.cv.set(0, 0, 0);
+    const was = this.cv.y; this.com.set(0, 0, 0); this.cv.set(0, 0, 0);
     for (let i = 0; i < 6; i++) { const o = this.bodies[i], t = o.translation(), r = o.rotation(), k = o.mass() / (this.mass || 1), m = o.worldCom(), l = o.linvel(); this.pos[i].set(t.x, t.y, t.z); this.rot[i].set(r.x, r.y, r.z, r.w); this.com.x += m.x * k; this.com.y += m.y * k; this.com.z += m.z * k; this.cv.x += l.x * k; this.cv.y += l.y * k; this.cv.z += l.z * k; if (i === BODY) this.vel.set(l.x, l.y, l.z); }
+    // A foot that lands a little inside the ground gets shoved out of it: do not let that launch the whole body.
+    if (this.up && !this.kin && this.stun <= 0 && this.cv.y > 1.6 && this.cv.y - was > 1.6) { const k = this.cv.y - 1.6; this.cv.y = 1.6; this.vel.y -= k; for (const o of this.bodies) { const l = o.linvel(); o.setLinvel({ x: l.x, y: l.y - k, z: l.z }, true); } }
   }
   save() { for (let i = 0; i < 6; i++) { this.p0[i].copy(this.pos[i]); this.r0[i].copy(this.rot[i]); } }
   foot(i, o = v()) { return o.set(0, -LEG * this.s, 0).applyQuaternion(this.rot[LEGL + i]).add(this.pos[LEGL + i]); }
   // One muscle group: turns a limb to `rel`, its orientation measured from the trunk. Joint motors are
   // solved together with the contacts, and always push the trunk the other way.
-  muscle(i, rel, kp, kd, max) { const s5 = this.s ** 4; this.joints[i].setFrameX1(rel); motor(this.joints[i], kp * s5, kd * s5, max * s5); }
+  muscle(i, rel, kp, kd, max) {
+    // The joint measures from `rel`, and near half a turn away from it the engine's damping reverses and spins the
+    // limb like a propeller. So a slack limb measures from where it is, and a far target is approached the short way.
+    const s5 = this.s ** 4; qn.copy(this.rot[BODY]).invert().multiply(this.rot[i]); if (!kp) rel = qn; else if (qn.angleTo(rel) > 1.6) rel = qn.rotateTowards(rel, 1.6);
+    this.joints[i].setFrameX1(rel); motor(this.joints[i], kp * s5, kd * s5, max * s5); }
   rel(want, out = qc) { return out.copy(this.rot[BODY]).invert().multiply(want); }
   legTo(i, dir, Y, kp, kd, max) { qb.setFromUnitVectors(DOWN, dir).multiply(Y); this.muscle(LEGL + i, this.rel(qb), kp, kd, max); }
 
@@ -87,7 +94,8 @@ export class Doll {
         const w = Math.hypot(c.wx, c.wz), sn = Math.sin(c.yaw), cs = Math.cos(c.yaw), f = -c.wx * sn - c.wz * cs, l = -c.wx * cs + c.wz * sn, to = c.yaw + (w > 0.3 ? clamp(f > -0.2 ? Math.atan2(l, Math.max(f, 0)) : Math.atan2(-l, -f), -STEP.hip, STEP.hip) : 0), k = dt * STEP.turn / (1 + STEP.slow * this.cv.length());
         this.yaw += clamp(wrapAngle(to - this.yaw), -k, k);
       } qa.setFromAxisAngle(UP, this.yaw); Y.copy(qa); }
-    this.muscle(HEAD, this.rel(qb.setFromAxisAngle(a.set(Math.cos(c.yaw), 0, -Math.sin(c.yaw)), clamp(c.look || 0, -0.9, 0.9)).multiply(Y)), 26 * P, 1.6 * P + 0.3, 14);
+    if (this.up) this.muscle(HEAD, this.rel(qb.setFromAxisAngle(a.set(Math.cos(c.yaw), 0, -Math.sin(c.yaw)), clamp(c.look || 0, -0.9, 0.9)).multiply(Y)), 26 * P, 1.6 * P + 0.3, 14);
+    else this.muscle(HEAD, qb.identity(), 20 * P, 1.6 * P + 0.3, 12); // on the floor the neck just follows the back
     if (this.up) this.stand(dt, c, Y, P); else this.rise(dt, c, Y, P);
   }
   armsTo(c, P) {
@@ -137,6 +145,9 @@ export class Doll {
   // over the feet. If that topples, the body flops, shifts its limbs a little and has another go.
   rise(dt, c, Y, P) {
     const K = RISE, r = this.rot[BODY], U_ = X.set(0, 1, 0).applyQuaternion(r).clone(); if (P < 0.5) this.gt = 0; this.gt += dt;
+    // Tumbling: go loose until the world stops spinning, then start again.
+    const w = this.bodies[BODY].angvel(); if (Math.hypot(w.x, w.y, w.z) > SETTLE.spin) this.rest = SETTLE.time;
+    if (this.rest > 0) { this.rest -= dt; this.gt = 0; this.ready = 0; for (let i = 2; i < 6; i++) { if (i > 3) this.tucked(i - 4, false); this.muscle(i, qc.identity(), 0, SETTLE.kd, 30); } return; }
     if (this.gt > 2.2) { this.gt = 0; this.jit = [rand(-1, 1), rand(-1, 1)]; }
     const j = this.jit || [0, 0], flat = Math.hypot(U_.x, U_.z);
     // Level heading from hips to shoulders, and the way across it.
@@ -152,7 +163,7 @@ export class Doll {
 
   hit(part, imp, point) { const o = this.bodies[part]; if (point) o.applyImpulseAtPoint({ x: imp[0], y: imp[1], z: imp[2] }, point, true); else o.applyImpulse({ x: imp[0], y: imp[1], z: imp[2] }, true); }
   setKin(k) { if (this.kin === k) return; this.kin = k; for (const o of this.bodies) o.setBodyType(k ? R.RigidBodyType.KinematicPositionBased : R.RigidBodyType.Dynamic, true); }
-  limp() { this.setKin(false); this.cols.forEach(k => k.setCollisionGroups(GROUPS.limp)); for (const j of this.joints) if (j) motor(j, 0, 0.8, 8); }
+  limp() { this.setKin(false); this.cols.forEach(k => k.setCollisionGroups(GROUPS.limp)); for (const j of this.joints) if (j) motor(j, 0, 0, 0); for (const o of this.bodies) o.setAngularDamping(2.5); }
   teleport(x, z) { const dx = x - this.pos[BODY].x, dz = z - this.pos[BODY].z; for (const o of this.bodies) { const t = o.translation(); o.setTranslation({ x: t.x + dx, y: t.y, z: t.z + dz }, true); o.setLinvel({ x: 0, y: 0, z: 0 }, true); } this.read(); this.save(); }
   dispose() { for (const o of this.bodies) this.w.removeRigidBody(o); this.bodies = []; }
 }
