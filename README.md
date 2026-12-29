@@ -26,6 +26,8 @@ then open http://localhost:8000.
 
 You can grab doors, boards, crates, walls and zombies. Holding a loose board at a window or door and using it nails it up. Barrels and fuel cans explode.
 
+Zombies claw with both hands, grab hold and rip pieces out, and clamp on with their teeth and chew. A hold ends when a piece comes off, when it is strained until it slips (pull away, move about, or hit the zombie), or when the zombie falls limp. Limbs never come off.
+
 ## How it works
 
 - **Bodies** (`js/doll.js`) are six rigid parts on ball joints. Nothing holds them up or pushes them along: each muscle is a torque between the trunk and one limb, walking is placing the next foot where the fall is heading, and getting up is arms and legs shoving against the floor. The numbers in `TUNE`, `STEP`, `RECOVER` and `RISE` were found by trial and error in simulation, so change them with care.

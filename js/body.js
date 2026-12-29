@@ -5,7 +5,7 @@ import { T, U, LIT } from './gfx.js';
 import { rng, clamp } from './util.js';
 import { REST, SH, HIP, LEG, HAND, HAND_R, HEAD_R, HEAD_Y, BODY_Y } from './doll.js';
 
-export const MK = { HOLE: 0, BITE: 1, BULLET: 2, SLASH: 3, BRUISE: 4, BLOOD: 5, SKULL: 6 };
+export const MK = { HOLE: 0, BITE: 1, BULLET: 2, SLASH: 3, BRUISE: 4, BLOOD: 5, SKULL: 6, CLAW: 7 };
 export const MAXM = 28, HAND_Z = -HAND;
 // Hit shapes per part, as capsules: from, to, radius.
 const TUBES = [[[[0, 0, 0], [0, 0, 0], HEAD_R], [[0, -0.2, 0], [0, -0.1, 0], 0.075]], [[[0, -0.19, 0], [0, 0.17, 0], 0.15], [[-0.12, 0.22, 0], [0.12, 0.22, 0], 0.085]], ...[0, 1].map(() => [[[0, 0, -0.02], [0, 0, -0.38], 0.074], [[0, 0, -HAND], [0, 0, -HAND], HAND_R]]), ...[0, 1].map(() => [[[0, -0.03, 0], [0, -LEG + 0.09, 0], 0.088]])];
@@ -106,6 +106,9 @@ void main(){
       else if (k < 3.5) { float t = dot(d, b.xyz); float w = r * .3 * max(0., 1. - t * t / (r * r)); float e = length(d - t * b.xyz) + (nz - .5) * .012; c = mix(vec3(.55,.05,.05), c, smoothstep(w, w + .022, e)); c = mix(vec3(.16,.0,.0), c, smoothstep(w * .35, w * .55, e)); c = mix(c, vec3(.86,.8,.66), (1. - smoothstep(0., w * .16, e)) * step(.4, w / (r * .3))); }
       else if (k < 4.5) { float e = L / r + (nz - .5) * .3; c = mix(c, c * vec3(.5,.36,.55) + vec3(.05,.0,.07), .85 * (1. - smoothstep(.45, 1., e))); c = mix(c, vec3(.36,.05,.12), .5 * (1. - smoothstep(.1, .45, e))); }
       else if (k < 5.5) { vec3 q = d; if (q.y < 0.) q.y *= .45; float e = length(q) / r + (nz - .5) * 1.1; c = mix(vec3(.47,.03,.03) * (.8 + .3 * nz), c, smoothstep(.55, .68, e)); }
+      else if (k > 6.5) { // four nails dragged across, each a little longer or shorter than the next
+        float q = dot(d, b.xyz), x = q / (r * .23) + .12 * (nz - .5), i4 = clamp(floor(x + 2.), 0., 3.), t = sqrt(max(0., L * L - q * q)) / (r * (.72 + .4 * fract(i4 * .618))), w = .34 * max(0., 1. - t * t), e = w > .01 ? abs(x - (i4 - 1.5)) + (nz - .5) * .14 : 9.;
+        c = mix(vec3(.58,.05,.05), c, smoothstep(w, w + .2, e)); c = mix(vec3(.2,.0,.01), c, smoothstep(w * .3, w * .6, e)); }
       else { float e = L / r + (nz - .5) * .55; vec2 f = vec2(abs(vL.x), vL.y - ${HEAD_Y}); vec3 sk = vec3(.89,.85,.73) * (.86 + .2 * nz); if (vM.z < 0.) { sk = mix(vec3(.08,.03,.03), sk, smoothstep(.024, .03, length((f - vec2(.07, .012)) * vec2(1., .85)))); sk = mix(vec3(.08,.03,.03), sk, smoothstep(.008, .013, length((f - vec2(0., -.03)) * vec2(1.4, 1.)))); if (abs(f.y + .073) < .02 && f.x < .055) sk = mix(vec3(.15,.05,.04), vec3(.95,.91,.8), step(.22, fract(f.x * 62.)) * step(.004, abs(f.y + .073))); } c = mix(sk, mix(vec3(.5,.05,.05), c, smoothstep(.95, 1.12, e)), smoothstep(.78, .86, e)); }
     }
   }
@@ -127,7 +130,9 @@ export class Char {
   dispose() { this.gfx?.uncast(this.mesh); this.scene.remove(this.mesh); this.mesh.material.dispose(); }
   // mark: [part, kind, x, y, z, radius, ax, ay, az] measured on that part
   mark(m) {
-    if (this.marks.length >= MAXM) { let i = this.marks.findIndex(o => o[1] === MK.BLOOD || o[1] === MK.BRUISE); if (i < 0) i = this.marks.findIndex(o => o[1] !== MK.SKULL); this.marks.splice(Math.max(0, i), 1); }
+    // Chewing on the same spot makes one bite bigger instead of adding another.
+    if (m[1] === MK.BITE) { const o = this.marks.find(o => o[1] === MK.BITE && o[0] === m[0] && Math.hypot(o[2] - m[2], o[3] - m[3], o[4] - m[4]) < 0.045); if (o) { o[5] = Math.max(o[5], m[5]); return this.sync(); } }
+    if (this.marks.length >= MAXM) { let i = this.marks.findIndex(o => o[1] === MK.BLOOD || o[1] === MK.BRUISE); if (i < 0) i = this.marks.findIndex(o => o[1] === MK.CLAW); if (i < 0) i = this.marks.findIndex(o => o[1] !== MK.SKULL); this.marks.splice(Math.max(0, i), 1); }
     this.marks.push(m); this.sync();
   }
   sync() { this.marks.forEach((m, i) => { va.set(m[2], m[3], m[4]).applyMatrix4(BIND[m[0]]); vb.set(m[6], m[7], m[8]).transformDirection(BIND[m[0]]); this.u.uMA.value[i].set(va.x, va.y, va.z, m[5]); this.u.uMB.value[i].set(vb.x || 0, vb.y || 0, vb.z || 0, m[0] * 16 + m[1]); }); this.u.uN.value = this.marks.length; }
@@ -155,7 +160,7 @@ export class Char {
   near(p, only) {
     if (this.c.distanceToSquared(p) > 3) return null; let best = null;
     for (let i = 0; i < 6; i++) if (only === undefined || only === i) { const l = va.copy(p).applyMatrix4(this.inv[i]);
-      for (const [a, b, r] of TUBES[i]) { const x = b[0] - a[0], y = b[1] - a[1], z = b[2] - a[2], q = x * x + y * y + z * z, h = q ? clamp(((l.x - a[0]) * x + (l.y - a[1]) * y + (l.z - a[2]) * z) / q, 0, 1) : 0, c = [a[0] + x * h, a[1] + y * h, a[2] + z * h], u = l.x - c[0], v = l.y - c[1], w = l.z - c[2], n = Math.hypot(u, v, w) || 1e-6, d = Math.max(0, n - r) * this.s; if (!best || d < best.d) best = { d, part: i, lp: [c[0] + u / n * r, c[1] + v / n * r, c[2] + w / n * r] }; } }
+      for (const [a, b, r] of TUBES[i]) { const x = b[0] - a[0], y = b[1] - a[1], z = b[2] - a[2], q = x * x + y * y + z * z, h = q ? clamp(((l.x - a[0]) * x + (l.y - a[1]) * y + (l.z - a[2]) * z) / q, 0, 1) : 0, c = [a[0] + x * h, a[1] + y * h, a[2] + z * h], u = l.x - c[0], v = l.y - c[1], w = l.z - c[2], n = Math.hypot(u, v, w) || 1e-6, d = Math.max(0, n - r) * this.s; if (!best || d < best.d) best = { d, part: i, lp: [c[0] + u / n * r, c[1] + v / n * r, c[2] + w / n * r], n: [u / n, v / n, w / n] }; } }
     return best;
   }
   world(part, lp) { return V(lp[0], lp[1], lp[2]).applyMatrix4(this.mats[part]); }

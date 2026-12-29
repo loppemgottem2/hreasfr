@@ -94,7 +94,7 @@ export class Doll {
         const w = Math.hypot(c.wx, c.wz), sn = Math.sin(c.yaw), cs = Math.cos(c.yaw), f = -c.wx * sn - c.wz * cs, l = -c.wx * cs + c.wz * sn, to = c.yaw + (w > 0.3 ? clamp(f > -0.2 ? Math.atan2(l, Math.max(f, 0)) : Math.atan2(-l, -f), -STEP.hip, STEP.hip) : 0), k = dt * STEP.turn / (1 + STEP.slow * this.cv.length());
         this.yaw += clamp(wrapAngle(to - this.yaw), -k, k);
       } qa.setFromAxisAngle(UP, this.yaw); Y.copy(qa); }
-    if (this.up) this.muscle(HEAD, this.rel(qb.setFromAxisAngle(a.set(Math.cos(c.yaw), 0, -Math.sin(c.yaw)), clamp(c.look || 0, -0.9, 0.9)).multiply(Y)), 26 * P, 1.6 * P + 0.3, 14);
+    if (this.up || c.jaw) { const y = c.yaw + (c.turn || 0), k = c.jaw ? 2.4 : 1; this.muscle(HEAD, this.rel(qb.setFromAxisAngle(a.set(Math.cos(y), 0, -Math.sin(y)), clamp(c.look || 0, -0.9, 0.9)).multiply(qn.setFromAxisAngle(UP, c.turn || 0)).multiply(Y)), 26 * P * k, 1.6 * P * k + 0.3, 14 * k); }
     else this.muscle(HEAD, qb.identity(), 20 * P, 1.6 * P + 0.3, 12); // on the floor the neck just follows the back
     if (this.up) this.stand(dt, c, Y, P); else this.rise(dt, c, Y, P);
   }

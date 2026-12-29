@@ -16,6 +16,8 @@ const ZOMBIES = 18, V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), $ = id 
 const newArms = () => [0, 1].map(i => ({ sw: null, cool: 0, reach: 0, was: false, lock: false, hit: new Map(), side: i ? 1 : -1, ty: 0, tp: 0, kick: 0 }));
 const fwd = (yaw, pitch = 0) => V(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
 const turned = (yaw, pitch) => new T.Quaternion().setFromEuler(new T.Euler(pitch, yaw, 0, 'YXZ'));
+// What can hold on: two hands, and a zombie's mouth.
+const HOLDS = [0, 1, 2], MOUTH = [0, -0.06, -0.135];
 const xyz = v => ({ x: v.x, y: v.y, z: v.z }), nums = (a, n) => Array.isArray(a) && a.length === n && a.every(Number.isFinite), alive = o => o.alive;
 const t0 = V(), t1 = V(), t2 = V(), t3 = V(), q0 = new T.Quaternion(), S1 = V(1, 1, 1);
 
@@ -162,7 +164,7 @@ export class Game {
     else if (t === 'door') this.doorHit(d);
     else if (t === 'grip') { if (!me.alive || !['o', 'd', 'c', 'b', 'w'].includes(d.t) || !nums(d.l, 3)) return; const g = { k: me.key, h: d.h ? 1 : 0, t: d.t, id: d.id, part: clamp(d.part | 0, 0, 5), l: d.l }; if (g.t === 'c' && !this.who(g.id)?.alive || g.t === 'o' && !this.objs.get(g.id)?.body || g.t === 'd' && !this.doors[+String(g.id).slice(1)]) return; if (g.t === 'o' || g.t === 'd') this.mover(g.id).own = pid; this.cast('grip', g); }
     else if (t === 'let') { const g = this.grip(me.key, d.h ? 1 : 0); if (!g) return; const c = g.t === 'c' && this.who(g.id), v = nums(d.v, 3) ? d.v.map(x => clamp(x, -70, 70)) : null; this.cast('let', { k: me.key, h: g.h }); if (v && c?.alive) { this.cast('shove', { k: g.id, i: v }); } else if (v && (g.t === 'o' || g.t === 'd')) { this.cast('oi', { o: g.id, i: v }); const o = this.mover(g.id); o.thrown = { by: me.key, t: this.time }; } }
-    else if (t === 'loose') { for (const g of [...this.grips.values()]) if (g.k[0] === 'z' && g.id === me.key) { const z = this.who(g.k); this.cast('let', { k: g.k, h: g.h }); if (z?.alive) { const dx = z.x - me.x, dz = z.pz - me.pz, l = Math.hypot(dx, dz) || 1; this.cast('shove', { k: z.key, i: [dx / l * 45, 5, dz / l * 45] }); z.noGrab = 1.6; } } }
+    else if (t === 'loose') { for (const g of [...this.grips.values()]) if (g.k[0] === 'z' && g.id === me.key) { const z = this.who(g.k); this.cast('let', { k: g.k, h: g.h }); if (z?.alive) { const dx = z.x - me.x, dz = z.pz - me.pz, l = Math.hypot(dx, dz) || 1; this.cast('shove', { k: z.key, i: [dx / l * 45, 5, dz / l * 45] }); z.noGrab = 1.6; z.biteT = 1.6; z.chew = 0; } } }
   }
   spawn(kind, p, q, v) { const id = this.nextObj++; this.cast('new', { id, kind, p: p.map(r3), q: q.map(r3), v: v.map(r2) }); return this.objs.get(id); }
   gate(who, d) {
@@ -191,7 +193,7 @@ export class Game {
     const c = this.who(d.k); if (!c || !Array.isArray(d.m) || d.m.length > 6 || !d.m.every(m => nums(m, 9))) return;
     const imp = nums(d.i, 3) ? d.i.map(v => clamp(v, -90, 90)) : [0, 0, 0], part = clamp(d.pt | 0, 0, 5), dmg = clamp(+d.d || 0, 0, 400);
     if (c.alive) {
-      if (c.z) { if (part === 0) { c.headHurt += dmg; if (c.headHurt > 34 && !c.ch.marks.some(m => m[1] === MK.SKULL)) { const m = d.m[0]; d.m.push([0, MK.SKULL, m[2], m[3], m[4], r3(rand(0.1, 0.14)), 0, 0, 0]); } } c.aware = 14; if (dmg > 20) for (const h of [0, 1]) if (this.grip(c.key, h)) this.cast('let', { k: c.key, h }); }
+      if (c.z) { if (part === 0) { c.headHurt += dmg; if (c.headHurt > 34 && !c.ch.marks.some(m => m[1] === MK.SKULL)) { const m = d.m[0]; d.m.push([0, MK.SKULL, m[2], m[3], m[4], r3(rand(0.1, 0.14)), 0, 0, 0]); } } c.aware = 14; for (const h of HOLDS) { const g = this.grip(c.key, h); if (g && (dmg > 20 || (g.slip = (g.slip || 0) + dmg * 0.03) > 0.45)) this.cast('let', { k: c.key, h }); } }
       c.hp -= dmg;
     }
     this.cast('mk', { k: d.k, m: d.m, hp: Math.round(c.hp), i: imp.map(r2), pt: part, fx: d.fx, d: Math.round(dmg) });
@@ -205,8 +207,8 @@ export class Game {
     else if (t === 'mk') {
       const c = this.who(d.k); if (!c) return; c.hp = d.hp; const m0 = d.m[0], w = m0 ? c.ch.world(m0[0], m0.slice(2, 5)) : c.ch.c.clone(); for (const m of d.m) c.ch.mark(m);
       const n = V(...d.i).normalize();
-      if (d.fx !== 'dull') { g.spray('blood', w.x, w.y, w.z, [n.x, n.y, n.z], d.fx === 'rip' ? 16 : 11); if (Math.random() < 0.75) { const a = rand(-0.5, 0.5), dx = n.x + a, dz = n.z - a, l = Math.hypot(dx, dz, 0.2) || 1, h = this.world.ray(w.x, w.y, w.z, dx / l, -0.2 / l, dz / l, 2.8, true); if (h && !h.gate) g.decal(1, w.x + dx / l * h.t, w.y - 0.2 / l * h.t, w.z + dz / l * h.t, h.n, rand(0.3, 0.8)); } if (Math.random() < 0.6) g.decal(1, w.x + rand(-0.4, 0.4), this.world.low(w.x, w.z), w.z + rand(-0.4, 0.4), [0, 1, 0], rand(0.25, 0.65)); }
-      play(d.fx === 'rip' ? 'rip' : 'flesh', w.x, w.z);
+      if (d.fx !== 'dull') { g.spray('blood', w.x, w.y, w.z, [n.x, n.y, n.z], d.fx === 'rip' ? 16 : d.fx === 'tear' ? 24 : d.fx === 'chew' ? 5 : 11); if (d.fx === 'tear') g.chunk(w.x, w.y, w.z, d.i, m0?.[5] || 0.05); if (Math.random() < 0.75) { const a = rand(-0.5, 0.5), dx = n.x + a, dz = n.z - a, l = Math.hypot(dx, dz, 0.2) || 1, h = this.world.ray(w.x, w.y, w.z, dx / l, -0.2 / l, dz / l, 2.8, true); if (h && !h.gate) g.decal(1, w.x + dx / l * h.t, w.y - 0.2 / l * h.t, w.z + dz / l * h.t, h.n, rand(0.3, 0.8)); } if (Math.random() < 0.6) g.decal(1, w.x + rand(-0.4, 0.4), this.world.low(w.x, w.z), w.z + rand(-0.4, 0.4), [0, 1, 0], rand(0.25, 0.65)); }
+      play({ rip: 'rip', tear: 'rip', chew: 'chew', claw: 'claw' }[d.fx] || 'flesh', w.x, w.z);
       // The blow lands on that very limb. A bad one makes the legs give way for a moment.
       if (c.doll && !c.doll.kin) { c.doll.hit(d.pt, d.i, xyz(w)); if (c.alive) c.doll.stun = Math.max(c.doll.stun, d.d > 16 ? Math.min(1.3, (c.z ? 0.12 : 0.02) + d.d * (c.z ? 0.007 : 0.004)) : 0); }
     } else if (t === 'shove') { const c = this.who(d.k); if (c?.doll && !c.doll.kin) { c.doll.hit(1, d.i); c.doll.stun = Math.max(c.doll.stun, 0.18); } if (c) play('thud', c.x, c.pz, 0.6); }
@@ -294,12 +296,14 @@ export class Game {
   pull(live, mv) {
     if (this.forced) for (const b of this.forced) if (b.isValid()) { b.resetForces(false); b.resetTorques(false); } const F = this.forced = new Set(), P = (b, l) => t3.set(...l).applyQuaternion(q0.copy(b.rotation())).add(b.translation());
     for (const [key, g] of this.grips) {
-      const c = this.who(g.k); if (!c?.doll || !c.alive) { this.grips.delete(key); continue; } const arm = c.doll.bodies[2 + g.h], hl = [0, 0, HAND_Z * c.scale], H = P(arm, hl).clone(), hv = arm.velocityAtPoint(xyz(H)); let b = null, Q, qv = { x: 0, y: 0, z: 0 };
+      const c = this.who(g.k); if (!c?.doll || !c.alive) { this.grips.delete(key); continue; } const jaw = g.h === 2, arm = c.doll.bodies[jaw ? 0 : 2 + g.h], hl = jaw ? MOUTH.map(v => v * c.scale) : [0, 0, HAND_Z * c.scale], H = P(arm, hl).clone(), hv = arm.velocityAtPoint(xyz(H)); let b = null, Q, qv = { x: 0, y: 0, z: 0 };
       if (g.t === 'c') { const o = this.who(g.id); if (!o?.doll || !o.alive) { this.grips.delete(key); continue; } b = o.doll.bodies[g.part]; Q = P(b, g.l.map(v => v * o.scale)); } else if (g.t === 'o' || g.t === 'd') { b = this.mover(g.id)?.body; if (!b) { this.grips.delete(key); continue; } Q = P(b, g.l); } else Q = t3.set(...g.l);
-      if (b) qv = b.velocityAtPoint(xyz(Q)); g.T += DT; const z = c.z, max = Math.min(1, 0.25 + g.T * 2.2) * (z ? 130 : g.t === 'w' || g.t === 'b' ? 330 : 280), f = V(Q.x - H.x, Q.y - H.y, Q.z - H.z), l = f.length(); f.multiplyScalar(700); f.x += (qv.x - hv.x) * 24; f.y += (qv.y - hv.y) * 24; f.z += (qv.z - hv.z) * 24; f.clampLength(0, max);
+      if (b) qv = b.velocityAtPoint(xyz(Q)); g.T += DT; const z = c.z, max = Math.min(1, 0.25 + g.T * 2.2) * (jaw ? 95 : z ? 130 : g.t === 'w' || g.t === 'b' ? 330 : 280), f = V(Q.x - H.x, Q.y - H.y, Q.z - H.z), l = f.length(); f.multiplyScalar(700); f.x += (qv.x - hv.x) * 24; f.y += (qv.y - hv.y) * 24; f.z += (qv.z - hv.z) * 24; f.clampLength(0, max);
       if (arm.isDynamic()) { arm.addForceAtPoint(xyz(f), xyz(H), true); F.add(arm); } if (b?.isDynamic()) { b.addForceAtPoint({ x: -f.x, y: -f.y, z: -f.z }, xyz(Q), true); F.add(b); } g.l_ = l; g.at = [Q.x, Q.y, Q.z];
       const boss = z ? this.host : c === this.me; if (!boss) continue;
       g.far = l > (g.T < 0.6 ? 1.5 : z ? 0.42 : 0.6) ? g.far + DT : 0; if (g.far > 0.12) { this.act2(g); continue; }
+      // A hold on a body slips: straining it wears it out, hard strain quickly, and a rest lets it firm up again.
+      if (g.t === 'c' && g.T > 0.5 && !g.yank) { const load = l * 700 / max; g.slip = Math.max(0, (g.slip || 0) + DT * (load > 0.8 ? Math.min(load - 0.6, 1.6) * (jaw ? 1.5 : 1.8) : -0.8)); if (g.slip > 0.45) { this.act2(g); this.slipped = (this.slipped || 0) + 1; if (z) { if (jaw) { c.biteT = rand(0.6, 1.1); c.chew = 0; } else if (c.hands) Object.assign(c.hands[g.h], { m: 0, t: 0, rake: 1 }); } continue; } }
       if (g.t === 'b' && g.T > 0.3) { const q = this.world.gates[g.id]; if (!(q.planks >> g.part & 1)) { this.act2(g); continue; } g.pull += DT * Math.max(0, f.length() - 40) / 240; if (g.pull > 0.55) { this.act2(g); this.act('gate', { g: g.id, op: 'pry', q: g.part, h: g.h }); } }
     }
   }
@@ -556,21 +560,40 @@ export class Game {
       z.wep = this.heldBy(z.key, 1); if (!z.wep && z.aware > 0 && up) for (const o of this.objs.values()) if (o.body && o.d.weapon && Math.hypot(o.pos.x - z.x, o.pos.z - z.pz) < 1 && Math.random() < 0.25) { this.cast('held', { o: o.id, k: z.key, h: 1 }); z.wep = o; break; }
     }
     if (z.wep && z.wep.held?.k !== z.key) z.wep = null; const to = Math.atan2(-(t.x - z.x), -(t.pz - z.pz)), gun = z.wep && GUNS[z.wep.kind], mel = z.wep && MELEE[z.wep.kind], point = (i, p) => { const S = z.ch.world(2 + i, [0, 0, 0]); return [Math.atan2(-(p.x - S.x), -(p.z - S.z)), Math.atan2(p.y - S.y, Math.hypot(p.x - S.x, p.z - S.z))]; };
-    if (!up) { z.st = 4; c.wx = c.wz = 0; c.yaw = to; for (const h of [0, 1]) if (this.grip(z.key, h) && d_.power < 0.5) this.cast('let', { k: z.key, h }); return; }
+    c.turn = 0; c.jaw = 0;
+    if (!up) { // even on the floor it scratches and bites whoever is close enough
+      z.st = 4; c.wx = c.wz = 0; c.yaw = to; for (const h of HOLDS) if (this.grip(z.key, h) && d_.power < 0.5) this.cast('let', { k: z.key, h }); if (d < 1.2 && d_.power > 0.5) { this.jaws(z, t, dt); for (const h of [0, 1]) this.rake(z, t, h, dt); } return;
+    }
     if (gun && z.los && d < 15 && z.aware > 0) {
       if (d > 5) go(t.x, t.pz, z.spd * 0.4, to); else out(6, 0, 0, to); z.st = 6; const [y, p] = point(1, V(t.x, t.y + 0.1, t.pz)); A(1, y + Math.sin(w * 1.7) * 0.05, p + Math.sin(w) * 0.05, 160);
       z.fireT -= dt; if (z.fireT <= 0) { z.fireT = rand(0.9, 2.3) + gun.rate; if (z.wep.mag > 0) { z.wep.mag--; const s = this.handPos(z, 1, V(0, 0.06, 0)), a = this.armDir(z, 1); this.noise(z.x, z.pz, gun.loud * 0.6); this.cast('shot', { o: z.key, k: z.wep.kind, p: s.toArray().map(r3), d: a.toArray().map(r3), s: (Math.random() * 1e9) | 0, h: 1 }); d_.hit(3, [-a.x * gun.kick, gun.kick * 0.3, -a.z * gun.kick], xyz(s)); } else { this.release(z.wep, null); z.wep = null; } }
       return;
     }
-    if (mel && z.los && d < 1.5) { go(t.x, t.pz, d > 0.9 ? 1 : 0, to); z.st = 7; z.swT = ((z.swT || 0) + dt) % 1.3; const [y, p] = point(1, V(t.x, t.y + 0.3, t.pz)); A(1, y, z.swT < 0.75 ? 1.9 : p - 0.5, z.swT < 0.75 ? 120 : 420); if (z.swT > 0.8 && z.swT < 1.1 && z.biteT <= 0) { const h = t.ch.near(this.handPos(z, 1, V(0, mel.tip * 0.7, HAND_Z))); if (h && h.d < 0.2) { z.biteT = 0.9; this.maul(z, t, h, mel); } } return; }
-    if (d < 1.25 && z.los && !gun && !mel) {
-      // Reach for them, hang on, and bite whatever the mouth can get to.
-      go(t.x, t.pz, d > 0.5 ? 1.3 : 0.35, to); z.st = 3; let holds = 0;
-      for (const h of [0, 1]) { const g = this.grip(z.key, h), s = h ? 1 : -1, p = t.ch.world(1, [-s * 0.12, 0.12 + Math.sin(w * 2 + h) * 0.08, 0]); if (g) { holds++; const [y, q] = point(h, V(...(g.at || p.toArray()))); A(h, y, q, 90); continue; } const [y, q] = point(h, p); A(h, y - s * 0.05, q + Math.sin(this.time * 9 + h * 2) * 0.12, 110); if (z.noGrab > 0) continue; const n = t.ch.near(this.handPos(z, h)); if (n && n.d < 0.14) this.cast('grip', { k: z.key, h, t: 'c', id: t.key, part: n.part, l: n.lp.map(r3) }); }
-      if (z.biteT <= 0) { const m = t.ch.near(z.ch.world(0, [0, -0.06, -0.14])), low = t.y < 0.6; let h = m && m.d < 0.24 ? m : null; if (!h && (holds || low)) for (const i of [0, 1]) { const n = t.ch.near(this.handPos(z, i)); if (n && n.d < (low ? 0.6 : 0.12)) { h = n; break; } } if (h) { z.biteT = m === h ? rand(0.9, 1.3) : rand(1.3, 1.9); this.maul(z, t, h, null); } } return;
+    if (d < (mel ? 1.5 : 1.25) && z.los && !gun) {
+      // Hands grab hold and rip, or rake with the nails, while the mouth clamps on and chews.
+      const press = clamp((d - 0.32) * 3.2, 0.3, 1.5); out(3, -Math.sin(to) * press + t.vx * 0.6, -Math.cos(to) * press + t.vz * 0.6, to); if (mel) z.st = 7; const low = t.y < 0.6, hs = z.hands ||= [{ t: 0 }, { t: 0 }];
+      for (const h of [0, 1]) {
+        if (h && mel) { // a weapon in the right hand: raise it, swing, and leave the grabbing to the left
+          z.swT = ((z.swT || 0) + dt) % 1.5; const [y, q] = point(1, V(t.x, t.y + 0.3, t.pz)); A(1, y, z.swT < 0.85 ? 1.9 : q - 0.5, z.swT < 0.85 ? 120 : 420);
+          if (z.swT > 0.9 && z.swT < 1.25 && !(z.hitT > this.time)) { const n = t.ch.near(this.handPos(z, 1, V(0, mel.tip * 0.7, HAND_Z))); if (n && n.d < 0.2) { z.hitT = this.time + 0.9; this.maul(z, t, n, mel); } } continue;
+        }
+        const g = this.grip(z.key, h), s = h ? 1 : -1, H = hs[h]; H.t -= dt;
+        if (g) {
+          H.m = 0; const [y, q] = point(h, V(...(g.at || [t.x, t.y, t.pz]))); g.rip ||= rand(1.1, 2.2);
+          if (g.T < g.rip) { A(h, y, q, 90); continue; }
+          g.yank = 1; A(h, y - s * 0.5, q - 0.9, 420); if (g.T > g.rip + 0.22) { this.cast('let', { k: z.key, h }); H.t = 0; H.rake = 1; this.tear(z, t, { part: g.part, lp: g.l }, 0, 4); } continue;
+        }
+        if (H.t <= 0) { H.m = H.rake || z.noGrab > 0 || Math.random() < 0.6 ? 2 : 1; H.rake = 0; H.T = H.t = H.m === 2 ? 0.9 : rand(0.7, 1.3); H.p = [rand(-0.1, 0.1), rand(-0.05, 0.42), 0]; H.hit = 0; }
+        const p = low ? V(t.x, t.y, t.pz) : t.ch.world(1, H.m === 2 ? H.p : [-s * 0.12, 0.12 + Math.sin(w * 2 + h) * 0.08, 0]), [y, q] = point(h, p);
+        if (H.m === 2) { const k = 1 - H.t / H.T; if (k < 0.45) A(h, y - s * 0.6, q + 1.2, 220); else { A(h, y + s * 0.45, q - 0.7, 460); this.rake(z, t, h, dt, H); } continue; }
+        A(h, y - s * 0.05, q + Math.sin(this.time * 9 + h * 2) * 0.12, 110); if (z.noGrab > 0) continue; const n = t.ch.near(this.handPos(z, h)); if (n && n.d < 0.14) this.cast('grip', { k: z.key, h, t: 'c', id: t.key, part: n.part, l: n.lp.map(r3) });
+      }
+      // Someone lying down is out of reach: drop on top of them.
+      z.dive = (z.dive ?? rand(0.2, 1)) - dt; if (low && d < 0.75 && z.dive <= 0) { z.dive = rand(5, 8); d_.stun = 0.3; }
+      this.jaws(z, t, dt); return;
     }
     if (z.aware > 0) {
-      const near = z.los && d < 6 ? { x: t.x, z: t.pz } : null; let n = W_.next(z.x, z.pz) || { x: t.x, z: t.pz }; const g = n.gate; for (const h of [0, 1]) if (this.grip(z.key, h)) this.cast('let', { k: z.key, h });
+      const near = z.los && d < 6 ? { x: t.x, z: t.pz } : null; let n = W_.next(z.x, z.pz) || { x: t.x, z: t.pz }; const g = n.gate; z.chew = 0; for (const h of HOLDS) if (this.grip(z.key, h)) this.cast('let', { k: z.key, h });
       if (near && !g) n = near; if (z.stuck > 0) { z.stuck -= dt; go(z.x + Math.cos(z.sa), z.pz + Math.sin(z.sa), 1.2); }
       else {
         go(n.x, n.z, z.spd); if (z.moved < 0.25) z.jam = (z.jam || 0) + dt; else z.jam = Math.max(0, (z.jam || 0) - dt * 2); const shut = g && (gateBlocked(g) || g.doors.some(i => !this.doors[i].off));
@@ -584,11 +607,31 @@ export class Game {
     }
     roam();
   }
-  // A zombie tears a chunk out of whoever it has hold of (or lands its weapon).
+  // The mouth clamps on, works its way in with the head shaking, then jerks back with a piece of whoever it was.
+  jaws(z, p, dt) {
+    const c = z.ctl, g = this.grip(z.key, 2);
+    if (!g) {
+      z.chew = 0; if (z.biteT > 0 || z.noGrab > 0) return; const m = p.ch.near(z.ch.world(0, MOUTH)); if (!m || m.d > 0.5) return; c.jaw = 1; const H = z.ch.world(0, [0, 0, 0]), M = p.ch.world(m.part, m.lp); c.look = clamp(Math.atan2(M.y - H.y, Math.hypot(M.x - H.x, M.z - H.z) + 0.05), -0.8, 0.4);
+      c.turn = clamp(wrapAngle(Math.atan2(-(M.x - H.x), -(M.z - H.z)) - c.yaw), -0.7, 0.7); if (m.d < (this.grip(z.key, 0) || this.grip(z.key, 1) ? 0.27 : 0.21)) { this.cast('grip', { k: z.key, h: 2, t: 'c', id: p.key, part: m.part, l: m.lp.map(r3) }); z.chewT = 0.12; z.chews = 3 + (Math.random() * 3 | 0); } return;
+    }
+    const w = this.time * 11 + z.id, q = z.chewT -= dt; c.jaw = 1;
+    if (z.chew >= z.chews) { g.yank = 1; c.look = 0.7; if (q <= 0) { this.cast('let', { k: z.key, h: 2 }); this.tear(z, p, { part: g.part, lp: g.l }, z.chew, g.part === 0 ? 9 : 7); z.chew = 0; z.biteT = rand(0.7, 1.5); } return; }
+    c.look = -0.12 + Math.sin(w) * 0.28; c.turn = Math.sin(w * 0.63) * 0.45;
+    if (q <= 0) { z.chew++; z.chewT = z.chew >= z.chews ? 0.3 : rand(0.4, 0.6); this.hurt({ k: p.key, m: [this.bite(g.part, g.l, z.chew), [g.part, MK.BLOOD, ...g.l, r3(0.07 + z.chew * 0.012), 0, 0, 0]], d: 2, i: [rand(-6, 6), 1, rand(-6, 6)], pt: g.part, fx: 'chew' }); }
+  }
+  // How far in the teeth are. Arms, legs and heads lose pieces but always stay attached.
+  bite(part, l, n) { return [part, MK.BITE, ...l, r3(Math.min(0.03 + n * 0.011, part > 1 ? 0.07 : part ? 0.105 : 0.066)), 0, 0, 0]; }
+  tear(z, p, h, n, d) { const f = fwd(z.yaw), L = h.lp.map(r3); this.hurt({ k: p.key, m: [this.bite(h.part, L, n + rand(2, 4)), [h.part, MK.BLOOD, ...L, r3(rand(0.09, 0.15)), 0, 0, 0]], d, i: [f.x * -9, 2, f.z * -9], pt: h.part, fx: 'tear' }); }
+  // Nails: wherever a moving hand meets the body it leaves four lines along the way it went.
+  rake(z, p, i, dt, H = (z.hands ||= [{ t: 0 }, { t: 0 }])[i]) {
+    const P = this.handPos(z, i), o = H.at, now = this.time; H.at = P.clone(); if (!o || now - (H.seen || 0) > 0.1) { H.seen = now; return; } H.seen = now; if (now < (H.next || 0) || dt <= 0) return;
+    const v = P.clone().sub(o), n = p.ch.near(P); if (!n || n.d > 0.1 || v.length() / dt < 0.9) return; H.next = now + 0.6; v.normalize(); const l = v.clone().transformDirection(p.ch.inv[n.part]), L = n.lp.map(r3), a = l.cross(V(...n.n)); if (a.length() < 0.2) return; const m = [[n.part, MK.CLAW, ...L, r3(rand(0.08, 0.12)), ...a.normalize().toArray().map(r3)]]; // the mark remembers the way across the four lines
+    if (Math.random() < 0.4) m.push([n.part, MK.BITE, ...L, r3(rand(0.024, 0.036)), 0, 0, 0]); this.hurt({ k: p.key, m, d: 3, i: [v.x * 12, v.y * 4, v.z * 12], pt: n.part, fx: 'claw' });
+  }
+  // A zombie lands the weapon it carries.
   maul(z, p, h, mel) {
-    const f = fwd(z.yaw), L = h.lp.map(r3), limb = h.part > 1;
-    const m = mel ? (mel.kind === 3 ? [[h.part, MK.BITE, ...L, 0.055, 0, 0, 0], [h.part, MK.SLASH, ...L, 0.12, 0.2, -0.95, 0.2]] : [[h.part, MK.BRUISE, ...L, 0.11, 0, 0, 0]]) : [[h.part, MK.BITE, ...L, r3(limb ? rand(0.05, 0.072) : h.part ? rand(0.06, 0.1) : rand(0.045, 0.065)), 0, 0, 0]];
-    m.push([h.part, MK.BLOOD, ...L, r3(rand(0.08, 0.14)), 0, 0, 0]); this.hurt({ k: p.key, m, d: mel ? 15 : h.part === 0 ? 12 : 8, i: mel ? [f.x * 24, 2, f.z * 24] : [f.x * -5, 1, f.z * -5], pt: h.part, fx: 'rip' });
+    const f = fwd(z.yaw), L = h.lp.map(r3), m = mel.kind === 3 ? [[h.part, MK.BITE, ...L, 0.055, 0, 0, 0], [h.part, MK.SLASH, ...L, 0.12, 0.2, -0.95, 0.2]] : [[h.part, MK.BRUISE, ...L, 0.11, 0, 0, 0]];
+    m.push([h.part, MK.BLOOD, ...L, r3(rand(0.08, 0.14)), 0, 0, 0]); this.hurt({ k: p.key, m, d: 15, i: [f.x * 24, 2, f.z * 24], pt: h.part, fx: 'rip' });
   }
 
   // ---- seeing

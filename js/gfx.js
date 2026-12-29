@@ -2,7 +2,7 @@
 import * as T from '../vendor/three.min.js';
 import { W, D, M } from './map.js';
 import { DEF, KINDS } from './items.js';
-import { hex, rand } from './util.js';
+import { clamp, hex, rand } from './util.js';
 
 T.ColorManagement.enabled = false;
 const v3 = (x, y, z) => new T.Vector3(x, y, z);
@@ -192,6 +192,22 @@ export class Gfx {
     const m = new T.Matrix4(), q = new T.Quaternion(), up = v3(0, 0, 1), k = v3(1, 1, 1); this.shards.forEach((s, i) => { if (!s.down) { s.v.y -= 10 * dt; s.p.addScaledVector(s.v, dt); s.q.premultiply(q.setFromAxisAngle(s.a, s.w * dt)); if (s.p.y < 0.02) { s.p.y = 0.014 + (i % 9) * 0.0012; s.down = 1; s.q.setFromUnitVectors(up, v3(rand(-0.06, 0.06), 1, rand(-0.06, 0.06)).normalize()).multiply(q.setFromAxisAngle(up, rand(6))); } s.fresh = 1; } if (s.fresh) { this.sm.setMatrixAt(i, m.compose(s.p, s.q, k.setScalar(s.k))); s.fresh = 0; this.sm.instanceMatrix.needsUpdate = true; } }); this.sm.count = this.shards.length;
   }
 
+  // ---- pieces torn off people: raw on one side, tumbling, left lying about
+  chunk(x, y, z, d, r) {
+    if (!this.cm) {
+      const g = new T.SphereGeometry(1, 9, 6), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const k = 0.8 + 0.3 * Math.sin(p.getX(i) * 5 + p.getY(i) * 7 + p.getZ(i) * 4); p.setXYZ(i, p.getX(i) * k, p.getY(i) * k * 0.6, p.getZ(i) * k); } g.computeVertexNormals();
+      this.cm = new T.InstancedMesh(g, new T.ShaderMaterial({ uniforms: { ...U }, vertexShader: `varying vec3 vW, vN, vK; void main(){ vK = position; vec4 w = instanceMatrix * vec4(position, 1.); vW = w.xyz; vN = normalize(mat3(instanceMatrix) * normal); gl_Position = projectionMatrix * viewMatrix * w; }`,
+        fragmentShader: LIT + `varying vec3 vW, vN, vK; void main(){ float n = vn(vK.xy * 3. + vK.z * 2.); gl_FragColor = vec4(fogged(shade(mix(vec3(.45,.03,.04), vec3(.78,.24,.2), n), vW, normalize(vN), 0.), vW), 1.); }` }), 40);
+      this.cm.count = 0; this.cm.frustumCulled = false; this.scene.add(this.cm); this.cs = []; this.cI = 0;
+    }
+    const s = clamp(r * 0.55, 0.02, 0.055); this.cs[this.cI++ % 40] = { p: v3(x, y, z), v: v3(d[0] * 0.14 + rand(-0.8, 0.8), rand(1, 2.4), d[2] * 0.14 + rand(-0.8, 0.8)), q: new T.Quaternion().random(), a: v3(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize(), w: rand(4, 12), s };
+  }
+  stepChunks(dt) {
+    if (!this.cm) return; const m = new T.Matrix4(), q = new T.Quaternion(), k = v3(1, 1, 1); this.cm.count = this.cs.length;
+    this.cs.forEach((c, i) => { if (!c.down) { c.v.y -= 10 * dt; c.p.addScaledVector(c.v, dt); c.q.premultiply(q.setFromAxisAngle(c.a, c.w * dt)); if (c.p.y < c.s * 0.6 && c.v.y < 0) { c.p.y = c.s * 0.6; if (c.v.y < -1.2) { this.decal(1, c.p.x, 0, c.p.z, [0, 1, 0], rand(0.15, 0.3)); c.v.set(c.v.x * 0.4, -c.v.y * 0.25, c.v.z * 0.4); c.w *= 0.4; } else c.down = 1; } } this.cm.setMatrixAt(i, m.compose(c.p, c.q, k.setScalar(c.s))); });
+    this.cm.instanceMatrix.needsUpdate = true;
+  }
+
   // ---- marks on walls and floors
   initDecals() {
     const N = this.dN = 420, g = new T.InstancedBufferGeometry(), b = new T.PlaneGeometry(1, 1);
@@ -262,9 +278,9 @@ export class Gfx {
   flash(x, y, z, c, r, life) {
     const i = this.flashN++ % 4; Object.assign(this.flashes[i], { t: life, life, c }); U.uDP.value[i].set(x, y, z, r);
   }
-  clearFx() { this.shards = []; this.sI = 0; this.dI = 0; this.dg.instanceCount = 0; for (const p of this.ps) p.l = 0; }
+  clearFx() { this.cs = []; this.cI = 0; this.shards = []; this.sI = 0; this.dI = 0; this.dg.instanceCount = 0; for (const p of this.ps) p.l = 0; }
   update(dt) {
-    U.uTime.value += dt; this.stepShards(dt);
+    U.uTime.value += dt; this.stepShards(dt); this.stepChunks(dt);
     this.flashes.forEach((f, i) => { f.t = Math.max(0, f.t - dt); const k = f.t / f.life; U.uDC.value[i].set(f.c[0] * k, f.c[1] * k, f.c[2] * k); });
     const P = this.pp.array, C = this.pc.array;
     this.ps.forEach((p, i) => {
