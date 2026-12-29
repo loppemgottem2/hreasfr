@@ -66,7 +66,7 @@ export class Game {
 
   menu() {
     this.net.close(); this.playing = false; this.host = true; this.keyPid.clear(); this.build((Math.random() * 1e9) | 0, true); this.players.clear(); this.hostPid = 1;
-    this.addPlayer(1, this.look, { x: 36.4, z: 44.6, yaw: Math.PI }, true); this.spin = 0;
+    this.addPlayer(1, this.look, { x: 36.4, z: 41.6, yaw: Math.PI }, true); this.spin = 0;
   }
   async play(online) {
     this.host = true; this.first = true; this.keep = null;
@@ -259,7 +259,7 @@ export class Game {
   menuTick(dt) {
     readInput(); endInput(); const me = this.me, c = me.ctl; this.spin += dt; const s = Math.sin(this.spin * 0.9); me.yaw = Math.PI + 0.2 + (this.turn || 0); c.yaw = me.yaw; c.wx = c.wz = 0;
     const wave = this.spin % 9 > 6; c.arms = [null, wave ? { q: turned(me.yaw - 0.5, 0.9 + Math.sin(this.spin * 9) * 0.3), k: 70, d: 6 } : null]; c.look = 0.04 * s; this.physics(dt); me.ch.u.uHide.value = 0;
-    const cam = this.gfx.cam, w = innerWidth, h = innerHeight, tall = w < h * 1.05, x = 36.4, z = 44.6; cam.fov = tall ? 58 : 40; cam.position.set(x, 1.25, z + (tall ? 4.4 : 4)); cam.lookAt(x, tall ? 0.8 : 0.98, z);
+    const cam = this.gfx.cam, w = innerWidth, h = innerHeight, tall = w < h * 1.05, x = 36.4, z = 41.6; cam.fov = tall ? 58 : 40; cam.position.set(x, 1.25, z + (tall ? 4.4 : 4)); cam.lookAt(x, tall ? 0.8 : 0.98, z);
     cam.setViewOffset(w, h, tall ? 0 : w * 0.2, tall ? h * 0.15 : 0, w, h); cam.updateProjectionMatrix(); this.draw(dt);
   }
 
@@ -270,7 +270,7 @@ export class Game {
       this.acc -= DT; for (const c of live) { c.doll.save(); if (!c.alive) continue; if (c.doll.kin) this.follow(c); else c.doll.drive(DT, c.ctl); }
       for (const o of mv) { o.p0.copy(o.pos); o.q0.copy(o.quat); if (o.kin) { const k = 1 - Math.exp(-DT * 15); t0.copy(o.pos).lerp(o.tp, k); q0.copy(o.quat).slerp(o.tq, k); if (o.pos.distanceToSquared(o.tp) > 1e-6 || Math.abs(o.quat.dot(o.tq)) < 0.99999) { o.body.setNextKinematicTranslation(xyz(t0)); o.body.setNextKinematicRotation(q0); } } }
       this.pull(live, mv); this.world.w.step();
-      for (const c of live) c.doll.read(); for (const o of mv) if (o.kin || !o.body.isSleeping()) { const p = o.body.translation(), r = o.body.rotation(); o.pos.set(p.x, p.y, p.z); o.quat.set(r.x, r.y, r.z, r.w); if (p.y < -3 && !o.kin) { o.body.setTranslation({ x: 40, y: 1, z: 44 }, true); o.body.setLinvel({ x: 0, y: 0, z: 0 }, true); } }
+      for (const c of live) c.doll.read(); for (const o of mv) if (o.kin || !o.body.isSleeping()) { const p = o.body.translation(), r = o.body.rotation(); o.pos.set(p.x, p.y, p.z); o.quat.set(r.x, r.y, r.z, r.w); if (p.y < -3 && !o.kin) { o.body.setTranslation({ x: 40, y: 1, z: 41 }, true); o.body.setLinvel({ x: 0, y: 0, z: 0 }, true); } }
     }
     const k = this.acc / DT; for (const c of live) this.view(c, k, dt);
     for (const o of mv) { o.mat.compose((o.vp ||= V()).copy(o.p0).lerp(o.pos, k), (o.vq ||= new T.Quaternion()).copy(o.q0).slerp(o.quat, k), S1); if (this.host && !o.kin && this.playing) this.collide(o); if (o.door) this.creak(o); }

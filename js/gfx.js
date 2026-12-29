@@ -25,7 +25,7 @@ float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
 float shad(highp sampler2D m, vec3 p, float px, float bias){ if (p.x < .002 || p.y < .002 || p.x > .998 || p.y > .998) return 1.; float s = 0.; for (int i = 0; i < 4; i++) { vec2 o = vec2(i < 2 ? -.6 : .6, i == 0 || i == 2 ? -.6 : .6); s += step(p.z - bias, texture2D(m, p.xy + o * px).r); } return s * .25; }
 float sunlight(vec3 wp, vec3 n){ float k = dot(n, uSun); if (k <= 0.) return 0.; vec3 q = wp + n * .05; return k * min(shad(uS0, (uM0 * vec4(q, 1.)).xyz, 1. / 2048., .0011), shad(uS1, (uM1 * vec4(q, 1.)).xyz, 1. / 1024., .0009)); }
 vec3 lightAt(vec3 wp, vec3 n){
-  vec4 l = texture2D(uLM, clamp((wp.xz + n.xz * .3) / uMap, 0., 1.)); if (wp.y > (wp.z < 41. ? 4.82 : 4.)) l = vec4(0., 0., 0., 1.);
+  vec4 l = texture2D(uLM, clamp((wp.xz + n.xz * .3) / uMap, 0., 1.)); if (wp.y > (wp.z < 38. ? 4.82 : 4.)) l = vec4(0., 0., 0., 1.);
   vec3 c = mix(vec3(.27,.275,.29), mix(vec3(.5,.49,.48), vec3(.62,.67,.74), n.y * .5 + .5), l.a) + l.rgb * (.66 + .2 * n.y) + vec3(1.,.95,.86) * .52 * sunlight(wp, n);
   for (int i = 0; i < 4; i++) { vec3 d = uDP[i].xyz - wp; float q = length(d), f = max(0., 1. - q / uDP[i].w); c += uDC[i] * f * f * (.35 + .65 * max(0., dot(n, d / max(q, .01)))); }
   return c;
