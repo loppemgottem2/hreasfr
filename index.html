@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Irredeemable</title>
+<meta name="claude:search" content="Irredeemable is a 3D zombie survival game played in the browser. You steer a blocky, sphere-headed character with one joystick for the body and one for each arm, grab axes and guns, board up doors and clear a randomly generated building. It has a wardrobe for skins and clothes, first and third person views, ragdolls and visible wounds.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2a1c1f">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23c8402c'/%3E%3Ccircle cx='16' cy='15' r='10' fill='%238fae6e'/%3E%3Ccircle cx='12' cy='14' r='2.5'/%3E%3Ccircle cx='20' cy='14' r='2.5'/%3E%3C/svg%3E">
+<link href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=Rubik:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="view" aria-label="Game view"></canvas>
+
+<main id="menu">
+  <header>
+    <h1>Irredeemable</h1>
+    <p>One building. Twenty-four zombies. A new floor plan every round.</p>
+  </header>
+  <section id="wardrobe" aria-label="Your character">
+    <div class="bar"><nav id="tabs"></nav><button id="dice" type="button">Shuffle</button></div>
+    <div id="opts"></div>
+    <div class="go">
+      <button id="play" type="button">Play online</button>
+      <button id="solo" type="button">Solo</button>
+      <button id="how" type="button">Controls</button>
+    </div>
+  </section>
+</main>
+
+<div id="hud">
+  <button id="leave" type="button">Leave</button>
+  <span id="server"></span>
+  <button id="cam" type="button">View</button>
+  <div id="body" class="stick" role="application" aria-label="Body joystick">
+    <svg viewBox="0 0 200 200" aria-hidden="true"><circle class="disc" cx="100" cy="100" r="98"/><path class="tick" d="M100 14l13 17H87zM100 186l13-17H87zM14 100l17 13V87zM186 100l-17 13V87z"/></svg>
+    <i id="bodyNub"></i>
+  </div>
+  <div id="arms" class="stick" role="application" aria-label="Arm joystick with trigger ring">
+    <svg viewBox="0 0 200 200" aria-hidden="true">
+      <path id="ringL" class="ring" d="M100 14A86 86 0 0 0 100 186"/><path id="ringR" class="ring" d="M100 14A86 86 0 0 1 100 186"/>
+      <circle class="disc" cx="100" cy="100" r="66"/><path class="zone" d="M84 37v126M116 37v126"/>
+      <text x="58" y="107">L</text><text x="142" y="107">R</text>
+    </svg>
+    <i id="armNub"></i>
+  </div>
+  <div id="drops"><button id="dropL" type="button" hidden></button><button id="dropR" type="button" hidden></button></div>
+  <i id="cross"></i>
+</div>
+<div id="fade"></div>
+<div id="win" hidden><strong id="winText"></strong></div>
+<div id="toast" role="status"></div>
+<div id="nogl" hidden>This game needs WebGL, which this browser has turned off or does not support.</div>
+
+<dialog id="help">
+  <h2>Controls</h2>
+  <div class="cols">
+    <section>
+      <h3>Touch</h3>
+      <dl>
+        <dt>Left stick</dt><dd>Your body. Press the top to walk forward, the bottom to back up, the sides to turn.</dd>
+        <dt>Right stick</dt><dd>Your arms. The left side moves the left arm, the right side moves the right arm, the middle moves both.</dd>
+        <dt>Outer ring</dt><dd>Fire, swing, grab or open with the arm on that side. Top and bottom use both.</dd>
+        <dt>Drag the view</dt><dd>Look around. When dead, tap left or right to watch someone else.</dd>
+      </dl>
+    </section>
+    <section>
+      <h3>Mouse and keyboard</h3>
+      <dl>
+        <dt>W A S D, mouse</dt><dd>Walk and look. Click the view first.</dd>
+        <dt>Left, right button</dt><dd>Use the left or right hand.</dd>
+        <dt>Hold Q or E</dt><dd>Steer the left or right arm with the mouse.</dd>
+        <dt>Z, X, V</dt><dd>Drop left, drop right, switch view.</dd>
+      </dl>
+    </section>
+  </div>
+  <p>An empty hand grabs what is glowing, pries boards off doorways and opens doors. Holding a board at a doorway nails it up. Pull hard away from a zombie that has hold of you.</p>
+  <button id="helpClose" type="button">Close</button>
+</dialog>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
