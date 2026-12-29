@@ -106,7 +106,7 @@ void main(){
       else if (k < 3.5) { float t = dot(d, b.xyz); float w = r * .3 * max(0., 1. - t * t / (r * r)); float e = length(d - t * b.xyz) + (nz - .5) * .012; c = mix(vec3(.55,.05,.05), c, smoothstep(w, w + .022, e)); c = mix(vec3(.16,.0,.0), c, smoothstep(w * .35, w * .55, e)); c = mix(c, vec3(.86,.8,.66), (1. - smoothstep(0., w * .16, e)) * step(.4, w / (r * .3))); }
       else if (k < 4.5) { float e = L / r + (nz - .5) * .3; c = mix(c, c * vec3(.5,.36,.55) + vec3(.05,.0,.07), .85 * (1. - smoothstep(.45, 1., e))); c = mix(c, vec3(.36,.05,.12), .5 * (1. - smoothstep(.1, .45, e))); }
       else if (k < 5.5) { vec3 q = d; if (q.y < 0.) q.y *= .45; float e = length(q) / r + (nz - .5) * 1.1; c = mix(vec3(.47,.03,.03) * (.8 + .3 * nz), c, smoothstep(.55, .68, e)); }
-      else { float e = L / r + (nz - .5) * .55; vec2 f = vec2(abs(vL.x), vL.y - ${HEAD_Y}); vec3 sk = vec3(.89,.85,.73) * (.86 + .2 * nz); if (vM.z < 0.) { sk = mix(vec3(.08,.03,.03), sk, smoothstep(.024, .03, length((f - vec2(.047, .012)) * vec2(1., .85)))); sk = mix(vec3(.08,.03,.03), sk, smoothstep(.008, .013, length((f - vec2(0., -.03)) * vec2(1.4, 1.)))); if (abs(f.y + .073) < .02 && f.x < .055) sk = mix(vec3(.15,.05,.04), vec3(.95,.91,.8), step(.22, fract(f.x * 62.)) * step(.004, abs(f.y + .073))); } c = mix(sk, mix(vec3(.5,.05,.05), c, smoothstep(.95, 1.12, e)), smoothstep(.78, .86, e)); }
+      else { float e = L / r + (nz - .5) * .55; vec2 f = vec2(abs(vL.x), vL.y - ${HEAD_Y}); vec3 sk = vec3(.89,.85,.73) * (.86 + .2 * nz); if (vM.z < 0.) { sk = mix(vec3(.08,.03,.03), sk, smoothstep(.024, .03, length((f - vec2(.07, .012)) * vec2(1., .85)))); sk = mix(vec3(.08,.03,.03), sk, smoothstep(.008, .013, length((f - vec2(0., -.03)) * vec2(1.4, 1.)))); if (abs(f.y + .073) < .02 && f.x < .055) sk = mix(vec3(.15,.05,.04), vec3(.95,.91,.8), step(.22, fract(f.x * 62.)) * step(.004, abs(f.y + .073))); } c = mix(sk, mix(vec3(.5,.05,.05), c, smoothstep(.95, 1.12, e)), smoothstep(.78, .86, e)); }
     }
   }
   if (!gl_FrontFacing) { n = -n; if (lay < .5 && uN > 0) c = mix(vec3(.4,.03,.04), vec3(.62,.12,.1), nz); }
@@ -225,12 +225,14 @@ function dress(S, R, fit, topC, legC, tone) {
   both(c => poly(c, [[-0.2, 1.32], [0.2, 1.32], [0.2, 1.75], [-0.2, 1.75]], skinC));
 }
 const hands = (c, tone) => { for (const s of [-1, 1]) dot(c, s * (SH[0] + Math.sin(AA) * HAND), SH[1] - Math.cos(AA) * HAND, HAND_R + 0.012, css(tone)); };
-const eyes = (c, r = 0.0165) => { for (const s of [-1, 1]) { c.fillStyle = '#111214'; c.beginPath(); c.ellipse(s * 0.047, HEAD_Y + 0.012, r, r * 1.18, 0, 0, 7); c.fill(); } };
+const eyes = (c, x, y, r) => { for (const s of [-1, 1]) { c.fillStyle = '#232629'; c.beginPath(); c.ellipse(s * x, HEAD_Y + y, r, r * 1.18, 0, 0, 7); c.fill(); } };
+// A serious mouth: one flat brush stroke, corners a touch lower than the middle.
+const mouth = (c, col) => { const y = HEAD_Y - 0.056; c.strokeStyle = col; c.lineWidth = 0.0095; c.beginPath(); c.moveTo(-0.033, y - 0.004); c.quadraticCurveTo(0, y + 0.004, 0.033, y - 0.004); c.stroke(); };
 const texOf = e => { const t = new T.CanvasTexture(e); t.flipY = false; t.colorSpace = T.NoColorSpace; t.generateMipmaps = true; t.minFilter = T.LinearMipmapLinearFilter; t.magFilter = T.LinearFilter; t.anisotropy = 4; return t; };
 
 export function paintPlayer(lk) {
   const tone = TONES[lk.tone], S = sheet(tone), R = rng(77);
-  dress(S, R, lk.fit, DYES[lk.top], LEGDYES[lk.legs], tone); S.both(c => hands(c, tone)); S.on(0, c => eyes(c)); weave(S.c, S.e, R, 7); return texOf(S.e);
+  dress(S, R, lk.fit, DYES[lk.top], LEGDYES[lk.legs], tone); S.both(c => hands(c, tone)); S.on(0, c => { eyes(c, 0.054, 0.042, 0.0205); mouth(c, css(mix(tone, -0.72))); }); weave(S.c, S.e, R, 7); return texOf(S.e);
 }
 export function paintZombie(seed) {
   const R = rng(seed * 991 + 5), tone = R.pick([0xb7d79a, 0xa9d8b0, 0xc3dca0, 0x9fd2a8, 0xb0d6a4]), S = sheet(tone), { on, both } = S, dirt = css(mix(tone, -0.2)), dark = css(mix(tone, -0.38));
@@ -247,11 +249,11 @@ export function paintZombie(seed) {
     for (let i = 0; i < 7; i++) { const x = R.range(-0.16, 0.16), y = R.range(0.75, 1.25), r = R.range(0.012, 0.04); c.globalAlpha = 0.75; dot(c, x, y, r, '#7a1f1c'); line(c, r * 0.5, '#7a1f1c', x, y, x + 0.004, y - R.range(0.03, 0.1)); c.globalAlpha = 1; }
   });
   on(0, c => {
-    c.globalAlpha = 0.5; for (const s of [-1, 1]) dot(c, s * 0.047, HEAD_Y + 0.01, 0.031, dark); c.globalAlpha = 1; eyes(c, 0.0185);
-    // painted mouth: a crooked dark gape with a few uneven teeth and a dribble
-    const y = HEAD_Y - 0.062, w = R.range(0.04, 0.056), k = R.range(-0.012, 0.012), m = [[-w, y + 0.006 + k], [-w * 0.45, y + 0.014], [w * 0.1, y + 0.009], [w * 0.6, y + 0.016], [w, y + 0.004 - k], [w * 0.7, y - 0.018], [w * 0.15, y - R.range(0.022, 0.034)], [-w * 0.5, y - 0.022]];
-    poly(c, m.map(([a, b]) => [a * 1.13, y + (b - y) * 1.3]), css(mix(tone, -0.5))); poly(c, m, '#4a1214'); for (let i = 0; i < 6; i++) if (R.chance(0.78)) { const x = -w * 0.72 + i * w * 0.29, h = R.range(0.007, 0.013); poly(c, [[x, y + 0.011], [x + w * 0.2, y + 0.011], [x + w * 0.16, y + 0.011 - h], [x + w * 0.04, y + 0.011 - h]], '#e9e2bd'); }
-    line(c, 0.007, '#7a1f1c', w * 0.35, y - 0.018, w * 0.38, y - 0.05); if (R.chance(0.5)) line(c, 0.005, dark, 0.06, HEAD_Y + 0.075, 0.095, HEAD_Y + 0.03);
+    eyes(c, 0.064, 0.058, 0.0225);
+    // painted mouth: one open brush shape, slightly crooked, with two plain teeth
+    const y = HEAD_Y - 0.058, w = R.range(0.044, 0.054), k = R.range(-0.006, 0.006), h = R.range(0.03, 0.04);
+    c.fillStyle = '#3d1517'; c.beginPath(); c.moveTo(-w, y - h * 0.75 + k); c.quadraticCurveTo(-w * 0.8, y + 0.012, 0, y + 0.012); c.quadraticCurveTo(w * 0.8, y + 0.012, w, y - h * 0.75 - k); c.quadraticCurveTo(w * 0.6, y - h * 1.15, 0, y - h * 0.85); c.quadraticCurveTo(-w * 0.6, y - h * 1.15, -w, y - h * 0.75 + k); c.fill();
+    c.fillStyle = '#ece7cf'; for (const x of [-w * 0.42, w * R.range(0.12, 0.4)]) c.fillRect(x, y - 0.007, 0.014, 0.015);
   });
   weave(S.c, S.e, R, 10); return texOf(S.e);
 }
