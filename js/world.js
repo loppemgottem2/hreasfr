@@ -123,7 +123,7 @@ export class World {
     for (const t of targets) { const k = this.open(t.x, t.z); F[k] = 0; push(k, 0); }
     while (K.length) {
       const c = V_[0], k = pop(); if (c > F[k]) continue; const x = k % NW, z = (k / NW) | 0;
-      for (let i = 0; i < 8; i++) { const a = DX[i], b = DZ[i], u = x + a, w = z + b; if (u < 0 || w < 0 || u >= NW || w >= ND) continue; if (i > 3 && (this.wall[x + a + z * NW] || this.wall[x + w * NW])) continue; const j = u + w * NW, n = c + this.cost(j) * (i > 3 ? 1.414 : 1); if (n < F[j]) { F[j] = n; push(j, n); } }
+      for (let i = 0; i < 8; i++) { const a = DX[i], b = DZ[i], u = x + a, w = z + b; if (u < 0 || w < 0 || u >= NW || w >= ND) continue; if (i > 3 && (this.wall[x + a + z * NW] || this.wall[x + w * NW])) continue; const j = u + w * NW, n = Math.fround(c + this.cost(j) * (i > 3 ? 1.414 : 1)); /* same precision as the field, or ties queue forever */ if (n < F[j]) { F[j] = n; push(j, n); } }
     }
   }
   open(x, z) { // nearest walkable cell

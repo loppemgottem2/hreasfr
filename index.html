@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Irredeemable</title>
-<meta name="claude:search" content="Irredeemable is a 3D zombie survival game played in the browser. You steer a blocky, sphere-headed character with one joystick for the body and one for each arm, grab axes and guns, board up doors and clear a randomly generated building. It has a wardrobe for skins and clothes, first and third person views, ragdolls and visible wounds.">
+<meta name="claude:search" content="Irredeemable is a 3D zombie survival game played in the browser. You steer a soft clay-like ragdoll that walks and gets up with its own muscles, using one joystick for the body and one for the arms and legs. Hold a boarded-up gas station against zombies with guns, axes and whatever is lying around. It has swinging doors, breakable windows, exploding fuel, a small wardrobe, first and third person views and visible wounds.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#2a1c1f">
 <meta name="mobile-web-app-capable" content="yes">
@@ -18,10 +18,10 @@
 <main id="menu">
   <header>
     <h1>Irredeemable</h1>
-    <p>One building. Twenty-four zombies. A new floor plan every round.</p>
+    <p>One gas station. Eighteen zombies. Everyone is a ragdoll.</p>
   </header>
   <section id="wardrobe" aria-label="Your character">
-    <div class="bar"><nav id="tabs"></nav><button id="dice" type="button">Shuffle</button></div>
+    <div class="bar"><h2>Your character</h2><button id="dice" type="button">Shuffle</button></div>
     <div id="opts"></div>
     <div class="go">
       <button id="play" type="button">Play online</button>
@@ -39,14 +39,16 @@
     <svg viewBox="0 0 200 200" aria-hidden="true"><circle class="disc" cx="100" cy="100" r="98"/><path class="tick" d="M100 14l13 17H87zM100 186l13-17H87zM14 100l17 13V87zM186 100l-17 13V87z"/></svg>
     <i id="bodyNub"></i>
   </div>
-  <div id="arms" class="stick" role="application" aria-label="Arm joystick with trigger ring">
+  <div id="arms" class="stick" role="application" aria-label="Limb joystick with trigger ring">
     <svg viewBox="0 0 200 200" aria-hidden="true">
       <path id="ringL" class="ring" d="M100 14A86 86 0 0 0 100 186"/><path id="ringR" class="ring" d="M100 14A86 86 0 0 1 100 186"/>
-      <circle class="disc" cx="100" cy="100" r="66"/><path class="zone" d="M84 37v126M116 37v126"/>
-      <text x="58" y="107">L</text><text x="142" y="107">R</text>
+      <circle class="disc" cx="100" cy="100" r="68"/>
+      <path id="zone0" class="zone" d="M97 97V34A66 66 0 0 0 34 97z"/><path id="zone1" class="zone" d="M103 97V34A66 66 0 0 1 166 97z"/><path id="zone2" class="zone" d="M97 103V166A66 66 0 0 1 34 103z"/><path id="zone3" class="zone" d="M103 103V166A66 66 0 0 0 166 103z"/>
+      <g class="limb"><path d="M84 62L62 84M116 62L138 84"/><circle cx="60" cy="86" r="4.5"/><circle cx="140" cy="86" r="4.5"/><path d="M82 118L70 144M118 118L130 144"/></g>
     </svg>
-    <i id="armNub"></i>
+    <i id="armNub" hidden></i>
   </div>
+  <button id="grab" type="button">Grab</button>
   <div id="drops"><button id="dropL" type="button" hidden></button><button id="dropR" type="button" hidden></button></div>
   <i id="cross"></i>
 </div>
@@ -61,9 +63,10 @@
     <section>
       <h3>Touch</h3>
       <dl>
-        <dt>Left stick</dt><dd>Your body. Press the top to walk forward, the bottom to back up, the sides to turn.</dd>
-        <dt>Right stick</dt><dd>Your arms. The left side moves the left arm, the right side moves the right arm, the middle moves both.</dd>
-        <dt>Outer ring</dt><dd>Fire, swing, grab or open with the arm on that side. Top and bottom use both.</dd>
+        <dt>Left stick</dt><dd>Your body. Top walks, bottom backs up, sides turn.</dd>
+        <dt>Right stick</dt><dd>Your limbs. Touch the top left or top right for that arm, the bottom for that leg, the middle for both, then drag to move it.</dd>
+        <dt>Point and let go</dt><dd>Lifting your finger off an arm grabs what it points at. The Grab button does the same with whatever is in front of you.</dd>
+        <dt>Outer ring</dt><dd>Fire, swing, punch, throw or use with the hand on that side.</dd>
         <dt>Drag the view</dt><dd>Look around. When dead, tap left or right to watch someone else.</dd>
       </dl>
     </section>
@@ -72,12 +75,13 @@
       <dl>
         <dt>W A S D, mouse</dt><dd>Walk and look. Click the view first.</dd>
         <dt>Left, right button</dt><dd>Use the left or right hand.</dd>
-        <dt>Hold Q or E</dt><dd>Steer the left or right arm with the mouse.</dd>
-        <dt>Z, X, V</dt><dd>Drop left, drop right, switch view.</dd>
+        <dt>Hold Q or E</dt><dd>Move the left or right arm with the mouse. Let go of the key to grab.</dd>
+        <dt>Hold R or T</dt><dd>Move the left or right leg. Flick it to kick.</dd>
+        <dt>F, Z, X, V</dt><dd>Grab, drop left, drop right, switch view.</dd>
       </dl>
     </section>
   </div>
-  <p>An empty hand grabs what is glowing, pries boards off doorways and opens doors. Holding a board at a doorway nails it up. Pull hard away from a zombie that has hold of you.</p>
+  <p>Take hold of a door to swing it, a board to wrench it off, a crate to drag it or a zombie to throw it. Hold a loose board at a window or door and use it to nail it up. Fuel cans and red barrels explode. If you fall, your body needs a few seconds to push itself up.</p>
   <button id="helpClose" type="button">Close</button>
 </dialog>
 <script type="module" src="js/main.js"></script>

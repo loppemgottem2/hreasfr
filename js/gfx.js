@@ -25,7 +25,7 @@ float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
 float shad(highp sampler2D m, vec3 p, float px, float bias){ if (p.x < .002 || p.y < .002 || p.x > .998 || p.y > .998) return 1.; float s = 0.; for (int i = 0; i < 4; i++) { vec2 o = vec2(i < 2 ? -.6 : .6, i == 0 || i == 2 ? -.6 : .6); s += step(p.z - bias, texture2D(m, p.xy + o * px).r); } return s * .25; }
 float sunlight(vec3 wp, vec3 n){ float k = dot(n, uSun); if (k <= 0.) return 0.; vec3 q = wp + n * .05; return k * min(shad(uS0, (uM0 * vec4(q, 1.)).xyz, 1. / 2048., .0011), shad(uS1, (uM1 * vec4(q, 1.)).xyz, 1. / 1024., .0009)); }
 vec3 lightAt(vec3 wp, vec3 n){
-  vec4 l = texture2D(uLM, clamp((wp.xz + n.xz * .3) / uMap, 0., 1.)); if (wp.y > 4.) l = vec4(0., 0., 0., 1.);
+  vec4 l = texture2D(uLM, clamp((wp.xz + n.xz * .3) / uMap, 0., 1.)); if (wp.y > (wp.z < 31. ? 4.82 : 4.)) l = vec4(0., 0., 0., 1.);
   vec3 c = mix(vec3(.27,.275,.29), mix(vec3(.5,.49,.48), vec3(.62,.67,.74), n.y * .5 + .5), l.a) + l.rgb * (.66 + .2 * n.y) + vec3(1.,.95,.86) * .52 * sunlight(wp, n);
   for (int i = 0; i < 4; i++) { vec3 d = uDP[i].xyz - wp; float q = length(d), f = max(0., 1. - q / uDP[i].w); c += uDC[i] * f * f * (.35 + .65 * max(0., dot(n, d / max(q, .01)))); }
   return c;
@@ -167,7 +167,7 @@ export class Gfx {
   item(kind, mat, glow) { const m = this.items[kind]; if (m.count >= m.cap) return; m.glow.array[m.count] = glow ? 1 : 0; m.setMatrixAt(m.count++, mat); }
   slab(mat, col, glow) { const m = this.gm; if (m.count >= m.cap) return; m.glow.array[m.count] = glow ? 1 : 0; m.setColorAt(m.count, this.col.setHex(col)); m.setMatrixAt(m.count++, mat); }
   endItems() { for (const m of [...Object.values(this.items), this.gm]) { m.instanceMatrix.needsUpdate = true; m.glow.needsUpdate = true; } this.gm.instanceColor.needsUpdate = true; }
-  initGates() { this.col = new T.Color(); this.gm = this.inst([[0, 0, 0, 1, 1, 1, 0xffffff]], 300); this.gm.material = this.litMat(); this.gm.setColorAt(0, new T.Color(1, 1, 1)); this.gm.instanceColor.setUsage(T.DynamicDrawUsage); this.caster(this.gm, this.depthMat(this.gm.material.vertexShader)); }
+  initGates() { this.col = new T.Color(); this.gm = this.inst([[0, 0, 0, 1, 1, 1, 0xffffff]], 420); this.gm.material = this.litMat(); this.gm.setColorAt(0, new T.Color(1, 1, 1)); this.gm.instanceColor.setUsage(T.DynamicDrawUsage); this.caster(this.gm, this.depthMat(this.gm.material.vertexShader)); }
 
   // ---- window glass and the pieces it breaks into
   initGlass() {
@@ -208,7 +208,8 @@ export class Gfx {
           if (vT.x < .5) { float e = r * (1. + .35 * (vn(vec2(a * 2.5 + s, s)) - .5)); o = (1. - smoothstep(.75, .95, e)); c = mix(vec3(.02), vec3(.72,.68,.6), smoothstep(.36, .5, e)); if (r > .5) o *= .8; }
           else if (vT.x < 1.5) { float e = vn(vQ * 2.6 + s) * .75 + vn(vQ * 7. + s * 2.) * .35; o = smoothstep(.02, .1, e - r * .72 - .08); if (h21(floor(vQ * 6. + s)) > .86 && r < .95) o = max(o, .9); c = vec3(.5, .03, .03) * (.75 + .4 * e); }
           else if (vT.x < 2.5) { float x = vQ.x + vQ.y * .5 * (vT.y - .5); float w = .16 * (1. - vQ.y * vQ.y); o = 1. - smoothstep(w * .7, w, abs(x)); c = vec3(.08,.06,.05); }
-          else { o = .3 * (1. - smoothstep(.2, 1., r)); gl_FragColor = vec4(0., 0., 0., o); return; }
+          else if (vT.x < 3.5) { float e = r * (1. + .5 * (vn(vQ * 3. + s) - .5)); o = .8 * (1. - smoothstep(.25, 1., e)); c = vec3(.05); }
+          else { o = .34 * (1. - smoothstep(.1, 1., r)); gl_FragColor = vec4(0., 0., 0., o); return; }
           if (o < .02) discard; gl_FragColor = vec4(fogged(shade(c, vW, vN, 0.) , vW), o); }`,
     });
     const mesh = new T.Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = 1; this.scene.add(mesh); this.dg = g;
@@ -219,7 +220,7 @@ export class Gfx {
     s.setAttribute('iP', this.sP); s.setAttribute('iA', this.sA); s.instanceCount = 0; this.sg = s;
     const sm = new T.Mesh(s, m); sm.frustumCulled = false; sm.renderOrder = 1; this.scene.add(sm);
   }
-  // type: 0 bullet hole, 1 blood, 2 axe cut
+  // type: 0 bullet hole, 1 blood, 2 axe cut, 3 scorch
   decal(type, x, y, z, n, size) {
     const i = this.dI++ % this.dN;
     this.dP.array.set([x, y, z, size], i * 4); this.dA.array.set([n[0], n[1], n[2], type + rand(0.02, 0.98)], i * 4);
@@ -227,7 +228,7 @@ export class Gfx {
   }
   shadows(list) {
     let n = 0;
-    for (const [x, z, s, y = 0] of list) { if (n >= 220) break; this.sP.array.set([x, y, z, s], n * 4); this.sA.array.set([0, 1, 0, 3.5], n * 4); n++; }
+    for (const [x, z, s, y = 0] of list) { if (n >= 220) break; this.sP.array.set([x, y, z, s], n * 4); this.sA.array.set([0, 1, 0, 4.5], n * 4); n++; }
     this.sg.instanceCount = n; this.sP.needsUpdate = this.sA.needsUpdate = true;
   }
 
@@ -247,10 +248,10 @@ export class Gfx {
   }
   spray(kind, x, y, z, d, n) {
     for (let i = 0; i < n; i++) {
-      const p = this.ps[this.pI++ % this.pN], S = kind === 'spark', B = kind === 'blood';
-      const sp = S ? rand(2, 7) : B ? rand(0.6, 4) : rand(0.4, 2.4), j = S ? 0.9 : 0.6;
-      Object.assign(p, { k: kind, x, y, z, vx: (d[0] + rand(-j, j)) * sp, vy: (d[1] + rand(-j, j) + 0.25) * sp, vz: (d[2] + rand(-j, j)) * sp, l: S ? rand(0.15, 0.45) : B ? rand(0.5, 1.1) : rand(0.4, 0.9), s: S ? 0.02 : B ? rand(0.018, 0.05) : rand(0.025, 0.06) });
-      p.c = S ? [2, 1.7, 0.7] : B ? [rand(0.45, 0.7), 0.03, 0.04] : kind === 'wood' ? [0.72, 0.52, 0.31] : [0.88, 0.87, 0.84];
+      const p = this.ps[this.pI++ % this.pN], S = kind === 'spark' || kind === 'fire', F = kind === 'fire', B = kind === 'blood';
+      const sp = F ? rand(1, 9) : S ? rand(2, 7) : B ? rand(0.6, 4) : rand(0.4, 2.4), j = S ? 0.9 : 0.6;
+      Object.assign(p, { k: kind, x, y, z, vx: (d[0] + rand(-j, j)) * sp, vy: (d[1] + rand(-j, j) + 0.25) * sp, vz: (d[2] + rand(-j, j)) * sp, l: S ? rand(0.15, 0.45) : B ? rand(0.5, 1.1) : rand(0.4, 0.9), s: F ? rand(0.06, 0.22) : S ? 0.02 : B ? rand(0.018, 0.05) : rand(0.025, 0.06) });
+      p.c = F ? [2, rand(0.5, 1.5), 0.2] : S ? [2, 1.7, 0.7] : B ? [rand(0.45, 0.7), 0.03, 0.04] : kind === 'wood' ? [0.72, 0.52, 0.31] : [0.88, 0.87, 0.84];
     }
   }
   // ---- bullets in flight

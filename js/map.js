@@ -5,6 +5,7 @@ export const W = 96, D = 72;
 export const M = { PLASTER: 0, WOOD: 1, BRICK: 2, CONCRETE: 3, METAL: 4, CLOTH: 5, TILE: 6, ASPHALT: 7, PAVING: 8, GLOW: 9, RUBBER: 10, ROOF: 11, GLASS: 12, PAINT: 13 };
 // How much energy (joules per metre) each material takes from a bullet.
 export const RESIST = [900, 2200, 4200, 9000, 26000, 500, 9000, 9000, 9000, 900, 3000, 5000, 700, 9000];
+const PULL = 1.5; // how much shallower the building is than the plan below
 export const GATE_H = 2.3, SLOTS = [0.42, 0.92, 1.42, 1.92];
 
 const WH = 0xf3f2ee, W2 = 0xe7e6e1, W3 = 0xd9d8d3, RED = 0xc9312b, DK = 0x3a3f45, FR = 0x33566e, YL = 0xe5b53a, STEEL = 0xb9bec2;
@@ -36,19 +37,19 @@ export function station(seed) {
     }
     put(p, b, 0, h);
   };
-  const H = 3.9, w = R.int, few = () => R.pick([0b1011, 0b0110, 0b1101, 0b0101, 0b1110, 0b1010, 0b0011]);
+  const H = 4.8, w = R.int, few = () => R.pick([0b1011, 0b0110, 0b1101, 0b0101, 0b1110, 0b1010, 0b0011]);
   const wins = (x, n) => Array.from({ length: n }, (_, i) => [x + i * 1.86, x + i * 1.86 + 1.7, 'win', few()]);
-  wall(0, 30, 24, 72, H, 0.24, 1, [...wins(25.2, 6), [38.4, 40.1, 'double', 0b0110], ...wins(42.2, 7), [58.4, 62.6, 'bay'], [64.6, 68.8, 'bay']]);
-  wall(1, 24, 8, 30, H, 0.24, -1, [[11.2, 12.4, 'door', few()], [19, 20.7, 'win', few()], [20.86, 22.56, 'win', few()], [22.72, 24.42, 'win', few()]]);
+  wall(0, 30, 25.86, 72, H, 0.24, 1, [...wins(27.06, 5), [38.4, 40.1, 'double', 0b0110], ...wins(42.2, 7), [58.4, 62.6, 'bay'], [64.6, 68.8, 'bay']]);
+  wall(1, 25.86, 8, 30, H, 0.24, -1, [[11.2, 12.4, 'door', few()], [19, 20.7, 'win', few()], [20.86, 22.56, 'win', few()], [22.72, 24.42, 'win', few()]]);
   wall(1, 72, 8, 30, H, 0.24, 1, [[14, 15.2, 'door', few()], [20, 21.7, 'win', few()]]);
-  wall(0, 8, 24, 72, H, 0.24, -1, [[32, 33.2, 'door', few()], [63, 64.7, 'win', few()]]);
-  wall(0, 16.4, 24, 57, H, 0.16, 1, [[28, 29.2, 'door'], [45.6, 46.8, 'door']]); wall(1, 57, 8, 30, H, 0.2, 1, [[22, 23.2, 'door'], [11, 12.2, 'door']]);
+  wall(0, 8, 25.86, 72, H, 0.24, -1, [[32, 33.2, 'door', few()], [63, 64.7, 'win', few()]]);
+  wall(0, 16.4, 25.86, 57, H, 0.16, 1, [[28, 29.2, 'door'], [45.6, 46.8, 'door']]); wall(1, 57, 8, 30, H, 0.2, 1, [[22, 23.2, 'door'], [11, 12.2, 'door']]);
   wall(1, 42, 8, 16.4, H, 0.14, 1, [[13, 14.2, 'door']]); wall(1, 50.4, 8, 16.4, H, 0.14, 1, [[12.6, 13.8, 'door']]);
   // one bay is shut for good, the other jammed half open
   box(64.6, 0, 29.92, 68.8, 2.52, 30.05, M.METAL, W3); box(58.4, 1.75, 29.92, 62.6, 2.52, 30.05, M.METAL, W3);
   // floors, ceiling and the red roof
-  box(24, 0, 8, 57, 0.012, 30, M.TILE, 0xeceae4, false); box(57, 0, 8, 72, 0.012, 30, M.CONCRETE, 0xc6c5c0, false);
-  box(23.88, H, 7.88, 72.12, H + 0.16, 30.12, M.PLASTER, WH); box(23.2, H + 0.16, 7.2, 72.8, H + 0.85, 30.9, M.ROOF, RED); box(23.1, H + 0.1, 30.8, 72.9, H + 0.3, 31.0, M.METAL, WH); box(23.1, H + 0.1, 7.1, 72.9, H + 0.3, 7.3, M.METAL, WH); box(36, H + 0.85, 14, 39, H + 1.7, 17, M.METAL, W2); box(60, H + 0.85, 15, 63, H + 1.8, 18.4, M.METAL, W2);
+  box(25.86, 0, 8, 57, 0.012, 30, M.TILE, 0xeceae4, false); box(57, 0, 8, 72, 0.012, 30, M.CONCRETE, 0xc6c5c0, false);
+  box(25.74, H, 7.88, 72.12, H + 0.16, 30.12, M.PLASTER, WH); box(25.06, H + 0.16, 7.2, 72.8, H + 0.85, 30.9, M.ROOF, RED); box(24.96, H + 0.1, 30.8, 72.9, H + 0.3, 31.0, M.METAL, WH); box(24.96, H + 0.1, 7.1, 72.9, H + 0.3, 7.3, M.METAL, WH); box(36, H + 0.85, 14, 39, H + 1.7, 17, M.METAL, W2); box(60, H + 0.85, 15, 63, H + 1.8, 18.4, M.METAL, W2);
   box(35.4, H + 0.3, 30.95, 43.2, H + 1.5, 31.2, M.PLASTER, WH); box(35.6, H + 0.5, 31.2, 43, H + 1.3, 31.24, M.ROOF, RED, false); for (let i = 0; i < 5; i++) box(36.5 + i * 1.2, H + 0.7, 31.24, 37.2 + i * 1.2, H + 1.1, 31.28, M.GLOW, 0xfffaf0, false);
 
   // ---- canopy and pumps
@@ -73,7 +74,7 @@ export function station(seed) {
     P(-0.92, 0.3, -2.22, 0.92, 0.5, -2.05, M.METAL, DK); P(-0.92, 0.3, 2.05, 0.92, 0.5, 2.22, M.METAL, DK); for (const s of [-1, 1]) { P(s * 0.62 - 0.17, 0.62, -2.18, s * 0.62 + 0.17, 0.76, -2.12, M.GLOW, 0xfff3d0, false); P(s * 0.68 - 0.14, 0.62, 2.12, s * 0.68 + 0.14, 0.76, 2.18, M.PAINT, RED, false); }
     for (const a of [-0.86, 0.86]) for (const b of [-1.35, 1.35]) { const [u, v] = turn ? [x + b, z + a] : [x + a, z + b]; roll(u, 0.33, v, 0.33, 0.24, turn ? 1 : 0, M.RUBBER, 0x25272a); roll(u, 0.33, v, 0.17, 0.26, turn ? 1 : 0, M.METAL, STEEL, false); }
   };
-  car(74.2, 36.2, 0, WH); car(84.1, 36, 0, W2, 1); car(77.5, 48.2, 0, W3); car(87.4, 48, 0, WH); car(49, 43.5, 1, WH); car(12, 61.3, 1, W2); car(70, 66, 1, WH, 1); car(66.8, 19, 0, W2);
+  car(74.2, 36.2, 0, WH); car(84.1, 36, 0, W2, 1); car(77.5, 48.2, 0, W3); car(87.4, 48, 0, WH); car(49, 43.5, 1, WH); car(12, 61.3, 1, W2); car(70, 66, 1, WH, 1); car(66.8, 21.2, 0, W2);
   for (const z of [51, 54]) tube(19 + (z - 51) / 3 * 3, 0, 52.5, 0.16, 5.2, M.METAL, STEEL); box(18.4, 4.6, 52.2, 22.6, 8, 52.8, M.PLASTER, WH); box(18.5, 7, 52.15, 22.5, 7.9, 52.85, M.ROOF, RED, false); for (let i = 0; i < 3; i++) { box(18.9, 4.85 + i * 0.7, 52.14, 20.6, 5.35 + i * 0.7, 52.86, M.PAINT, DK, false); box(21, 4.95 + i * 0.7, 52.14, 22.1, 5.25 + i * 0.7, 52.86, M.GLOW, [0xffc861, 0xffc861, 0x9be08a][i], false); }
 
   // ---- outside clutter and the edge of the world
@@ -86,23 +87,23 @@ export function station(seed) {
   // ---- shop
   const goods = (x0, y, z0, x1, z1) => { const alongX = x1 - x0 > z1 - z0, L = alongX ? x1 - x0 : z1 - z0; for (let t = 0.12; t < L - 0.12;) { const s = R.range(0.14, 0.3), h = R.range(0.14, 0.3); if (R.chance(0.6)) { const c = R.pick([WH, W2, W3, 0xc7d3d8, 0xdcc9a8, 0xd6a49a, 0xa9c0a6, 0xb9c4da]); if (alongX) box(x0 + t, y, z0 + 0.06, x0 + t + s, y + h, z1 - 0.06, M.CLOTH, c, false); else box(x0 + 0.06, y, z0 + t, x1 - 0.06, y + h, z0 + t + s, M.CLOTH, c, false); } t += s + 0.03; } };
   const shelf = (x, z, len) => { box(x - 0.045, 0, z, x + 0.045, 1.55, z + len, M.METAL, W2); for (const y of [0.12, 0.6, 1.08]) { box(x - 0.42, y - 0.04, z, x + 0.42, y, z + len, M.METAL, WH); for (const s of [0, 1]) goods(x - 0.4 + s * 0.45, y, z, x - 0.05 + s * 0.45, z + len); } box(x - 0.42, 0, z, x + 0.42, 0.08, z + len, M.METAL, W3); for (const y of [0.62, 1.1]) for (const s of [-1, 1]) spot(x + s * 0.24, y + 0.06, z + R.range(0.4, len - 0.4), 'small'); spot(x, 1.62, z + R.range(0.5, len - 0.5), 'gun'); };
-  for (const x of [27.5, 30.4, 33.3, 36.2]) shelf(x, 20.4, 5.6); shelf(50, 20, 4); shelf(53, 20, 4);
-  box(42.4, 0, 24.6, 47.6, 1.02, 25.4, M.WOOD, WH); box(42.3, 1.02, 24.5, 47.7, 1.1, 25.5, M.WOOD, 0xb9854f); box(46.8, 0, 25.4, 47.6, 1.02, 28.4, M.WOOD, WH); box(46.7, 1.02, 25.4, 47.7, 1.1, 28.5, M.WOOD, 0xb9854f); at(44, 1.1, 25, 0.5, 0.32, 0.45, M.METAL, DK); at(44, 1.42, 24.95, 0.42, 0.26, 0.06, M.GLASS, 0x2b3b46, false); spot(45.4, 1.16, 25, 'gun'); spot(46.3, 1.16, 25, 'small'); spot(47.2, 1.16, 27, 'any'); box(42.2, 0, 28.9, 46, 2, 29.4, M.METAL, WH); for (const y of [0.7, 1.35]) goods(42.3, y, 28.85, 45.9, 28.95);
+  for (const x of [29.4, 32.8, 36.2]) shelf(x, 20.4, 5.6); shelf(50, 20, 4); shelf(53, 20, 4);
+  box(42.4, 0, 24.6, 47.6, 1.02, 25.4, M.WOOD, WH); box(42.3, 1.02, 24.5, 47.7, 1.1, 25.5, M.WOOD, 0xb9854f); box(46.8, 0, 25.4, 47.6, 1.02, 28.4, M.WOOD, WH); box(46.7, 1.02, 25.4, 47.7, 1.1, 28.5, M.WOOD, 0xb9854f); at(44, 1.1, 25, 0.5, 0.32, 0.45, M.METAL, DK); at(44, 1.42, 24.95, 0.42, 0.26, 0.06, M.GLASS, 0x2b3b46, false); spot(45.4, 1.16, 25, 'gun'); spot(46.3, 1.16, 25, 'small'); spot(47.2, 1.16, 27, 'any'); box(42.2, 0, 28.9, 46, 2, 29.4, M.METAL, WH); for (const y of [0.7, 1.35]) goods(42.3, y, 28.76, 45.9, 29);
   for (let i = 0; i < 6; i++) { const x = 31 + i * 1.6; box(x, 0, 16.5, x + 1.56, 2.2, 17.25, M.METAL, WH); box(x + 0.1, 0.25, 17.24, x + 1.46, 2.05, 17.28, M.GLASS, 0x9cc7d6, false); box(x + 1.38, 0.9, 17.28, x + 1.42, 1.4, 17.33, M.METAL, STEEL, false); }
   box(49, 0, 16.5, 55, 0.92, 17.2, M.WOOD, WH); box(48.95, 0.92, 16.48, 55.05, 1, 17.25, M.METAL, W3); at(50.2, 1, 16.85, 0.5, 0.6, 0.45, M.METAL, DK); at(51.4, 1, 16.85, 0.4, 0.45, 0.4, M.METAL, RED); spot(52.8, 1.06, 16.9, 'small'); spot(54, 1.06, 16.9, 'any');
   // storage, office, washroom
-  for (const [x, z] of [[25.2, 9], [35, 9], [38.4, 9]]) { for (const y of [0.1, 0.8, 1.5]) box(x, y, z - 0.6, x + 2.6, y + 0.06, z + 0.2, M.METAL, W2); for (const a of [0, 2.54]) for (const b of [-0.6, 0.14]) box(x + a, 0, z + b, x + a + 0.06, 2, z + b + 0.06, M.METAL, STEEL); spot(x + 0.6, 0.92, z - 0.2, 'any'); spot(x + 1.8, 1.62, z - 0.2, 'gun'); goods(x, 0.16, z - 0.5, x + 2.5, z + 0.1); }
+  for (const [x, z] of [[27.1, 9], [35, 9], [38.4, 9]]) { for (const y of [0.1, 0.8, 1.5]) box(x, y, z - 0.6, x + 2.6, y + 0.06, z + 0.2, M.METAL, W2); for (const a of [0, 2.54]) for (const b of [-0.6, 0.14]) box(x + a, 0, z + b, x + a + 0.06, 2, z + b + 0.06, M.METAL, STEEL); spot(x + 0.6, 0.92, z - 0.2, 'any'); spot(x + 1.8, 1.62, z - 0.2, 'gun'); goods(x, 0.16, z - 0.5, x + 2.5, z + 0.1); }
   box(44, 0, 9, 46.6, 0.74, 10, M.WOOD, 0xb9854f); at(45.2, 0.74, 9.4, 0.55, 0.4, 0.08, M.GLASS, 0x2b3b46, false); spot(44.5, 0.8, 9.5, 'gun'); spot(46.1, 0.8, 9.5, 'small'); at(49.3, 0, 9, 0.9, 1.2, 0.8, M.METAL, 0x5d666e); spot(49.3, 1.26, 9, 'gun');
   for (const x of [52.6, 54.8]) { box(x, 0.15, 8.1, x + 0.06, 2, 10.4, M.PLASTER, W2); } at(53.7, 0, 8.6, 0.42, 0.42, 0.6, M.TILE, WH); at(56, 0, 8.6, 0.42, 0.42, 0.6, M.TILE, WH); box(51, 0.75, 15.6, 54.6, 0.9, 16.3, M.TILE, WH); box(51, 1.2, 16.28, 54.6, 2.1, 16.31, M.GLASS, 0xb5ccd4, false); spot(52, 0.96, 15.9, 'small');
   // garage: lift, bench, tool chest
-  box(57.4, 0, 9, 58.2, 0.9, 15, M.WOOD, 0xb9854f); spot(57.8, 0.96, 10, 'melee'); spot(57.8, 0.96, 12, 'melee'); spot(57.8, 0.96, 14, 'gun'); at(59, 0, 27.6, 1.2, 1.05, 0.6, M.METAL, RED); for (const y of [0.3, 0.6, 0.85]) at(59, y, 27.28, 1, 0.03, 0.05, M.METAL, STEEL, false); spot(59, 1.1, 27.6, 'melee'); for (const x of [65.5, 68.1]) box(x - 0.12, 0, 18.6, x + 0.12, 2.6, 19.3, M.METAL, 0x4a86b0); box(60, 0, 8.3, 62.4, 1.9, 8.9, M.METAL, W2); spot(61, 1.96, 8.6, 'any'); spot(70.6, 0.1, 11, 'any'); spot(64, 0.1, 25.5, 'any');
+  box(57.4, 0, 9, 58.2, 0.9, 15, M.WOOD, 0xb9854f); spot(57.8, 0.96, 10, 'melee'); spot(57.8, 0.96, 12, 'melee'); spot(57.8, 0.96, 14, 'gun'); at(59, 0, 27.6, 1.2, 1.05, 0.6, M.METAL, RED); for (const y of [0.3, 0.6, 0.85]) at(59, y, 27.28, 1, 0.03, 0.05, M.METAL, STEEL, false); spot(59, 1.1, 27.6, 'melee'); for (const x of [65.5, 68.1]) box(x - 0.12, 0, 20.8, x + 0.12, 2.6, 21.5, M.METAL, 0x4a86b0); box(60, 0, 8.3, 62.4, 1.9, 8.9, M.METAL, W2); spot(61, 1.96, 8.6, 'any'); spot(70.6, 0.1, 11, 'any'); spot(64, 0.1, 25.5, 'any');
 
-  for (const [x, z, r] of [[29, 23, 8], [35, 23, 8], [41, 20, 7], [41, 27, 7], [47, 21, 7], [53, 23, 8], [29, 12, 6], [37, 12, 6], [46, 12, 5], [53.6, 12, 5], [61, 13, 7], [61, 24, 7], [68, 14, 7], [69, 25, 6]]) { lamps.push({ x, y: H, z, r, c: x > 57 ? [0.8, 0.82, 0.86] : [0.95, 0.92, 0.84] }); box(x - 0.6, H - 0.05, z - 0.15, x + 0.6, H - 0.005, z + 0.15, M.GLOW, 0xffffff, false); }
+  for (const [x, z, r] of [[30.4, 23, 8], [35, 23, 8], [41, 20, 7], [41, 27, 7], [47, 21, 7], [53, 23, 8], [30.4, 12, 6], [37, 12, 6], [46, 12, 5], [53.6, 12, 5], [61, 13, 7], [61, 24, 7], [68, 14, 7], [69, 25, 6]]) { lamps.push({ x, y: H, z, r: r + 0.8, c: x > 57 ? [0.8, 0.82, 0.86] : [0.95, 0.92, 0.84] }); box(x - 0.6, H - 0.05, z - 0.15, x + 0.6, H - 0.005, z + 0.15, M.GLOW, 0xffffff, false); }
 
   // ---- loose things
   for (const [x, z] of [[43, 45], [24.8, 34], [21, 44], [70.6, 41], [80, 41], [90, 30], [10, 40], [15, 16], [33, 5], [56, 5], [50, 60], [28, 65], [85, 62], [65, 53], [4, 30], [19, 25], [88, 14]]) spot(x, 0.1, z, 'any');
   const prop = (kind, ...p) => p.forEach(([x, z, y = 0.5]) => heavy.push({ kind, x, y, z, yaw: R.range(-3, 3) }));
-  prop('crate', [26.2, 13], [27.4, 14.6], [40.4, 14.8], [39.4, 13.8], [59.8, 18], [18.5, 14], [71, 6]); prop('barrel', [70.8, 27.5], [70, 28.6], [22.6, 9.6], [22.4, 28.5], [73, 27]); prop('tyre', [70.8, 9.4], [70.9, 9.4, 0.8], [70.8, 9.5, 1.1], [63.4, 27.2], [16, 38], [74, 24]); prop('chair', [45.4, 11], [43.6, 12.6], [44.8, 26.6], [81, 15.2]); prop('carton', [34, 13], [35.2, 14.2], [30.6, 14.6], [55.6, 27.5], [54.8, 28.4], [38.6, 19], [48.6, 28.6]); prop('cone', [44, 52], [47, 52.5], [66, 40], [66, 46], [25, 57], [71, 57]); prop('bin', [41.7, 31.6], [55.8, 31.8], [28, 52], [63.6, 48]); prop('jerry', [52, 40.8, 0.6], [44, 46.7, 0.6], [62, 28.4], [59.4, 9.8], [83, 24]); prop('plank', [31, 13], [33, 11.4], [60, 22], [61, 21], [55, 26], [40, 18.6], [26, 18.4], [35, 18.6], [22, 20]);
+  prop('crate', [27, 13], [27.6, 14.6], [40.4, 14.8], [39.4, 13.8], [59.8, 18], [18.5, 14], [71, 6]); prop('barrel', [70.8, 27.5], [70, 28.6], [22.6, 9.6], [22.4, 28.5], [73, 27]); prop('tyre', [70.8, 9.4], [70.9, 9.4, 0.8], [70.8, 9.5, 1.1], [63.4, 27.2], [16, 38], [74, 24]); prop('chair', [45.4, 11], [43.6, 12.6], [44.8, 26.6], [81, 15.2]); prop('carton', [34, 13], [35.2, 14.2], [30.6, 14.6], [55.6, 27.5], [54.8, 28.4], [38.6, 19], [48.6, 28.6]); prop('cone', [44, 52], [47, 52.5], [66, 40], [66, 46], [25, 57], [71, 57]); prop('bin', [41.7, 31.6], [55.8, 31.8], [28, 52], [63.6, 48]); prop('jerry', [52, 40.8, 0.6], [44, 46.7, 0.6], [62, 28.4], [59.4, 9.8], [83, 24]); prop('plank', [31, 13], [33, 11.4], [60, 22], [61, 21], [55, 26], [40, 18.6], [27.4, 18.4], [35, 18.6], [22, 20]);
 
   const GUN = ['pistol', 'pistol', 'pistol', 'revolver', 'shotgun', 'sawnoff', 'smg', 'rifle', 'sniper'], MEL = ['axe', 'bat', 'crowbar', 'machete', 'hammer', 'wrench', 'pan', 'pipe', 'shovel'], SML = ['ammo', 'ammo', 'medkit', 'bandage', 'can', 'bottle', 'soda', 'hammer', 'pan'], objs = [];
   const add = (kind, x, y, z, yaw = R.range(-3, 3)) => objs.push({ kind, x, y, z, yaw });
@@ -110,7 +111,11 @@ export function station(seed) {
   add('pistol', 45.6, 1.2, 25); add('axe', 39.4, 0.2, 28.2); add('bat', 41.3, 0.2, 22.4); add('pistol', 40, 0.2, 21); for (const h of heavy) add(h.kind, h.x, h.y, h.z, h.yaw);
 
   const spawns = [[39.3, 26], [41, 24], [38.6, 23], [40.6, 21.4], [45, 21], [47.6, 20], [31.8, 28], [34.8, 28], [51.6, 27], [44.4, 27.2]].map(([x, z]) => ({ x, z }));
-  const zspawns = R.shuffle([[12, 34], [6, 46], [18, 54], [26, 60], [36, 67], [48, 61], [58, 66], [68, 60], [80, 64], [90, 60], [92, 42], [82, 43], [70, 44], [84, 24], [78, 6], [58, 4], [46, 5], [30, 4], [12, 5], [5, 16], [18, 32], [64, 12], [68, 23], [36, 14], [74, 54], [40, 55], [30, 47], [56, 34]].map(([x, z]) => ({ x, z })));
-  const inside = (x, z) => x > 24 && x < 72 && z > 8 && z < 30;
+  const zspawns = R.shuffle([[12, 34], [6, 46], [18, 54], [26, 60], [36, 67], [48, 61], [58, 66], [68, 60], [80, 64], [90, 60], [92, 42], [82, 43], [70, 44], [84, 24], [78, 6], [58, 4], [46, 5], [30, 4], [12, 5], [5, 16], [18, 32], [64, 12], [69.8, 23], [36, 14], [74, 54], [40, 55], [30, 47], [56, 34]].map(([x, z]) => ({ x, z })));
+  const inside = (x, z) => x > 25.86 && x < 72 && z > 8 + PULL && z < 30;
+  // The back rooms and coolers sit PULL metres closer to the front than drawn above; the empty strip before the shelves absorbs it.
+  const near = z => (z < 7 || z > 19 ? z : z < 17.4 ? z + PULL : 19 - (19 - z) * (1.6 - PULL) / 1.6), within = o => o.x > 23 && o.x < 73;
+  for (const b of boxes) if (b.x1 > 23 && b.x0 < 73) { b.z0 = near(b.z0); b.z1 = near(b.z1); }
+  for (const list of [gates, doors, lamps, objs, spawns, zspawns]) for (const o of list) if (within(o)) o.z = near(o.z);
   return { seed, boxes, gates, doors, lamps, objs, spawns, zspawns, inside, H };
 }

@@ -1,6 +1,6 @@
 // Peer-to-peer rooms. The first player to reach a room hosts it; everyone else connects to them.
 // Room names are fixed, so pressing Play always lands in the fullest open server.
-const PREFIX = 'irredeemable-v1-s', MAX = 10, CONNECT_MS = 9000;
+const PREFIX = 'irredeemable-v2-s', MAX = 10, CONNECT_MS = 9000;
 
 const q = new URLSearchParams(location.search).get('peer'); // ?peer=host:port uses your own PeerJS server
 function options() {

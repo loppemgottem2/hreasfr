@@ -40,6 +40,8 @@ const S = {
   flesh: [16, n => { burst(n, 'lowpass', 900, 160, 0.14, 1.1); tone(n, 'sine', 140, 60, 0.1, 0.6); }], rip: [15, n => { burst(n, 'bandpass', 1500, 420, 0.3, 0.8, 1.6); burst(n, 'lowpass', 600, 140, 0.22, 0.8); }],
   swing: [8, n => burst(n, 'bandpass', 500, 1300, 0.16, 0.3, 1.5)], grab: [8, n => burst(n, 'bandpass', 1100, 700, 0.07, 0.45, 2)], thud: [16, n => tone(n, 'sine', 120, 45, 0.14, 0.7)],
   door: [16, n => { tone(n, 'sawtooth', 90, 160, 0.3, 0.09); burst(n, 'lowpass', 400, 200, 0.12, 0.6, 1, 0.26); }],
+  glass: [30, n => { burst(n, 'highpass', 5200, 2600, 0.35, 1.1); for (const f of [2900, 3900, 5100, 6300]) tone(n, 'triangle', f, f * 0.96, 0.28, 0.12, Math.random() * 0.14); burst(n, 'highpass', 6500, 4200, 0.4, 0.4, 1, 0.16); }], glass1: [18, n => { burst(n, 'highpass', 4600, 3400, 0.09, 0.7); tone(n, 'triangle', 4300, 4100, 0.12, 0.14); }],
+  boom: [90, n => { burst(n, 'lowpass', 2600, 60, 1.5, 2); tone(n, 'sine', 95, 22, 1, 2); burst(n, 'lowpass', 700, 50, 2, 0.8, 0.7, 0.2); }],
   step: [9, n => burst(n, 'lowpass', 420, 130, 0.07, 0.35)],
   groan: [22, n => { const f = 62 + Math.random() * 45, l = 0.7 + Math.random() * 0.7; tone(n, 'sawtooth', f * 1.2, f * 0.7, l, 0.2); tone(n, 'square', f * 0.62, f * 0.5, l, 0.07); burst(n, 'bandpass', 420, 260, l, 0.18, 3); }],
 };

@@ -1,24 +1,23 @@
 // Menu, wardrobe and the frame loop.
 import { Game } from './game.js';
-import { LOOK, LOOK_KEYS, TONES, DYES, randomLook, cleanLook } from './body.js';
+import { LOOK, LOOK_KEYS, randomLook, cleanLook } from './body.js';
+import { R } from './doll.js';
 import { initInput } from './input.js';
 import { unlock } from './audio.js';
 
-const $ = id => document.getElementById(id), KEY = 'irredeemable-look';
-const TABS = { Skin: ['tone', 'skin'], Face: ['face', 'hair', 'hairC'], Top: ['shirt', 'shirtC'], Legs: ['pants', 'pantsC', 'shoeC'], Hands: ['glove'] };
-let look, tab = 'Skin', busy = false;
+const $ = id => document.getElementById(id), KEY = 'irredeemable-look-2';
+let look, busy = false;
 try { look = JSON.parse(localStorage.getItem(KEY)); } catch { /* private window */ }
 look = look ? cleanLook(look) : randomLook();
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(look)); } catch { /* private window */ } };
 
-let game;
+let game; await R.init();
 try { game = new Game($('view')); } catch (e) { console.error(e); $('nogl').hidden = false; throw e; }
 initInput($('view'));
 
 const css = h => '#' + h.toString(16).padStart(6, '0');
 function wardrobe() {
-  $('tabs').replaceChildren(...Object.keys(TABS).map(t => { const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.setAttribute('aria-pressed', t === tab); b.onclick = () => { tab = t; wardrobe(); }; return b; }));
-  $('opts').replaceChildren(...TABS[tab].map(k => {
+  $('opts').replaceChildren(...LOOK_KEYS.map(k => {
     const f = document.createElement('fieldset'), l = document.createElement('legend'), o = LOOK[k]; l.textContent = o.label; f.append(l);
     (o.names || o.colors).forEach((v, i) => {
       const b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-pressed', look[k] === i);
