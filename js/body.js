@@ -1,86 +1,104 @@
-// Characters: a sphere head, a block body, short arms ending in small spheres, stubby legs.
-// Every wound is a "mark" stored in the space of one body part and drawn by the shader:
-// holes and bites cut through the skin, flesh and bone layers, the rest is painted on.
+// How a character looks. The head, trunk, arms and legs are one seamless clay skin (meshed once from a soft
+// blend of tubes), head included, that bends with the ragdoll. Only the hands are separate spheres.
+// Clothes and wounds live in the "bind pose", a paper-doll view of the body, so nothing slides about.
 import { T, U, LIT } from './gfx.js';
 import { rng, clamp } from './util.js';
+import { REST, SH, HIP, LEG, HAND, HAND_R, HEAD_R, HEAD_Y, BODY_Y } from './doll.js';
 
-export const PART = { HEAD: 0, BODY: 1, ARML: 2, ARMR: 3, LEGL: 4, LEGR: 5 };
 export const MK = { HOLE: 0, BITE: 1, BULLET: 2, SLASH: 3, BRUISE: 4, BLOOD: 5, SKULL: 6 };
-export const HEAD_R = 0.27, SH_Y = 1.13, SH_X = 0.385, HAND_Z = -0.44, MAXM = 28;
-// Hit boxes per part: centre and half size. The head is a sphere.
-export const HB = [[0, 0, 0, HEAD_R, HEAD_R, HEAD_R], [0, 0, 0, 0.3, 0.36, 0.17], [0, 0, -0.27, 0.1, 0.1, 0.29], [0, 0, -0.27, 0.1, 0.1, 0.29], [0, -0.25, 0, 0.11, 0.26, 0.12], [0, -0.25, 0, 0.11, 0.26, 0.12]];
+export const MAXM = 28, HAND_Z = -HAND;
+// Hit shapes per part, as capsules: from, to, radius.
+const TUBES = [[[[0, 0, 0], [0, 0, 0], HEAD_R], [[0, -0.2, 0], [0, -0.1, 0], 0.075]], [[[0, -0.19, 0], [0, 0.17, 0], 0.15], [[-0.12, 0.22, 0], [0.12, 0.22, 0], 0.085]], ...[0, 1].map(() => [[[0, 0, -0.02], [0, 0, -0.38], 0.074], [[0, 0, -HAND], [0, 0, -HAND], HAND_R]]), ...[0, 1].map(() => [[[0, -0.03, 0], [0, -LEG + 0.09, 0], 0.088]])];
 
-// ---- texture atlas, 512 x 512 pixels
-const A = { head: [0, 0, 256, 256], skull: [256, 0, 256, 256], front: [0, 256, 128, 128], back: [128, 256, 128, 128], side: [256, 256, 64, 128], top: [320, 256, 64, 64], arm: [0, 384, 128, 128], hand: [128, 384, 64, 64], leg: [256, 384, 128, 128] };
+// ---- bind pose: arms out to the sides, legs slightly apart
+const AA = 0.72, LA = 0.07, V = (x, y, z) => new T.Vector3(x, y, z);
+const BIND = REST.map((r, i) => {
+  const m = new T.Matrix4(), s = i % 2 ? 1 : -1;
+  if (i === 2 || i === 3) { const z = V(-s * Math.sin(AA), Math.cos(AA), 0), y = V(0, 0, -1); m.makeBasis(y.clone().cross(z), y, z); }
+  if (i > 3) m.makeRotationZ(s * LA);
+  return m.setPosition(r[0], r[1], r[2]);
+}), IBIND = BIND.map(m => m.clone().invert());
+const PW = 0.68, PY = 1.74; // half width and height of the painted view, metres
+const CW = 512, CH = Math.round(CW * PY / (PW * 2)), PX = CW / (PW * 2);
 
-let GEO;
-function buildGeo(layers) {
-  const pos = [], nor = [], uv = [], pl = [], idx = [];
-  const vert = (p, n, u, part, lay) => { pos.push(...p); nor.push(...n); uv.push(u[0] / 512, u[1] / 512); pl.push(part, lay); return pos.length / 3 - 1; };
-  const quad = (a, b, c, d) => idx.push(a, b, c, a, c, d);
-  const sphere = (c, r, rect, part, lay, nw = 24, nh = 16) => {
-    const base = pos.length / 3;
-    for (let j = 0; j <= nh; j++) for (let i = 0; i <= nw; i++) {
-      const v = j / nh, th = v * Math.PI, ang = (0.5 - i / nw) * 2 * Math.PI, s = Math.sin(th);
-      const n = [s * Math.sin(ang), Math.cos(th), -s * Math.cos(ang)];
-      vert([c[0] + n[0] * r, c[1] + n[1] * r, c[2] + n[2] * r], n, [rect[0] + 1 + i / nw * (rect[2] - 2), rect[1] + 1 + v * (rect[3] - 2)], part, lay);
-    }
-    for (let j = 0; j < nh; j++) for (let i = 0; i < nw; i++) { const a = base + j * (nw + 1) + i, b = a + nw + 1; quad(a, b, b + 1, a + 1); }
-  };
-  // rects: front(-z) back(+z) right(+x) left(-x) top bottom
-  const block = (c, h, rects, part, lay) => {
-    const F = [[[1, 1, -1], [-1, 1, -1], [-1, -1, -1], [1, -1, -1], [0, 0, -1]], [[-1, 1, 1], [1, 1, 1], [1, -1, 1], [-1, -1, 1], [0, 0, 1]], [[1, 1, 1], [1, 1, -1], [1, -1, -1], [1, -1, 1], [1, 0, 0]], [[-1, 1, -1], [-1, 1, 1], [-1, -1, 1], [-1, -1, -1], [-1, 0, 0]], [[-1, 1, -1], [1, 1, -1], [1, 1, 1], [-1, 1, 1], [0, 1, 0]], [[-1, -1, 1], [1, -1, 1], [1, -1, -1], [-1, -1, -1], [0, -1, 0]]];
-    F.forEach((f, k) => {
-      const r = rects[k], t = [[0, 0], [1, 0], [1, 1], [0, 1]];
-      const v = [0, 1, 2, 3].map(i => vert([c[0] + f[i][0] * h[0], c[1] + f[i][1] * h[1], c[2] + f[i][2] * h[2]], f[4], [r[0] + 0.5 + t[i][0] * (r[2] - 1), r[1] + 0.5 + t[i][1] * (r[3] - 1)], part, lay));
-      quad(v[0], v[3], v[2], v[1]);
-    });
-  };
-  const strip = (r, i) => [r[0] + i * r[2] / 4, r[1], r[2] / 4, r[3]], cap = (r, v) => [r[0] + 4, r[1] + v * r[3], 8, 4];
-  // tube along -z (arms)
-  const tube = (z0, z1, r, rect, part, lay, n = 10) => {
-    const base = pos.length / 3;
-    for (let j = 0; j < 2; j++) for (let i = 0; i <= n; i++) { const a = i / n * Math.PI * 2, x = Math.cos(a), y = Math.sin(a); vert([x * r, y * r, j ? z1 : z0], [x, y, 0], [rect[0] + 1 + i / n * (rect[2] - 2), rect[1] + 1 + j * (rect[3] - 2)], part, lay); }
-    for (let i = 0; i < n; i++) quad(base + i, base + n + 1 + i, base + n + 2 + i, base + i + 1);
-  };
-  sphere([0, 0, 0], HEAD_R, A.head, 0, 0);
-  block([0, 0, 0], [0.3, 0.36, 0.17], [A.front, A.back, A.side, A.side, A.top, A.top], 1, 0);
-  for (const p of [2, 3]) { sphere([0, 0, 0], 0.092, strip(A.arm, 0).map((v, i) => i === 3 ? 10 : v), p, 0, 10, 8); tube(0, -0.4, 0.088, A.arm, p, 0); sphere([0, 0, HAND_Z], 0.112, A.hand, p, 0, 14, 10); }
-  for (const p of [4, 5]) block([0, -0.25, 0], [0.105, 0.25, 0.115], [0, 1, 2, 3].map(i => strip(A.leg, i)).concat([cap(A.leg, 0), cap(A.leg, 0.95)]), p, 0);
-  if (layers) {
-    const r = A.top;
-    sphere([0, 0, 0], HEAD_R * 0.9, r, 0, 1); sphere([0, 0, 0], HEAD_R * 0.8, A.skull, 0, 2);
-    block([0, 0, 0], [0.262, 0.322, 0.132], Array(6).fill(r), 1, 1);
-    block([0, 0, 0.05], [0.035, 0.33, 0.035], Array(6).fill(r), 1, 2);
-    for (let i = 0; i < 4; i++) block([0, 0.24 - i * 0.12, 0], [0.225, 0.026, 0.105], Array(6).fill(r), 1, 2);
-    for (const p of [2, 3]) { tube(0.02, -0.4, 0.068, r, p, 1, 8); sphere([0, 0, HAND_Z], 0.09, r, p, 1, 10, 8); tube(0.04, -0.46, 0.028, r, p, 2, 6); }
-    for (const p of [4, 5]) { block([0, -0.25, 0], [0.082, 0.24, 0.09], Array(6).fill(r), p, 1); block([0, -0.25, 0], [0.032, 0.25, 0.032], Array(6).fill(r), p, 2); }
+const smin = (a, b, k) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k * 0.25; };
+const cone = (p, a, b, r1, r2, sz = 1) => { const bx = b[0] - a[0], by = b[1] - a[1], x = p[0] - a[0], y = p[1] - a[1], z = p[2] * sz, h = clamp((x * bx + y * by) / (bx * bx + by * by), 0, 1); return Math.hypot(x - bx * h, y - by * h, z) - (r1 + (r2 - r1) * h); };
+const limbs = s => ({ arm: [[s * SH[0], SH[1]], [s * (SH[0] + Math.sin(AA) * 0.375), SH[1] - Math.cos(AA) * 0.375]], leg: [[s * HIP[0], HIP[1]], [s * (HIP[0] + Math.sin(LA) * (LEG - 0.085)), HIP[1] - Math.cos(LA) * (LEG - 0.085)]] });
+// The head: a rounded block with full cheeks, on a neck half as wide.
+const pill = (p, y, a, b, c) => { const e = 2.5, l = ((Math.abs(p[0]) / a) ** e + (Math.abs(p[1] - y) / b) ** e + (Math.abs(p[2]) / c) ** e) ** (1 / e); return (l - 1) * a; };
+function shape(p) {
+  let d = cone(p, [0, 0.74], [0, 1.1], 0.158, 0.17, 1.22); d = smin(d, cone(p, [-0.13, 1.2], [0.13, 1.2], 0.088, 0.088, 1.02), 0.12); d = smin(d, cone(p, [0, 1.2], [0, 1.4], 0.073, 0.06), 0.085);
+  d = smin(d, pill(p, 1.522, 0.146, 0.156, 0.14), 0.03);
+  for (const s of [-1, 1]) { const l = limbs(s); d = smin(d, cone(p, ...l.arm, 0.08, 0.07), 0.07); d = smin(d, cone(p, ...l.leg, 0.098, 0.084), s > 0 ? 0.035 : 0.05); }
+  return d;
+}
+// Surface nets over the blend.
+function skin(iso, h) {
+  const lo = [-0.62, -0.03, -0.24], n = [Math.ceil(1.24 / h), Math.ceil(1.78 / h), Math.ceil(0.48 / h)], I = (i, j, k) => i + n[0] * (j + n[1] * k), F = new Float32Array(n[0] * n[1] * n[2]);
+  for (let k = 0; k < n[2]; k++) for (let j = 0; j < n[1]; j++) for (let i = 0; i < n[0]; i++) F[I(i, j, k)] = shape([lo[0] + i * h, lo[1] + j * h, lo[2] + k * h]) + iso;
+  const id = new Int32Array(F.length).fill(-1), P = [], Q = [];
+  for (let k = 0; k < n[2] - 1; k++) for (let j = 0; j < n[1] - 1; j++) for (let i = 0; i < n[0] - 1; i++) {
+    let c = 0, x = 0, y = 0, z = 0; const f = (a, b, d) => F[I(i + a, j + b, k + d)];
+    for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) { const e = (p, q, r, u, v, w) => { const s = f(p, q, r), t = f(u, v, w); if (s < 0 !== t < 0) { const m = s / (s - t); x += p + (u - p) * m; y += q + (v - q) * m; z += r + (w - r) * m; c++; } }; e(0, a, b, 1, a, b); e(a, 0, b, a, 1, b); e(a, b, 0, a, b, 1); }
+    if (c) { id[I(i, j, k)] = P.length; P.push([lo[0] + (i + x / c) * h, lo[1] + (j + y / c) * h, lo[2] + (k + z / c) * h]); }
   }
-  const g = new T.BufferGeometry();
-  const at = (n, a, s) => g.setAttribute(n, new T.BufferAttribute(new Float32Array(a), s));
-  at('position', pos, 3); at('normal', nor, 3); at('uv', uv, 2); at('pl', pl, 2); g.setIndex(idx);
-  return g;
+  for (let k = 1; k < n[2] - 1; k++) for (let j = 1; j < n[1] - 1; j++) for (let i = 1; i < n[0] - 1; i++) {
+    const s = F[I(i, j, k)] < 0, quad = (a, b, c, d) => { if (s) Q.push(a, b, c, a, c, d); else Q.push(a, c, b, a, d, c); };
+    if (s !== F[I(i + 1, j, k)] < 0) quad(id[I(i, j - 1, k - 1)], id[I(i, j, k - 1)], id[I(i, j, k)], id[I(i, j - 1, k)]);
+    if (s !== F[I(i, j + 1, k)] < 0) quad(id[I(i - 1, j, k - 1)], id[I(i - 1, j, k)], id[I(i, j, k)], id[I(i, j, k - 1)]);
+    if (s !== F[I(i, j, k + 1)] < 0) quad(id[I(i - 1, j - 1, k)], id[I(i, j - 1, k)], id[I(i, j, k)], id[I(i - 1, j, k)]);
+  }
+  const e = 0.004, N = P.map(p => { const g = [0, 1, 2].map(a => { const u = [...p], v = [...p]; u[a] += e; v[a] -= e; return shape(u) - shape(v); }), l = Math.hypot(...g) || 1; return g.map(v => v / l); });
+  return { P, N, Q };
+}
+const smooth = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
+// Which limb a point belongs to and how strongly: the skin stretches across shoulders and hips.
+function weight(p) {
+  if (p[1] > 1.3 && Math.abs(p[0]) < 0.17) return [0, smooth(1.3, 1.4, p[1])];
+  const s = p[0] < 0 ? -1 : 1, l = limbs(s), k = s > 0 ? 1 : 0, along = (a, b) => ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const da = cone(p, ...l.arm, 0.08, 0.07), dt = cone(p, [0, 0.74], [0, 1.1], 0.158, 0.17, 1.22);
+  const wa = smooth(-0.055, 0.1, along(...l.arm) + (dt - da) * 0.25) * (p[1] > 0.8 && da < 0.05 ? 1 : 0), wl = smooth(-0.075, 0.085, along(...l.leg)) * (Math.abs(p[0]) < 0.24 && p[1] < 0.78 ? 1 : 0);
+  return wa > wl ? [2 + k, wa] : [4 + k, wl];
 }
 
-const VERT = `attribute vec2 pl; uniform mat4 uB[6]; varying vec3 vL, vW, vN; varying vec2 vUv, vP;
-void main(){ mat4 m = pl.x < .5 ? uB[0] : pl.x < 1.5 ? uB[1] : pl.x < 2.5 ? uB[2] : pl.x < 3.5 ? uB[3] : pl.x < 4.5 ? uB[4] : uB[5];
-  vL = position; vP = pl; vUv = uv; vec4 w = m * vec4(position, 1.); vW = w.xyz; vN = normalize(mat3(m) * normal); gl_Position = projectionMatrix * viewMatrix * w; }`;
+let GEO;
+function build(layers) {
+  const pos = [], nor = [], wt = [], idx = [];
+  const add = (m, lay, w) => { const b = pos.length / 3; m.P.forEach((p, i) => { pos.push(...p); nor.push(...m.N[i]); wt.push(...(w ? w : weight(p)), lay); }); for (const q of m.Q) idx.push(b + q); };
+  const ball = (part, c, r, lay, nw = 22, nh = 14) => { const P = [], N = [], Q = [], o = c.clone().applyMatrix4(BIND[part]); for (let j = 0; j <= nh; j++) for (let i = 0; i <= nw; i++) { const a = j / nh * Math.PI, b = i / nw * 6.28319, q = [Math.sin(a) * Math.cos(b), Math.cos(a), Math.sin(a) * Math.sin(b)]; N.push(q); P.push([o.x + q[0] * r, o.y + q[1] * r, o.z + q[2] * r]); } for (let j = 0; j < nh; j++) for (let i = 0; i < nw; i++) { const a = j * (nw + 1) + i, b = a + nw + 1; Q.push(a, a + 1, b + 1, a, b + 1, b); } add({ P, N, Q }, lay, [part, 1]); };
+  const rod = (part, a, b, r, lay, n = 6) => { const P = [], N = [], Q = [], A = V(...a).applyMatrix4(BIND[part]), B = V(...b).applyMatrix4(BIND[part]), d = B.clone().sub(A).normalize(), u = V(0, 0, 1).cross(d).normalize(), w = d.clone().cross(u); for (const c of [A, B]) for (let i = 0; i <= n; i++) { const t = i / n * 6.28319, q = u.clone().multiplyScalar(Math.cos(t)).addScaledVector(w, Math.sin(t)); N.push(q.toArray()); P.push(q.multiplyScalar(r).add(c).toArray()); } for (let i = 0; i < n; i++) Q.push(i, i + 1, i + n + 2, i, i + n + 2, i + n + 1); add({ P, N, Q }, lay, [part, 1]); };
+  add(skin(0, layers ? 0.021 : 0.025), 0); for (const p of [2, 3]) ball(p, V(0, 0, -HAND), HAND_R, 0, 16, 11);
+  if (layers) {
+    add(skin(0.02, 0.026), 1); ball(0, V(0, 0, 0), HEAD_R * 0.88, 1); ball(0, V(0, 0, 0), HEAD_R * 0.76, 2);
+    rod(1, [0, -0.3, 0.05], [0, 0.27, 0.05], 0.026, 2); for (let i = 0; i < 4; i++) for (const s of [-1, 1]) { rod(1, [0, 0.17 - i * 0.075, 0.05], [s * 0.115, 0.15 - i * 0.075, 0], 0.013, 2, 5); rod(1, [s * 0.115, 0.15 - i * 0.075, 0], [0, 0.13 - i * 0.075, -0.085], 0.013, 2, 5); }
+    for (const p of [2, 3]) { ball(p, V(0, 0, -HAND), HAND_R * 0.82, 1, 10, 8); rod(p, [0, 0, 0.02], [0, 0, -0.4], 0.02, 2); ball(p, V(0, 0, -HAND), 0.03, 2, 8, 6); }
+    for (const p of [4, 5]) rod(p, [0, 0.03, 0], [0, -LEG + 0.05, 0], 0.026, 2);
+  }
+  const g = new T.BufferGeometry(), at = (n, a, s) => g.setAttribute(n, new T.BufferAttribute(new Float32Array(a), s)); at('position', pos, 3); at('normal', nor, 3); at('wt', wt, 3); g.setIndex(idx); return g;
+}
+
+export const SKIN = `attribute vec3 wt; uniform mat4 uB[6]; mat4 bone(float p){ return p < .5 ? uB[0] : p < 1.5 ? uB[1] : p < 2.5 ? uB[2] : p < 3.5 ? uB[3] : p < 4.5 ? uB[4] : uB[5]; } mat4 skinM(){ return wt.y > .999 ? bone(wt.x) : uB[1] * (1. - wt.y) + bone(wt.x) * wt.y; }`;
+const VERT = SKIN + `varying vec3 vL, vW, vN, vM; varying vec3 vP;
+void main(){ mat4 m = skinM(); vL = position; vM = normal; vP = wt; vec4 w = m * vec4(position, 1.); vW = w.xyz; vN = normalize(mat3(m) * normal); gl_Position = projectionMatrix * viewMatrix * w; }`;
 const FRAG = LIT + /* glsl */`
 #define NM ${MAXM}
 uniform sampler2D uT; uniform vec4 uMA[NM], uMB[NM]; uniform int uN; uniform float uHide, uGlow;
-varying vec3 vL, vW, vN; varying vec2 vUv, vP;
+varying vec3 vL, vW, vN, vM, vP;
 void main(){
-  float part = floor(vP.x + .5), lay = floor(vP.y + .5);
+  float lay = floor(vP.z + .5), part = vP.y < .5 ? 1. : floor(vP.x + .5);
   if (uHide > .5 && part < .5) discard;
-  vec3 n = normalize(vN); vec3 c = texture2D(uT, vUv).rgb;
+  vec3 n = normalize(vN);
+  vec2 uv = vec2((vL.x + ${PW}) / ${PW * 2}, vL.y / ${PY}); vec2 gx = dFdx(uv) * vec2(.5, 1.), gy = dFdy(uv) * vec2(.5, 1.); uv.x = vM.z < 0. ? .5 - uv.x * .5 : .5 + uv.x * .5; uv.y = 1. - uv.y;
+  vec3 c = textureGrad(uT, uv, gx, gy).rgb;
   float nz = vn(vL.xy * 34. + vL.z * 27.) * .6 + vn(vL.zy * 71. + vL.x * 40.) * .4;
-  if (lay > 1.5) { if (part > .5) c = vec3(.88,.83,.7) * (.85 + .25 * nz); }
+  if (lay > 1.5) c = vec3(.88,.83,.7) * (.85 + .25 * nz);
   else if (lay > .5) c = mix(vec3(.62,.07,.07), vec3(.82,.24,.2), nz);
+  if (lay > .5) { float q = 9.; for (int i = 0; i < NM; i++) { if (i >= uN) break; q = min(q, length(vL - uMA[i].xyz) - uMA[i].w); } if (q > .3) discard; }
   for (int i = 0; i < NM; i++) {
     if (i >= uN) break;
     vec4 a = uMA[i], b = uMB[i]; float mp = floor(b.w / 16.), k = b.w - mp * 16.;
-    if (abs(mp - part) > .5) continue;
     vec3 d = vL - a.xyz; float r = a.w, L = length(d);
+    if (L > .45 || (abs(mp - part) > .5 && L > .16)) continue;
     if (k < .5) { vec3 q = d - dot(d, b.xyz) * b.xyz; float e = length(q) * (1. + .5 * (nz - .5)); if (e < r) discard; c = mix(mix(vec3(.26,.0,.01), vec3(.6,.05,.05), nz), c, smoothstep(r * 1.15, r * (1.6 + nz), e)); }
     else if (k < 1.5) { float e = L * (1. + .7 * (nz - .5)); if (lay < 1.5 && e < r * (lay < .5 ? 1. : .68)) discard; if (lay < .5) c = mix(vec3(.4,.02,.02), c, smoothstep(r * 1.02, r * (1.25 + .5 * nz), e)); }
     else if (lay < .5) {
@@ -88,208 +106,152 @@ void main(){
       else if (k < 3.5) { float t = dot(d, b.xyz); float w = r * .3 * max(0., 1. - t * t / (r * r)); float e = length(d - t * b.xyz) + (nz - .5) * .012; c = mix(vec3(.55,.05,.05), c, smoothstep(w, w + .022, e)); c = mix(vec3(.16,.0,.0), c, smoothstep(w * .35, w * .55, e)); c = mix(c, vec3(.86,.8,.66), (1. - smoothstep(0., w * .16, e)) * step(.4, w / (r * .3))); }
       else if (k < 4.5) { float e = L / r + (nz - .5) * .3; c = mix(c, c * vec3(.5,.36,.55) + vec3(.05,.0,.07), .85 * (1. - smoothstep(.45, 1., e))); c = mix(c, vec3(.36,.05,.12), .5 * (1. - smoothstep(.1, .45, e))); }
       else if (k < 5.5) { vec3 q = d; if (q.y < 0.) q.y *= .45; float e = length(q) / r + (nz - .5) * 1.1; c = mix(vec3(.47,.03,.03) * (.8 + .3 * nz), c, smoothstep(.55, .68, e)); }
-      else { float e = L / r + (nz - .5) * .55; vec3 sk = texture2D(uT, vUv + vec2(.5, 0.)).rgb; c = mix(sk, mix(vec3(.5,.05,.05), c, smoothstep(.95, 1.12, e)), smoothstep(.78, .86, e)); }
+      else { float e = L / r + (nz - .5) * .55; vec2 f = vec2(abs(vL.x), vL.y - ${HEAD_Y}); vec3 sk = vec3(.89,.85,.73) * (.86 + .2 * nz); if (vM.z < 0.) { sk = mix(vec3(.08,.03,.03), sk, smoothstep(.024, .03, length((f - vec2(.047, .012)) * vec2(1., .85)))); sk = mix(vec3(.08,.03,.03), sk, smoothstep(.008, .013, length((f - vec2(0., -.03)) * vec2(1.4, 1.)))); if (abs(f.y + .073) < .02 && f.x < .055) sk = mix(vec3(.15,.05,.04), vec3(.95,.91,.8), step(.22, fract(f.x * 62.)) * step(.004, abs(f.y + .073))); } c = mix(sk, mix(vec3(.5,.05,.05), c, smoothstep(.95, 1.12, e)), smoothstep(.78, .86, e)); }
     }
   }
-  if (!gl_FrontFacing) { n = -n; if (lay < .5) c = mix(vec3(.4,.03,.04), vec3(.62,.12,.1), nz) ; }
+  if (!gl_FrontFacing) { n = -n; if (lay < .5 && uN > 0) c = mix(vec3(.4,.03,.04), vec3(.62,.12,.1), nz); }
   c = shade(c, vW, n, 0.) + c * uGlow;
   gl_FragColor = vec4(fogged(c, vW), 1.);
 }`;
 
-const m4 = new T.Matrix4(), q4 = new T.Quaternion(), eu = new T.Euler(0, 0, 0, 'YXZ'), va = new T.Vector3(), vb = new T.Vector3(), one = new T.Vector3(1, 1, 1);
-const local = (x, y, z, rx, ry, rz, sz = 1) => { eu.set(rx, ry, rz); return m4.compose(va.set(x, y, z), q4.setFromEuler(eu), vb.set(1, 1, sz)); };
-
+const m4 = new T.Matrix4(), va = V(0, 0, 0), vb = V(0, 0, 0), vc = V(0, 0, 0), S1 = V(1, 1, 1);
 export class Char {
-  constructor(tex, scene, layered) {
-    GEO ||= { full: buildGeo(true), skin: buildGeo(false) };
-    this.mats = Array.from({ length: 6 }, () => new T.Matrix4()); this.inv = this.mats.map(() => new T.Matrix4());
-    this.base = new T.Matrix4(); this.marks = []; this.c = new T.Vector3(); this.scene = scene;
-    this.u = { ...U, uT: { value: tex }, uB: { value: this.mats }, uN: { value: 0 }, uHide: { value: 0 }, uGlow: { value: 0 }, uMA: { value: Array.from({ length: MAXM }, () => new T.Vector4()) }, uMB: { value: Array.from({ length: MAXM }, () => new T.Vector4()) } };
+  constructor(tex, scene, layered, gfx) {
+    GEO ||= { full: build(true), skin: build(false) };
+    this.mats = REST.map(() => new T.Matrix4()); this.inv = REST.map(() => new T.Matrix4()); this.bone = REST.map(() => new T.Matrix4()); this.marks = []; this.c = V(0, 0, 0); this.scene = scene; this.s = 1;
+    const four = () => Array.from({ length: MAXM }, () => new T.Vector4());
+    this.u = { ...U, uT: { value: tex }, uB: { value: this.bone }, uN: { value: 0 }, uHide: { value: 0 }, uGlow: { value: 0 }, uMA: { value: four() }, uMB: { value: four() } };
     this.mesh = new T.Mesh(layered ? GEO.full : GEO.skin, new T.ShaderMaterial({ uniforms: this.u, vertexShader: VERT, fragmentShader: FRAG, side: layered ? T.DoubleSide : T.FrontSide }));
-    this.mesh.frustumCulled = false; scene.add(this.mesh);
+    this.mesh.frustumCulled = false; scene.add(this.mesh); this.gfx = gfx; gfx?.caster(this.mesh, gfx.depthMat(VERT, { uB: this.u.uB }));
   }
-  dispose() { this.scene.remove(this.mesh); this.mesh.material.dispose(); }
-  // mark: [part, kind, x, y, z, radius, ax, ay, az]
+  dispose() { this.gfx?.uncast(this.mesh); this.scene.remove(this.mesh); this.mesh.material.dispose(); }
+  // mark: [part, kind, x, y, z, radius, ax, ay, az] measured on that part
   mark(m) {
     if (this.marks.length >= MAXM) { let i = this.marks.findIndex(o => o[1] === MK.BLOOD || o[1] === MK.BRUISE); if (i < 0) i = this.marks.findIndex(o => o[1] !== MK.SKULL); this.marks.splice(Math.max(0, i), 1); }
     this.marks.push(m); this.sync();
   }
-  sync() { this.marks.forEach((m, i) => { this.u.uMA.value[i].set(m[2], m[3], m[4], m[5]); this.u.uMB.value[i].set(m[6], m[7], m[8], m[0] * 16 + m[1]); }); this.u.uN.value = this.marks.length; }
-  // s: { x, z, yaw, scale, phase, move, lean, look, arms:[{y,p,ext},{...}], tilt }
-  pose(s) {
-    const B = this.base.compose(va.set(s.x, s.y || 0, s.z), q4.setFromAxisAngle(vb.set(0, 1, 0), s.yaw), one.set(s.scale || 1, s.scale || 1, s.scale || 1)); one.set(1, 1, 1);
-    const bob = Math.abs(Math.sin(s.phase)) * 0.035 * s.move, l = s.lean || 0, t = s.tilt || 0, sw = Math.sin(s.phase) * 0.75 * s.move;
-    this.mats[0].multiplyMatrices(B, local(Math.sin(t) * -0.9, 1.47 + bob, -Math.sin(l) * 0.75, s.look || 0, 0, t));
-    this.mats[1].multiplyMatrices(B, local(Math.sin(t) * -0.35, 0.86 + bob, -Math.sin(l) * 0.3, -l, 0, t));
-    for (let i = 0; i < 2; i++) {
-      const a = s.arms[i];
-      this.mats[2 + i].multiplyMatrices(B, local((i ? 1 : -1) * SH_X - Math.sin(t) * 0.6, SH_Y + bob, -Math.sin(l) * 0.5, a.p, a.y, 0, 1 + (a.ext || 0)));
-      this.mats[4 + i].multiplyMatrices(B, local((i ? 1 : -1) * 0.15, 0.5, 0, i ? sw : -sw, 0, 0));
+  sync() { this.marks.forEach((m, i) => { va.set(m[2], m[3], m[4]).applyMatrix4(BIND[m[0]]); vb.set(m[6], m[7], m[8]).transformDirection(BIND[m[0]]); this.u.uMA.value[i].set(va.x, va.y, va.z, m[5]); this.u.uMB.value[i].set(vb.x || 0, vb.y || 0, vb.z || 0, m[0] * 16 + m[1]); }); this.u.uN.value = this.marks.length; }
+  // Follows the ragdoll. A leg passing under the body squashes shorter rather than sinking in the floor.
+  pose(pos, rot, s, floor = 0) {
+    this.s = s; vc.set(s, s, s);
+    for (let i = 0; i < 6; i++) {
+      if (i > 3) { va.set(0, -LEG * s, 0).applyQuaternion(rot[i]); const tip = pos[i].y + va.y - floor, k = tip < 0.01 && va.y < -0.05 ? clamp(1 - (0.01 - tip) / -va.y, 0.45, 1) : 1; this.mats[i].compose(pos[i], rot[i], vb.set(s / Math.sqrt(k), s * k, s / Math.sqrt(k))); }
+      else this.mats[i].compose(pos[i], rot[i], vc);
+      this.inv[i].copy(this.mats[i]).invert(); this.bone[i].multiplyMatrices(this.mats[i], IBIND[i]);
     }
-    this.done();
+    this.c.copy(pos[1]);
   }
-  done() { for (let i = 0; i < 6; i++) this.inv[i].copy(this.mats[i]).invert(); this.c.setFromMatrixPosition(this.mats[1]); }
-  // Ray against every part. Returns { t, t1, part, lp, ld } with lp and ld in part space.
+  // Ray against every part. Returns { t, t1, part, lp, lp1, ld } with lp and ld in part space.
   ray(o, d, max) {
-    va.subVectors(this.c, o); const along = va.dot(d);
-    if (along < -1.2 || along > max + 1.2 || va.lengthSq() - along * along > 1.7) return null;
+    va.subVectors(this.c, o); const along = va.dot(d); if (along < -1.4 || along > max + 1.4 || va.lengthSq() - along * along > 1.9) return null;
     let best = null;
     for (let i = 0; i < 6; i++) {
-      // Keep the direction unnormalised so the ray parameter stays in world metres.
-      const lo = va.copy(o).applyMatrix4(this.inv[i]), e = this.inv[i].elements, h = HB[i]; let a = 0, b = 1e9;
-      const ld = vb.set(e[0] * d.x + e[4] * d.y + e[8] * d.z, e[1] * d.x + e[5] * d.y + e[9] * d.z, e[2] * d.x + e[6] * d.y + e[10] * d.z);
-      if (i === 0) {
-        const Q = ld.lengthSq(), B = lo.dot(ld) / Q, q = B * B - (lo.lengthSq() - HEAD_R * HEAD_R) / Q; if (q < 0) continue; const r = Math.sqrt(q); a = -B - r; b = -B + r; if (b < 0) continue; a = Math.max(0, a);
-      } else {
-        let miss = false;
-        for (const [p, v, c, e] of [[lo.x, ld.x, h[0], h[3]], [lo.y, ld.y, h[1], h[4]], [lo.z, ld.z, h[2], h[5]]]) {
-          if (Math.abs(v) < 1e-9) { if (Math.abs(p - c) > e) miss = true; continue; }
-          let t0 = (c - e - p) / v, t1 = (c + e - p) / v; if (t0 > t1) [t0, t1] = [t1, t0]; a = Math.max(a, t0); b = Math.min(b, t1);
-        }
-        if (miss || a > b) continue;
-      }
-      if (a < max && (!best || a < best.t)) { const n = ld.length(); best = { t: a, t1: b, part: i, lp: [lo.x + ld.x * a, lo.y + ld.y * a, lo.z + ld.z * a], lp1: [lo.x + ld.x * b, lo.y + ld.y * b, lo.z + ld.z * b], ld: [ld.x / n, ld.y / n, ld.z / n] }; }
+      const p = va.copy(o).applyMatrix4(this.inv[i]), e = this.inv[i].elements, r = [e[0] * d.x + e[4] * d.y + e[8] * d.z, e[1] * d.x + e[5] * d.y + e[9] * d.z, e[2] * d.x + e[6] * d.y + e[10] * d.z], l = Math.hypot(...r), n = r.map(v => v / l), O = [p.x, p.y, p.z];
+      for (const c of TUBES[i]) { const h = capsule(O, n, c); if (!h || h[1] < 0) continue; const t = Math.max(0, h[0]) / l; if (t < max && (!best || t < best.t)) best = { t, t1: h[1] / l, part: i, lp: O.map((v, q) => v + n[q] * Math.max(0, h[0])), lp1: O.map((v, q) => v + n[q] * h[1]), ld: n }; }
     }
     return best;
   }
   // Closest body part to a world point: { d, part, lp } where lp lies on the surface.
-  near(p) {
-    if (this.c.distanceToSquared(p) > 2.6) return null;
-    let best = null;
-    for (let i = 0; i < 6; i++) {
-      const l = va.copy(p).applyMatrix4(this.inv[i]), h = HB[i]; let q, d;
-      if (i === 0) { const n = l.length() || 1; d = Math.max(0, n - HEAD_R); q = [l.x / n * HEAD_R, l.y / n * HEAD_R, l.z / n * HEAD_R]; }
-      else {
-        q = [clamp(l.x, h[0] - h[3], h[0] + h[3]), clamp(l.y, h[1] - h[4], h[1] + h[4]), clamp(l.z, h[2] - h[5], h[2] + h[5])]; d = Math.hypot(l.x - q[0], l.y - q[1], l.z - q[2]);
-        if (d === 0) { const f = i === 1 ? 2 : 0; q[f] = l[f ? 'z' : 'x'] < h[f] ? h[f] - h[f + 3] : h[f] + h[f + 3]; }
-      }
-      if (!best || d < best.d) best = { d, part: i, lp: q };
-    }
+  near(p, only) {
+    if (this.c.distanceToSquared(p) > 3) return null; let best = null;
+    for (let i = 0; i < 6; i++) if (only === undefined || only === i) { const l = va.copy(p).applyMatrix4(this.inv[i]);
+      for (const [a, b, r] of TUBES[i]) { const x = b[0] - a[0], y = b[1] - a[1], z = b[2] - a[2], q = x * x + y * y + z * z, h = q ? clamp(((l.x - a[0]) * x + (l.y - a[1]) * y + (l.z - a[2]) * z) / q, 0, 1) : 0, c = [a[0] + x * h, a[1] + y * h, a[2] + z * h], u = l.x - c[0], v = l.y - c[1], w = l.z - c[2], n = Math.hypot(u, v, w) || 1e-6, d = Math.max(0, n - r) * this.s; if (!best || d < best.d) best = { d, part: i, lp: [c[0] + u / n * r, c[1] + v / n * r, c[2] + w / n * r] }; } }
     return best;
   }
-  world(part, lp) { return new T.Vector3(lp[0], lp[1], lp[2]).applyMatrix4(this.mats[part]); }
+  world(part, lp) { return V(lp[0], lp[1], lp[2]).applyMatrix4(this.mats[part]); }
+}
+function capsule(o, d, [a, b, r]) {
+  let t0 = 1e9, t1 = -1e9; const see = t => { if (t < t0) t0 = t; if (t > t1) t1 = t; }, dot = (u, v) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2], sub = (u, v) => [u[0] - v[0], u[1] - v[1], u[2] - v[2]], ba = sub(b, a), L = dot(ba, ba), oa = sub(o, a);
+  if (L > 0) { const bd = dot(ba, d), bo = dot(ba, oa), A = L - bd * bd, B = L * dot(oa, d) - bo * bd, C = L * dot(oa, oa) - bo * bo - r * r * L, q = B * B - A * C; if (q < 0) return null; if (A > 1e-9) for (const s of [-1, 1]) { const t = (-B + s * Math.sqrt(q)) / A, y = bo + t * bd; if (y >= 0 && y <= L) see(t); } }
+  for (const [c, end] of [[a, -1], [b, 1]]) { const w = sub(o, c), B = dot(w, d), q = B * B - dot(w, w) + r * r; if (q >= 0) for (const s of [-1, 1]) { const t = -B + s * Math.sqrt(q); if (!L || (end < 0 ? dot(ba, sub(o, a)) + t * dot(ba, d) <= 0 : dot(ba, sub(o, a)) + t * dot(ba, d) >= L)) see(t); } }
+  return t1 < t0 ? null : [t0, t1];
 }
 
-// ---- customisation
+// ---- customisation: skin, one outfit, two colours
 const css = h => '#' + h.toString(16).padStart(6, '0');
 const mix = (h, k) => { const f = v => clamp(Math.round(k < 0 ? v * (1 + k) : v + (255 - v) * k), 0, 255); return (f(h >> 16 & 255) << 16) | (f(h >> 8 & 255) << 8) | f(h & 255); };
-export const TONES = [0xf6d3b3, 0xe9b98f, 0xd29a6b, 0xa9713f, 0x7a4b2a, 0x4e2f1d, 0x8fc4e8, 0x9ad18b, 0xc9a3e0, 0xf2e15c, 0xe8e6e0, 0x8d9298];
-export const DYES = [0xd8432f, 0xe88a2d, 0xf0c53a, 0x5fa24a, 0x2f8f86, 0x2f6fb5, 0x4b4a9c, 0xa1488f, 0xf0ede4, 0x9a9da0, 0x3a3d43, 0x7b5232];
+export const TONES = [0xf3d2b8, 0xe6b893, 0xcf9a70, 0xb07a50, 0x855535, 0x5a3825];
+export const DYES = [0xf1efe9, 0x2f3338, 0x7d8791, 0x35527a, 0x7fa3c4, 0x4d6b4a, 0x8a3b36, 0xc9a765];
+export const LEGDYES = [0x34445e, 0x2f3135, 0x8a8069, 0x5b6148, 0x6b6e73, 0x5d4636];
 export const LOOK = {
-  tone: { label: 'Skin colour', colors: TONES }, skin: { label: 'Skin texture', names: ['Plain', 'Freckles', 'Scars', 'War paint', 'Tiger', 'Camo', 'Stone', 'Robot'] },
-  face: { label: 'Face', names: ['Calm', 'Happy', 'Angry', 'Scared', 'Tired', 'Shades', 'Mask'] },
-  hair: { label: 'Hair and hats', names: ['None', 'Short', 'Long', 'Mohawk', 'Beanie', 'Cap', 'Headband', 'Bun cut'] }, hairC: { label: 'Hair colour', colors: DYES },
-  shirt: { label: 'Top', names: ['T-shirt', 'Hoodie', 'Stripes', 'Plaid', 'Suit', 'Work vest', 'Jersey', 'Overalls', 'Tank top'] }, shirtC: { label: 'Top colour', colors: DYES },
-  pants: { label: 'Bottoms', names: ['Trousers', 'Jeans', 'Shorts', 'Cargo', 'Tracksuit'] }, pantsC: { label: 'Bottoms colour', colors: DYES },
-  shoeC: { label: 'Shoe colour', colors: DYES }, glove: { label: 'Hands', names: ['Bare', 'Gloves', 'Wraps'] },
+  tone: { label: 'Skin', colors: TONES }, fit: { label: 'Outfit', names: ['T-shirt and shorts', 'Dress shirt', 'Suit', 'Hoodie and jeans', 'Flannel and jeans', 'Field jacket', 'Tank top', 'Work vest'] },
+  top: { label: 'Top colour', colors: DYES }, legs: { label: 'Bottoms colour', colors: LEGDYES },
 };
-export const LOOK_KEYS = Object.keys(LOOK);
-export const optCount = k => (LOOK[k].names || LOOK[k].colors).length;
+export const LOOK_KEYS = Object.keys(LOOK), optCount = k => (LOOK[k].names || LOOK[k].colors).length;
 export const randomLook = () => { const o = {}; for (const k of LOOK_KEYS) o[k] = Math.floor(Math.random() * optCount(k)); return o; };
 export const cleanLook = l => { const o = {}; for (const k of LOOK_KEYS) { const v = l && l[k] | 0; o[k] = v >= 0 && v < optCount(k) ? v : 0; } return o; };
 
-function skinFill(c, R, tone, skin, [x, y, w, h]) {
-  c.fillStyle = css(tone); c.fillRect(x, y, w, h);
-  c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip();
-  const dot = (n, col, a, b) => { c.fillStyle = col; for (let i = 0; i < n; i++) { c.beginPath(); c.arc(x + R() * w, y + R() * h, R.range(a, b), 0, 7); c.fill(); } };
-  const area = w * h / 65536;
-  if (skin === 1) dot(170 * area, css(mix(tone, -0.28)), 1, 2.4);
-  if (skin === 2) { c.strokeStyle = css(mix(tone, 0.4)); c.lineWidth = 3; for (let i = 0; i < 9 * area + 2; i++) { const a = x + R() * w, b = y + R() * h; c.beginPath(); c.moveTo(a, b); c.lineTo(a + R.range(-26, 26), b + R.range(10, 30)); c.stroke(); } }
-  if (skin === 3) { c.fillStyle = '#2b2d31'; for (let i = 0; i < h; i += 44) c.fillRect(x, y + i + 22, w, 9); c.fillStyle = '#d8432f'; for (let i = 0; i < h; i += 44) c.fillRect(x, y + i + 33, w, 4); }
-  if (skin === 4) { c.fillStyle = css(mix(tone, -0.62)); for (let i = 0; i < h; i += 24) for (let j = 0; j < w; j += 64) { c.beginPath(); c.moveTo(x + j + (i % 48), y + i); c.lineTo(x + j + 40 + (i % 48), y + i + 7); c.lineTo(x + j + (i % 48), y + i + 11); c.fill(); } }
-  if (skin === 5) for (const col of [mix(tone, -0.45), 0x5c6b3c, 0x3d4a30]) dot(26 * area, css(col), 8, 20);
-  if (skin === 6) { dot(90 * area, css(mix(tone, -0.18)), 3, 9); c.strokeStyle = css(mix(tone, -0.5)); c.lineWidth = 2; for (let i = 0; i < 12 * area + 1; i++) { let a = x + R() * w, b = y + R() * h; c.beginPath(); c.moveTo(a, b); for (let k = 0; k < 4; k++) c.lineTo(a += R.range(-14, 14), b += R.range(4, 14)); c.stroke(); } }
-  if (skin === 7) { c.strokeStyle = css(mix(tone, -0.45)); c.lineWidth = 2; for (let i = 0; i < w; i += 42) for (let j = 0; j < h; j += 42) { c.strokeRect(x + i, y + j, 42, 42); c.fillStyle = css(mix(tone, -0.45)); c.fillRect(x + i + 5, y + j + 5, 4, 4); c.fillRect(x + i + 33, y + j + 33, 4, 4); } }
-  c.restore();
+// ---- painting. Everything is drawn on the paper doll in metres: x to the wearer's left-right, y up.
+function sheet(tone) {
+  const e = document.createElement('canvas'); e.width = CW * 2; e.height = CH; const c = e.getContext('2d'); c.fillStyle = css(tone); c.fillRect(0, 0, CW * 2, CH); c.lineCap = c.lineJoin = 'round';
+  // side 0 is the front (mirrored so it reads correctly from outside), side 1 the back
+  const on = (side, fn) => { c.save(); c.beginPath(); c.rect(side ? CW : 0, 0, CW, CH); c.clip(); c.translate(side ? CW * 1.5 : CW / 2, CH); c.scale(side ? PX : -PX, -PX); fn(c); c.restore(); }, both = fn => { on(0, fn); on(1, fn); };
+  return { e, c, on, both };
 }
-const canvas = () => { const e = document.createElement('canvas'); e.width = e.height = 512; return e; };
-const texOf = e => { const t = new T.CanvasTexture(e); t.flipY = false; t.colorSpace = T.NoColorSpace; t.generateMipmaps = true; t.minFilter = T.LinearMipmapLinearFilter; t.magFilter = T.LinearFilter; return t; };
+const poly = (c, p, col) => { c.fillStyle = col; c.beginPath(); p.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.closePath(); c.fill(); };
+const line = (c, w, col, ...p) => { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) c.lineTo(p[i], p[i + 1]); c.stroke(); };
+const dot = (c, x, y, r, col) => { c.fillStyle = col; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); };
+// A band across both arms between two distances from the shoulder.
+const sleeve = (c, a, b, col) => { for (const s of [-1, 1]) { const dx = s * Math.sin(AA), dy = -Math.cos(AA), nx = -dy * s, ny = dx * s, P = (t, w) => [s * SH[0] + dx * t + nx * w, SH[1] + dy * t + ny * w]; poly(c, [P(a, -0.13), P(b, -0.13), P(b, 0.13), P(a, 0.13)], col); } };
+const trunk = (c, y0, y1, col) => poly(c, [[-0.24, y0], [0.24, y0], [0.24, y1], [-0.24, y1]], col);
+const leg = (c, a, b, col) => { for (const s of [-1, 1]) { const x = t => s * (HIP[0] + Math.sin(LA) * t), y = t => HIP[1] - t; poly(c, [[s * -0.002, y(a)], [x(a) + s * 0.14, y(a)], [x(b) + s * 0.14, y(b)], [s * -0.002, y(b)]], col); } };
+const WAIST = 0.735, ARM_END = 0.4, LEG_END = LEG + 0.02;
+function folds(c, R, col, area, n) { c.globalAlpha = 0.35; for (let i = 0; i < n; i++) { const [x0, y0, x1, y1] = area, x = R.range(x0, x1), y = R.range(y0, y1), l = R.range(0.03, 0.09); c.strokeStyle = col; c.lineWidth = R.range(0.004, 0.009); c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(x + R.range(-0.03, 0.03), y - l / 2, x + R.range(-0.02, 0.02), y - l); c.stroke(); } c.globalAlpha = 1; }
+function weave(c, e, R, k) { const d = c.getImageData(0, 0, e.width, e.height), a = d.data; for (let i = 0; i < a.length; i += 4) { const x = (i >> 2) % e.width, y = (i >> 2) / e.width | 0, n = (R() - 0.5) * k + ((x ^ y) & 2 ? 1.5 : -1.5); a[i] += n; a[i + 1] += n; a[i + 2] += n; } c.putImageData(d, 0, 0); }
 
-function paintSkull(c) {
-  const [x, y] = A.skull, cx = x + 128;
-  c.fillStyle = '#e4dcc3'; c.fillRect(x, y, 256, 256); c.fillStyle = '#cdbf9c'; for (let i = 0; i < 26; i++) c.fillRect(x + (i * 73) % 250, y + (i * 41) % 250, 12, 3);
-  c.fillStyle = '#1c0f0d'; for (const s of [-1, 1]) { c.beginPath(); c.ellipse(cx + s * 25, y + 116, 15, 17, 0, 0, 7); c.fill(); }
-  c.beginPath(); c.moveTo(cx, y + 130); c.lineTo(cx + 9, y + 147); c.lineTo(cx - 9, y + 147); c.fill();
-  c.fillRect(cx - 34, y + 158, 68, 26); c.fillStyle = '#f3ecd6'; for (let i = 0; i < 7; i++) { c.fillRect(cx - 32 + i * 9.4, y + 159, 7.4, 11); c.fillRect(cx - 32 + i * 9.4, y + 172, 7.4, 11); }
-  c.strokeStyle = '#8f7f5e'; c.lineWidth = 2; c.beginPath(); c.moveTo(cx - 40, y + 70); c.lineTo(cx - 20, y + 82); c.lineTo(cx + 6, y + 68); c.lineTo(cx + 30, y + 80); c.stroke();
+function dress(S, R, fit, topC, legC, tone) {
+  const { on, both } = S, T_ = css(topC), D = css(mix(topC, -0.25)), DD = css(mix(topC, -0.45)), Lt = css(mix(topC, topC > 0xd00000 ? 0.5 : 0.28)), P = css(legC), PD = css(mix(legC, -0.28)), PL = css(mix(legC, 0.18)), skinC = css(tone), W = '#efece4';
+  const shorts = fit === 0 || fit === 6;
+  both(c => {
+    leg(c, -0.16, shorts ? 0.3 : LEG_END, P); trunk(c, 0.5, WAIST + 0.02, P); line(c, 0.006, PD, 0, 0.7, 0, 0.52);
+    if (shorts) leg(c, 0.285, 0.302, PD); else { leg(c, LEG_END - 0.075, LEG_END, css(fit === 1 || fit === 2 ? 0x2b2523 : 0x4a3a2e)); leg(c, LEG_END - 0.085, LEG_END - 0.073, PD); }
+    if (shorts) { leg(c, LEG_END - 0.15, LEG_END - 0.07, W); leg(c, LEG_END - 0.075, LEG_END, '#3b3d42'); }
+    folds(c, R, PD, [-0.2, 0.2, 0.2, 0.6], 12);
+    trunk(c, WAIST, 1.325, T_); sleeve(c, -0.12, [0.17, ARM_END, ARM_END, ARM_END, ARM_END, ARM_END, -0.02, 0.17][fit], T_); folds(c, R, D, [-0.15, 0.8, 0.15, 1.1], 14); line(c, 0.01, D, -0.2, WAIST + 0.004, 0.2, WAIST + 0.004);
+  });
+  const belt = (col = '#33291f') => { both(c => trunk(c, WAIST - 0.026, WAIST + 0.004, col)); on(0, c => { c.strokeStyle = '#cdb878'; c.lineWidth = 0.006; c.strokeRect(-0.017, WAIST - 0.024, 0.034, 0.026); }); };
+  const pockets = () => { on(0, c => { for (const s of [-1, 1]) line(c, 0.006, PD, s * 0.16, 0.7, s * 0.1, 0.665); }); on(1, c => { for (const s of [-1, 1]) { c.strokeStyle = PD; c.lineWidth = 0.005; c.strokeRect(s * 0.1 - 0.04, 0.59, 0.08, 0.08); } }); };
+  const buttons = (col, x = 0, y0 = 0.78, y1 = 1.18) => on(0, c => { line(c, 0.005, D, x, WAIST, x, 1.28); for (let y = y0; y <= y1; y += 0.075) dot(c, x + 0.012, y, 0.0075, col); });
+  const collar = (col, edge) => { on(0, c => { poly(c, [[-0.075, 1.32], [0, 1.2], [0.075, 1.32]], skinC); for (const s of [-1, 1]) { poly(c, [[s * 0.1, 1.33], [s * 0.012, 1.215], [s * 0.07, 1.175], [s * 0.125, 1.27]], col); line(c, 0.004, edge, s * 0.012, 1.215, s * 0.07, 1.175, s * 0.125, 1.27); } }); on(1, c => poly(c, [[-0.1, 1.25], [0.1, 1.25], [0.09, 1.34], [-0.09, 1.34]], col)); };
+  const neck = r => both(c => { c.fillStyle = D; c.beginPath(); c.ellipse(0, 1.31, r + 0.014, 0.075, 0, 0, 7); c.fill(); c.fillStyle = skinC; c.beginPath(); c.ellipse(0, 1.315, r, 0.062, 0, 0, 7); c.fill(); });
+  if (fit === 0) { neck(0.085); both(c => sleeve(c, 0.158, 0.172, D)); on(0, c => { c.strokeStyle = D; c.lineWidth = 0.005; c.strokeRect(0.045, 1.03, 0.075, 0.08); }); }
+  if (fit === 1) { collar(Lt, D); buttons(W); belt(); pockets(); both(c => { sleeve(c, ARM_END - 0.06, ARM_END, Lt); sleeve(c, ARM_END - 0.064, ARM_END - 0.058, D); }); on(0, c => { c.strokeStyle = D; c.lineWidth = 0.005; c.strokeRect(0.045, 1.02, 0.075, 0.085); line(c, 0.005, D, 0.045, 1.09, 0.12, 1.09); }); on(1, c => line(c, 0.005, D, -0.18, 1.18, 0.18, 1.18)); }
+  if (fit === 2) { on(0, c => { poly(c, [[-0.085, 1.33], [0.085, 1.33], [0.012, 0.93], [-0.012, 0.93]], W); poly(c, [[-0.016, 1.25], [0.016, 1.25], [0.024, 1.0], [0, 0.965], [-0.024, 1.0]], '#7a2b2f'); for (const s of [-1, 1]) { poly(c, [[s * 0.1, 1.34], [s * 0.01, 0.92], [s * 0.085, 1.09], [s * 0.075, 1.13], [s * 0.125, 1.16]], D); line(c, 0.004, DD, s * 0.01, 0.92, s * 0.085, 1.09, s * 0.075, 1.13, s * 0.125, 1.16); poly(c, [[s * 0.07, 0.83], [s * 0.15, 0.83], [s * 0.15, 0.855], [s * 0.07, 0.855]], D); } line(c, 0.005, DD, 0, 0.92, 0, WAIST); dot(c, 0.012, 0.88, 0.009, DD); dot(c, 0.012, 0.81, 0.009, DD); poly(c, [[0.075, 1.1], [0.115, 1.1], [0.11, 1.125], [0.08, 1.125]], W); }); on(1, c => { line(c, 0.005, D, 0, 1.28, 0, WAIST); }); both(c => { sleeve(c, ARM_END - 0.02, ARM_END, W); line(c, 0.004, PL, -0.11, 0.6, -0.13, 0.1); line(c, 0.004, PL, 0.11, 0.6, 0.13, 0.1); }); }
+  if (fit === 3) { neck(0.07); on(0, c => { poly(c, [[-0.11, 0.76], [0.11, 0.76], [0.085, 0.9], [-0.085, 0.9]], D); line(c, 0.007, W, -0.035, 1.25, -0.04, 1.1); line(c, 0.007, W, 0.035, 1.25, 0.042, 1.13); }); on(1, c => { c.fillStyle = D; c.beginPath(); c.ellipse(0, 1.23, 0.125, 0.1, 0, 0, 7); c.fill(); c.fillStyle = DD; c.beginPath(); c.ellipse(0, 1.28, 0.08, 0.045, 0, 0, 7); c.fill(); }); both(c => { sleeve(c, ARM_END - 0.05, ARM_END, D); trunk(c, WAIST, WAIST + 0.035, D); }); pockets(); }
+  if (fit === 4) { both(c => { c.save(); c.globalAlpha = 0.55; for (let x = -0.62; x < 0.62; x += 0.075) line(c, 0.026, DD, x, 0.76, x, 1.4); for (let y = 0.79; y < 1.35; y += 0.075) line(c, 0.026, DD, -0.62, y, 0.62, y); c.globalAlpha = 0.6; for (let x = -0.58; x < 0.62; x += 0.075) line(c, 0.005, Lt, x, 0.76, x, 1.4); for (let y = 0.827; y < 1.35; y += 0.075) line(c, 0.005, Lt, -0.62, y, 0.62, y); c.restore(); }); collar(D, DD); buttons(W); pockets(); belt(); both(c => { trunk(c, 0.5, WAIST - 0.026, P); leg(c, 0.05, LEG_END - 0.085, P); line(c, 0.006, PD, 0, 0.7, 0, 0.52); folds(c, R, PL, [-0.18, 0.2, 0.18, 0.5], 10); }); pockets(); }
+  if (fit === 5) { collar(D, DD); on(0, c => { line(c, 0.012, DD, 0, WAIST, 0, 1.24); for (const s of [-1, 1]) for (const [y, h] of [[1.0, 0.085], [0.79, 0.1]]) { poly(c, [[s * 0.045, y], [s * 0.145, y], [s * 0.145, y + h], [s * 0.045, y + h]], D); poly(c, [[s * 0.04, y + h * 0.68], [s * 0.15, y + h * 0.68], [s * 0.15, y + h], [s * 0.04, y + h]], css(mix(topC, -0.35))); dot(c, s * 0.095, y + h * 0.78, 0.006, '#cdb878'); } }); both(c => { sleeve(c, ARM_END - 0.045, ARM_END, D); for (const s of [-1, 1]) { const x = s * 0.155; poly(c, [[x - 0.045, 0.29], [x + 0.045, 0.29], [x + 0.045, 0.4], [x - 0.045, 0.4]], PD); line(c, 0.005, css(mix(legC, -0.45)), x - 0.045, 0.37, x + 0.045, 0.37); } }); belt('#4b4334'); on(1, c => { line(c, 0.022, '#4b4334', -0.12, 1.3, -0.1, 0.76); line(c, 0.022, '#4b4334', 0.12, 1.3, 0.1, 0.76); }); }
+  if (fit === 6) { both(c => { for (const s of [-1, 1]) poly(c, [[s * 0.3, 1.4], [s * 0.13, 1.4], [s * 0.115, 1.2], [s * 0.15, 1.06], [s * 0.3, 1.02]], skinC); c.fillStyle = skinC; c.beginPath(); c.ellipse(0, 1.33, 0.085, 0.13, 0, 0, 7); c.fill(); line(c, 0.007, D, -0.085, 1.33, -0.06, 1.24, 0, 1.2, 0.06, 1.24, 0.085, 1.33); }); }
+  if (fit === 7) { neck(0.08); both(c => { for (const s of [-1, 1]) poly(c, [[s * 0.25, WAIST], [s * 0.035, WAIST], [s * 0.05, 1.18], [s * 0.1, 1.36], [s * 0.19, 1.33], [s * 0.215, 1.15], [s * 0.25, 1.0]], '#d8762b'); line(c, 0.03, '#e9e6d2', -0.25, 0.86, -0.04, 0.86); line(c, 0.03, '#e9e6d2', 0.04, 0.86, 0.25, 0.86); line(c, 0.024, '#e9e6d2', -0.13, 1.35, -0.12, 0.88); line(c, 0.024, '#e9e6d2', 0.13, 1.35, 0.12, 0.88); }); on(1, c => { poly(c, [[-0.06, WAIST], [0.06, WAIST], [0.06, 1.2], [-0.06, 1.2]], '#d8762b'); line(c, 0.03, '#e9e6d2', -0.1, 0.86, 0.1, 0.86); }); belt(); pockets(); }
+  both(c => poly(c, [[-0.2, 1.32], [0.2, 1.32], [0.2, 1.75], [-0.2, 1.75]], skinC));
 }
+const hands = (c, tone) => { for (const s of [-1, 1]) dot(c, s * (SH[0] + Math.sin(AA) * HAND), SH[1] - Math.cos(AA) * HAND, HAND_R + 0.012, css(tone)); };
+const eyes = (c, r = 0.0165) => { for (const s of [-1, 1]) { c.fillStyle = '#111214'; c.beginPath(); c.ellipse(s * 0.047, HEAD_Y + 0.012, r, r * 1.18, 0, 0, 7); c.fill(); } };
+const texOf = e => { const t = new T.CanvasTexture(e); t.flipY = false; t.colorSpace = T.NoColorSpace; t.generateMipmaps = true; t.minFilter = T.LinearMipmapLinearFilter; t.magFilter = T.LinearFilter; t.anisotropy = 4; return t; };
 
 export function paintPlayer(lk) {
-  const e = canvas(), c = e.getContext('2d'), R = rng(77), tone = TONES[lk.tone], S = DYES[lk.shirtC], P = DYES[lk.pantsC], H = DYES[lk.hairC], SC = css(S), dark = css(mix(S, -0.3)), light = css(mix(S, 0.35));
-  for (const k of ['head', 'arm', 'hand', 'leg', 'front', 'back', 'side']) skinFill(c, R, tone, lk.skin, A[k]);
-  paintSkull(c);
-  // face: centre of the head cell looks forward
-  const cx = 128, ink = '#23211f', eye = (dx, y, w, h, pup = 5) => { c.fillStyle = '#fff'; c.beginPath(); c.ellipse(cx + dx, y, w, h, 0, 0, 7); c.fill(); c.fillStyle = ink; c.beginPath(); c.arc(cx + dx, y + 1, pup, 0, 7); c.fill(); };
-  const line = (w, col, ...p) => { c.strokeStyle = col; c.lineWidth = w; c.lineCap = 'round'; c.beginPath(); c.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) c.lineTo(p[i], p[i + 1]); c.stroke(); };
-  const mouth = (y, a, b, flip) => { c.strokeStyle = ink; c.lineWidth = 4; c.lineCap = 'round'; c.beginPath(); c.arc(cx, y, a, flip ? Math.PI + b : b, flip ? -b : Math.PI - b); c.stroke(); };
-  const f = lk.face;
-  if (f === 5) { c.fillStyle = '#17181b'; c.fillRect(cx - 44, 102, 88, 8); for (const s of [-1, 1]) { c.beginPath(); c.roundRect(cx + s * 22 - 17, 102, 34, 25, 8); c.fill(); } mouth(140, 16, 0.6); }
-  else {
-    const h = f === 3 ? 14 : f === 4 ? 5 : 10; eye(-22, 114, 10, h, f === 3 ? 3 : 5); eye(22, 114, 10, h, f === 3 ? 3 : 5);
-    if (f === 2) { line(5, ink, cx - 36, 93, cx - 12, 102); line(5, ink, cx + 36, 93, cx + 12, 102); mouth(166, 15, 0.5, true); }
-    else if (f === 1) { c.fillStyle = '#7a2320'; c.beginPath(); c.arc(cx, 144, 18, 0, Math.PI); c.fill(); c.fillStyle = '#fff'; c.fillRect(cx - 15, 144, 30, 5); }
-    else if (f === 3) { c.fillStyle = '#4a1715'; c.beginPath(); c.ellipse(cx, 156, 9, 13, 0, 0, 7); c.fill(); }
-    else if (f === 4) { line(3, css(mix(tone, -0.35)), cx - 31, 124, cx - 14, 125); line(3, css(mix(tone, -0.35)), cx + 31, 124, cx + 14, 125); line(4, ink, cx - 11, 153, cx + 11, 153); }
-    else if (f === 0) mouth(142, 14, 0.75);
-    if (f === 6) { c.fillStyle = '#dfe9ea'; c.beginPath(); c.roundRect(cx - 40, 132, 80, 46, 12); c.fill(); line(4, '#b5c8ca', cx - 80, 138, cx - 40, 142); line(4, '#b5c8ca', cx + 80, 138, cx + 40, 142); line(2, '#b5c8ca', cx - 30, 146, cx + 30, 146); line(2, '#b5c8ca', cx - 30, 158, cx + 30, 158); }
-  }
-  const h = lk.hair, hc = css(H), wrap = (y0, y1) => c.fillRect(0, y0, 256, y1 - y0); c.fillStyle = hc;
-  const sides = y => { c.fillRect(0, 0, 66, y); c.fillRect(190, 0, 66, y); };
-  if (h === 1) { wrap(0, 66); sides(122); c.beginPath(); for (let i = 0; i < 9; i++) c.rect(62 + i * 15, 60, 10, 14 + (i % 3) * 5); c.fill(); }
-  if (h === 2) { wrap(0, 70); sides(206); c.beginPath(); c.moveTo(66, 60); c.lineTo(128, 62); c.lineTo(66, 104); c.fill(); }
-  if (h === 3) { c.fillRect(110, 0, 36, 82); c.fillRect(0, 0, 18, 150); c.fillRect(238, 0, 18, 150); wrap(0, 14); }
-  if (h === 4) { wrap(0, 78); c.fillStyle = css(mix(H, -0.28)); wrap(68, 88); for (let i = 0; i < 256; i += 12) { c.fillStyle = css(mix(H, -0.4)); c.fillRect(i, 68, 3, 20); } }
-  if (h === 5) { wrap(0, 76); c.fillStyle = css(mix(H, -0.4)); c.beginPath(); c.ellipse(cx, 82, 52, 11, 0, 0, 7); c.fill(); c.fillStyle = css(mix(H, 0.5)); c.fillRect(cx - 12, 44, 24, 18); }
-  if (h === 6) { wrap(0, 52); sides(112); c.fillStyle = '#e9e5da'; wrap(68, 84); }
-  if (h === 7) { wrap(0, 74); sides(92); c.fillStyle = css(mix(H, -0.35)); c.beginPath(); c.arc(4, 60, 24, 0, 7); c.arc(252, 60, 24, 0, 7); c.fill(); }
-
-  // top: front, back, sides and sleeves
-  const s = lk.shirt, areas = [A.front, A.back, A.side], [fx, fy] = A.front, [bx, by] = A.back, arm = A.arm, sleeve = (k, col) => { c.fillStyle = col; c.fillRect(arm[0], arm[1], 128, 128 * k); };
-  const each = fn => { for (const a of areas) { c.save(); c.beginPath(); c.rect(...a); c.clip(); fn(a); c.restore(); } };
-  const cloth = col => { c.fillStyle = col; each(a => c.fillRect(...a)); c.fillRect(...A.top); };
-  cloth(SC); const long = [1, 3, 4, 7].includes(s); sleeve(s === 8 || s === 5 ? 0 : long ? 1 : 0.42, s === 7 ? '#f0ede4' : SC);
-  if (s === 0) { c.fillStyle = dark; c.beginPath(); c.arc(fx + 64, fy, 20, 0, 7); c.fill(); c.fillStyle = light; c.beginPath(); c.arc(fx + 64, fy + 62, 17, 0, 7); c.fill(); c.fillStyle = dark; c.fillRect(0, arm[1] + 48, 128, 6); }
-  if (s === 1) { c.fillStyle = dark; c.fillRect(fx + 26, fy + 74, 76, 38); c.fillRect(fx, fy + 118, 320, 10); c.beginPath(); c.arc(fx + 64, fy - 4, 34, 0, 7); c.fill(); c.beginPath(); c.arc(bx + 64, by, 44, 0, 7); c.fill(); c.fillStyle = '#f0ede4'; c.fillRect(fx + 50, fy + 22, 4, 34); c.fillRect(fx + 74, fy + 22, 4, 28); c.fillStyle = dark; c.fillRect(0, arm[1] + 114, 128, 14); }
-  if (s === 2) { c.fillStyle = '#f0ede4'; each(a => { for (let i = 10; i < 128; i += 26) c.fillRect(a[0], a[1] + i, a[2], 12); }); for (let i = 8; i < 50; i += 26) c.fillRect(0, arm[1] + i, 128, 12); }
-  if (s === 3) { const pl = a => { c.fillStyle = dark; for (let i = 6; i < a[2]; i += 32) c.fillRect(a[0] + i, a[1], 12, a[3]); c.globalAlpha = 0.55; for (let i = 6; i < a[3]; i += 32) c.fillRect(a[0], a[1] + i, a[2], 12); c.fillStyle = light; c.globalAlpha = 0.7; for (let i = 26; i < a[3]; i += 32) c.fillRect(a[0], a[1] + i, a[2], 2); for (let i = 26; i < a[2]; i += 32) c.fillRect(a[0] + i, a[1], 2, a[3]); c.globalAlpha = 1; }; each(pl); pl(arm); c.fillStyle = '#f0ede4'; for (let i = 14; i < 120; i += 24) c.fillRect(fx + 62, fy + i, 5, 5); }
-  if (s === 4) { c.fillStyle = '#f0ede4'; c.beginPath(); c.moveTo(fx + 34, fy); c.lineTo(fx + 94, fy); c.lineTo(fx + 64, fy + 80); c.fill(); c.fillStyle = '#b3282d'; c.beginPath(); c.moveTo(fx + 58, fy); c.lineTo(fx + 70, fy); c.lineTo(fx + 72, fy + 56); c.lineTo(fx + 64, fy + 68); c.lineTo(fx + 56, fy + 56); c.fill(); line(3, dark, fx + 34, fy, fx + 64, fy + 80, fx + 94, fy); line(2, dark, fx + 64, fy + 80, fx + 64, fy + 128); c.fillStyle = '#f0ede4'; c.fillRect(0, arm[1] + 118, 128, 10); }
-  if (s === 5) { c.fillStyle = '#f2ea4a'; each(a => { c.fillRect(a[0], a[1] + 52, a[2], 14); }); c.fillRect(fx + 26, fy, 14, 128); c.fillRect(fx + 88, fy, 14, 128); c.fillRect(bx + 26, by, 14, 128); c.fillRect(bx + 88, by, 14, 128); line(3, dark, fx + 64, fy, fx + 64, fy + 128); }
-  if (s === 6) { c.fillStyle = '#f0ede4'; c.font = 'bold 74px Arial, sans-serif'; c.textAlign = 'center'; c.fillText('10', bx + 64, by + 88); c.font = 'bold 40px Arial, sans-serif'; c.fillText('10', fx + 64, fy + 64); c.fillRect(0, arm[1] + 44, 128, 9); c.fillRect(256, 256, 8, 128); c.fillRect(312, 256, 8, 128); }
-  if (s === 7) { c.fillStyle = '#f0ede4'; each(a => c.fillRect(a[0], a[1], a[2], 52)); c.fillRect(...A.top); c.fillStyle = SC; for (const x of [fx, bx]) { c.fillRect(x + 22, fy, 14, 60); c.fillRect(x + 92, fy, 14, 60); } c.fillRect(fx + 22, fy + 34, 84, 40); c.fillStyle = dark; c.fillRect(fx + 44, fy + 46, 40, 22); }
-  if (s === 8) { skinFill(c, R, tone, lk.skin, [fx, fy, 24, 58]); skinFill(c, R, tone, lk.skin, [fx + 104, fy, 24, 58]); skinFill(c, R, tone, lk.skin, [bx, by, 24, 58]); skinFill(c, R, tone, lk.skin, [bx + 104, by, 24, 58]); skinFill(c, R, tone, lk.skin, [256, 256, 64, 58]); }
-  c.fillStyle = '#2c2622'; if (s !== 7) { c.fillRect(0, 374, 320, 10); c.fillStyle = '#d8b04a'; c.fillRect(fx + 55, 374, 18, 10); }
-
-  // bottoms and shoes
-  const [lx, ly] = A.leg, p = lk.pants, pk = p === 2 ? 0.45 : 0.86, seam = css(mix(P, -0.3)); c.fillStyle = css(P); c.fillRect(lx, ly, 128, 128 * pk);
-  c.fillStyle = seam;
-  if (p === 1) { c.fillStyle = css(mix(P, 0.2)); for (let i = 0; i < 4; i++) { c.fillRect(lx + i * 32 + 9, ly + 20, 14, 70); } c.fillStyle = '#d9a441'; for (let i = 0; i < 4; i++) c.fillRect(lx + i * 32, ly, 2, 104); }
-  if (p === 2) c.fillRect(lx, ly + 50, 128, 7);
-  if (p === 3) for (let i = 2; i < 4; i++) { c.fillRect(lx + i * 32 + 4, ly + 40, 24, 28); c.fillStyle = css(mix(P, -0.5)); c.fillRect(lx + i * 32 + 4, ly + 40, 24, 7); c.fillStyle = seam; }
-  if (p === 4) { c.fillStyle = '#f0ede4'; for (let i = 2; i < 4; i++) { c.fillRect(lx + i * 32 + 10, ly, 4, 110); c.fillRect(lx + i * 32 + 18, ly, 4, 110); } }
-  c.fillStyle = css(DYES[lk.shoeC]); c.fillRect(lx, ly + 104, 128, 24); c.fillStyle = '#efece2'; c.fillRect(lx, ly + 121, 128, 7); c.fillRect(lx + 8, ly + 108, 16, 3); c.fillRect(lx + 8, ly + 114, 16, 3);
-  if (lk.glove === 1) { c.fillStyle = '#33353a'; c.fillRect(...A.hand); c.fillRect(0, arm[1] + 112, 128, 16); c.fillStyle = '#5a5d63'; c.fillRect(128, 384 + 30, 64, 6); }
-  if (lk.glove === 2) { c.fillStyle = '#e9e2cf'; c.fillRect(...A.hand); c.fillStyle = '#c9bfa4'; for (let i = 4; i < 64; i += 10) c.fillRect(128, 384 + i, 64, 2); c.fillStyle = '#e9e2cf'; c.fillRect(0, arm[1] + 100, 128, 28); }
-  return texOf(e);
+  const tone = TONES[lk.tone], S = sheet(tone), R = rng(77);
+  dress(S, R, lk.fit, DYES[lk.top], LEGDYES[lk.legs], tone); S.both(c => hands(c, tone)); S.on(0, c => eyes(c)); weave(S.c, S.e, R, 7); return texOf(S.e);
 }
-
 export function paintZombie(seed) {
-  const e = canvas(), c = e.getContext('2d'), R = rng(seed * 991 + 5), tone = R.pick([0x8fae6e, 0x7c9c78, 0x9aa57f, 0x6f9088, 0xa8b08a]);
-  const S = R.pick([0x8c4a3f, 0x4e6c7d, 0xc0b9a5, 0x8d7f3e, 0x5e5470, 0x4f7058]), P = R.pick([0x3d4654, 0x5a4a3a, 0x46503f, 0x6b6a66]);
-  for (const k of ['head', 'arm', 'hand', 'leg', 'front', 'back', 'side', 'top']) {
-    const [x, y, w, h] = A[k]; c.fillStyle = css(tone); c.fillRect(x, y, w, h);
-    c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip();
-    for (let i = 0; i < w * h / 1500; i++) { c.fillStyle = css(mix(tone, R.range(-0.28, 0.16))); c.beginPath(); c.arc(x + R() * w, y + R() * h, R.range(3, 13), 0, 7); c.fill(); }
-    c.restore();
-  }
-  paintSkull(c);
-  const cx = 128, ink = '#1a1512', evil = R.pick(['#f4e36b', '#f2f0e2', '#ff8a4c']);
-  for (const s of [-1, 1]) { c.fillStyle = css(mix(tone, -0.55)); c.beginPath(); c.ellipse(cx + s * 23, 113, 17, 16, 0, 0, 7); c.fill(); c.fillStyle = evil; c.beginPath(); c.arc(cx + s * 23, 113, s > 0 ? 9 : 7, 0, 7); c.fill(); c.fillStyle = ink; c.beginPath(); c.arc(cx + s * 21, 114, 2.6, 0, 7); c.fill(); }
-  c.fillStyle = '#3a0f0e'; c.beginPath(); c.ellipse(cx, 156, 24, R.range(9, 16), R.range(-0.2, 0.2), 0, 7); c.fill(); c.fillStyle = '#e0d5a8'; for (let i = 0; i < 6; i++) if (R.chance(0.75)) c.fillRect(cx - 19 + i * 6.6, 147, 4.5, 7);
-  if (R.chance(0.7)) { c.fillStyle = css(R.pick([0x2e2723, 0x5d4a36, 0x8a8578])); for (let i = 0; i < 60; i++) { const x = R() * 256; c.fillRect(x, 0, R.range(4, 11), R.range(30, x > 70 && x < 186 ? 70 : 128)); } }
-  const tear = (x, y, w, h) => { c.fillStyle = css(mix(tone, -0.1)); for (let i = 0; i < 3; i++) { const a = x + R() * w, b = y + R() * h; c.beginPath(); c.moveTo(a, b); c.lineTo(a + R.range(8, 22), b + R.range(-6, 10)); c.lineTo(a + R.range(2, 16), b + R.range(14, 30)); c.fill(); } };
-  for (const k of ['front', 'back', 'side', 'top']) { const a = A[k]; c.fillStyle = css(S); c.fillRect(...a); c.save(); c.beginPath(); c.rect(...a); c.clip(); c.fillStyle = css(mix(S, -0.2)); for (let i = 0; i < 7; i++) c.fillRect(a[0] + R() * a[2], a[1] + R() * a[3], R.range(8, 30), R.range(4, 12)); if (k !== 'top') tear(...a); c.fillStyle = css(tone); for (let i = 0; i < a[2]; i += 10) { c.beginPath(); c.moveTo(a[0] + i, a[1] + a[3]); c.lineTo(a[0] + i + 5, a[1] + a[3] - R.range(3, 14)); c.lineTo(a[0] + i + 10, a[1] + a[3]); c.fill(); } c.restore(); }
-  c.fillStyle = css(S); c.fillRect(0, 384, 128, 50); c.fillStyle = css(tone); for (let i = 0; i < 128; i += 10) { c.beginPath(); c.moveTo(i, 435); c.lineTo(i + 5, 435 - R.range(6, 20)); c.lineTo(i + 10, 435); c.fill(); }
-  c.fillStyle = css(P); c.fillRect(256, 384, 128, 108); tear(256, 390, 110, 70); c.fillStyle = '#2c2722'; c.fillRect(256, 490, 128, 22);
-  c.fillStyle = 'rgba(110,16,14,.75)'; for (let i = 0; i < 9; i++) { c.beginPath(); c.arc(R() * 60 + 98, 160 + R() * 24, R.range(2, 7), 0, 7); c.fill(); c.beginPath(); c.arc(R() * 128, 256 + R() * 90, R.range(2, 9), 0, 7); c.fill(); }
-  return texOf(e);
+  const R = rng(seed * 991 + 5), tone = R.pick([0xb7d79a, 0xa9d8b0, 0xc3dca0, 0x9fd2a8, 0xb0d6a4]), S = sheet(tone), { on, both } = S, dirt = css(mix(tone, -0.2)), dark = css(mix(tone, -0.38));
+  dress(S, R, seed % 8, mix(R.pick([0xe4e0d6, 0x7d8791, 0x4a6584, 0x7a3f3a, 0x5d7458, 0xa08c62]), -0.14), mix(R.pick(LEGDYES), -0.1), tone);
+  both(c => {
+    hands(c, tone);
+    for (let i = 0; i < 60; i++) { c.globalAlpha = 0.22; dot(c, R.range(-0.6, 0.6), R.range(0, 1.7), R.range(0.008, 0.035), R.chance(0.5) ? dirt : '#5d5647'); } c.globalAlpha = 1;
+    // rips: skin showing through jagged holes, with a dark frayed edge
+    const rip = (x, y, r) => { const n = R.int(5, 8), sk = R.range(-0.6, 0.6), p = Array.from({ length: n }, (_, i) => { const a = (i + R.range(-0.3, 0.3)) / n * 6.283, q = r * R.range(0.6, 1.25) * (1 + sk * Math.sin(a)); return [x + Math.cos(a) * q * 0.8, y + Math.sin(a) * q * 1.25]; }); poly(c, p.map(([u, v]) => [x + (u - x) * 1.2, y + (v - y) * 1.2]), 'rgba(35,28,24,.75)'); poly(c, p, css(tone)); line(c, 0.004, dark, x - r * 0.3, y - r * 0.2, x + r * 0.2, y + r * 0.3); };
+    for (let i = 0; i < 5; i++) rip(R.range(-0.14, 0.14), R.range(0.8, 1.18), R.range(0.022, 0.05)); for (let i = 0; i < 4; i++) rip(R.pick([-1, 1]) * R.range(0.07, 0.17), R.range(0.18, 0.56), R.range(0.022, 0.045));
+    // torn hems on the sleeves and trouser legs
+    for (const s of [-1, 1]) { const cut = R.range(0.2, 0.36), dx = s * Math.sin(AA), dy = -Math.cos(AA), nx = -dy, ny = dx; const e = []; for (let i = 0; i <= 8; i++) { const w = -0.13 + i * 0.0325, t = cut + (i % 2 ? R.range(0.02, 0.07) : 0); e.push([s * SH[0] + dx * t + nx * w, SH[1] + dy * t + ny * w]); } poly(c, [...e, [s * SH[0] + dx * 0.46 + nx * 0.13, SH[1] + dy * 0.46 + ny * 0.13], [s * SH[0] + dx * 0.46 - nx * 0.13, SH[1] + dy * 0.46 - ny * 0.13]], css(tone));
+      const y = R.range(0.07, 0.24), h = []; for (let i = 0; i <= 8; i++) h.push([s * (0.004 + i * 0.032), y + (i % 2 ? R.range(-0.06, -0.015) : 0)]); poly(c, [...h, [s * 0.27, -0.05], [s * 0.004, -0.05]], css(tone)); }
+    for (let i = 0; i < 7; i++) { const x = R.range(-0.16, 0.16), y = R.range(0.75, 1.25), r = R.range(0.012, 0.04); c.globalAlpha = 0.75; dot(c, x, y, r, '#7a1f1c'); line(c, r * 0.5, '#7a1f1c', x, y, x + 0.004, y - R.range(0.03, 0.1)); c.globalAlpha = 1; }
+  });
+  on(0, c => {
+    c.globalAlpha = 0.5; for (const s of [-1, 1]) dot(c, s * 0.047, HEAD_Y + 0.01, 0.031, dark); c.globalAlpha = 1; eyes(c, 0.0185);
+    // painted mouth: a crooked dark gape with a few uneven teeth and a dribble
+    const y = HEAD_Y - 0.062, w = R.range(0.04, 0.056), k = R.range(-0.012, 0.012), m = [[-w, y + 0.006 + k], [-w * 0.45, y + 0.014], [w * 0.1, y + 0.009], [w * 0.6, y + 0.016], [w, y + 0.004 - k], [w * 0.7, y - 0.018], [w * 0.15, y - R.range(0.022, 0.034)], [-w * 0.5, y - 0.022]];
+    poly(c, m.map(([a, b]) => [a * 1.13, y + (b - y) * 1.3]), css(mix(tone, -0.5))); poly(c, m, '#4a1214'); for (let i = 0; i < 6; i++) if (R.chance(0.78)) { const x = -w * 0.72 + i * w * 0.29, h = R.range(0.007, 0.013); poly(c, [[x, y + 0.011], [x + w * 0.2, y + 0.011], [x + w * 0.16, y + 0.011 - h], [x + w * 0.04, y + 0.011 - h]], '#e9e2bd'); }
+    line(c, 0.007, '#7a1f1c', w * 0.35, y - 0.018, w * 0.38, y - 0.05); if (R.chance(0.5)) line(c, 0.005, dark, 0.06, HEAD_Y + 0.075, 0.095, HEAD_Y + 0.03);
+  });
+  weave(S.c, S.e, R, 10); return texOf(S.e);
 }
