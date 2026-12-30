@@ -428,7 +428,7 @@ export class Game {
       if (w.fist) { if (q < 0.34) { tp = -1.9; k = 300; } else { tp = ap + 0.12; k = 620; dm = 17; } } else if (q < 0.42) { tp = Math.min(ap + 1.7, 2.3); ty -= a.side * 0.3; k = 330; dm = 16; } else if (q < 0.85) { tp = ap - 0.75; ty += a.side * 0.35; k = 700; dm = 18; if (!w.s) { w.s = 1; play('swing', me.x, me.pz); } } else k = 160;
       if (q >= 1) a.sw = null;
     }
-    a.ty = ty; a.tp = clamp(tp, -1.95, 2.4); return { q: turned(ty, a.tp + a.kick + 9 * Math.cos(tp) / k), k, d: dm, max, soft: soft && !a.sw, firm: gun && !st };
+    a.ty = ty; a.tp = clamp(tp, -1.95, 2.4); return { q: turned(ty, a.tp + a.kick + 9 * Math.cos(tp) / k), k, d: dm, max, soft: soft && !a.sw, firm: !!(gun || st || a.sw) };
   }
   handPos(p, i, v = V(0, 0, HAND_Z)) { return v.applyMatrix4(p.ch.mats[2 + i]); }
   armDir(p, i) { const e = p.ch.mats[2 + i].elements; return V(-e[8], -e[9], -e[10]).normalize(); }

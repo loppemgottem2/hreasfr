@@ -45,7 +45,7 @@ export const REPLAN = { gap: 0.071, reach: 1.449, cross: 1.267, load: 0.005, kee
 // shifts against where they reach (ab, ao). Loads on the hands: leaning into them, stepping against them
 // (ll, lo; lw for weight; bo, bd for things and people
 // lying down; bp newtons between two people standing, bi of the pull while neither walks), and how readily someone who is being pulled along walks with it (give). Arms holding something
-// still swing a little (sway), and a swing goes softer while the body is tipping (ease). A hand's grip:
+// still swing a little (sway), and an arm nobody is using goes softer while the body tips (ease). A hand's grip:
 // strength in newtons, the same on someone lying down, springiness, damping and how much
 // of a thing's weight it may take (grab, low, gk, gd, gv); how the arms are
 // held while dragging things or people (ak, po, pc); friction of a dragged thing and of someone lying down (fric, slip), at most edge newtons.
