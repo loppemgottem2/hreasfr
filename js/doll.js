@@ -11,7 +11,7 @@ export const HEAD = 0, BODY = 1, ARML = 2, ARMR = 3, LEGL = 4, LEGR = 5, FORE = 
 export const HIP = [0.1, 0.63], LEG = 0.63, SH = [0.2, 1.21], HAND = 0.52, HAND_R = 0.082, HEAD_Y = 1.53, HEAD_R = 0.145, BODY_Y = 0.97;
 // Where the halves of an arm and a leg meet, how high the ankle is, the sole (half width, half length, how far its middle
 // is ahead of the ankle) and how far a limb folds: until its halves touch.
-export const ELB = 0.26, KNEE = 0.2775, ANK = LEG - 2 * KNEE, SOLE = [0.059, 0.11, 0.047], FOLD = 2.45;
+export const ELB = 0.26, KNEE = 0.2775, ANK = LEG - 2 * KNEE, SOLE = [0.059, 0.103, 0.054], FOLD = 2.45;
 // Which part each of the last six hangs on, and where.
 export const HANG = { 6: [2, 0, -ELB], 7: [3, 0, -ELB], 8: [4, -KNEE, 0], 9: [5, -KNEE, 0], 10: [8, -KNEE, 0], 11: [9, -KNEE, 0] };
 // Collision groups: membership in the high half, filter in the low half.
@@ -29,6 +29,8 @@ export const GROUPS = {
 };
 // Where each part's frame sits when standing.
 export const REST = [[0, HEAD_Y, 0], [0, BODY_Y, 0], [-SH[0], SH[1], 0], [SH[0], SH[1], 0], [-HIP[0], HIP[1], 0], [HIP[0], HIP[1], 0], [-SH[0], SH[1], -ELB], [SH[0], SH[1], -ELB], [-HIP[0], HIP[1] - KNEE, 0], [HIP[0], HIP[1] - KNEE, 0], [-HIP[0], ANK, 0], [HIP[0], ANK, 0]];
+// How thoroughly the physics is solved: steps per tick and passes per step. Feet under a heavy trunk need the passes.
+export const SOLVE = [4, 6];
 const MASS = [3, 24, 1.6, 1.6, 4.4, 4.4, 1.4, 1.4, 2.6, 2.6, 1, 1];
 // Learned by trial and error in simulation (see README): how a body places its feet and leans.
 export const TUNE = { kp: 776.0388, kd: 0.0897, sp: 2406.9782, sd: 0.027, max: 480, T: 0.16, Tv: -0.0168, fv: 0.665, fe: -0.0046, lat: 0.0988, lv: 0.3089, le: 0.0288, lean: 0.01, lerr: 0.1062, push: 0.006, pv: -0.037, tuck: 0.96, fd: -0.022, ld: -0.042, ki: 0.1103, kl: -0.019, pl: 0.079, kp2: -0.0233, co: 0.6239 };
@@ -43,7 +45,7 @@ const FEEL = grp(G.LIMB, SOLID | G.PROP); // what counts as something to lie or 
 // begun again, vary and force: how much more the push changes and how much harder it is with each failure, again: how often,
 // roll: when to start rolling off, for how long (over), how high the limbs are held (rise).
 export const PERCH = { tries: 1.2, lean: 2.5, slump: 3.76, vary: 0.2, again: 1.18, force: 0.2, roll: 2.5, over: 1.6, rise: 0.15, across: 0.3, quick: 12 };
-export const RISE = { a1: 0.298, b1: -0.385, ls: 0.812, as: 0.76, kl: 809.82, ka: 289.64, ra: 16.774, kd: 0.059, ml: 177.808, ma: 130.558, kb: 0, kk: 700, eb: 0, ek: 420, hold: 0.413, h: 0.422, u: 0.305 };
+export const RISE = { a1: 0.298, b1: -0.385, ls: 0.812, as: 0.76, kl: 809.82, ka: 289.64, ra: 16.774, kd: 0.059, ml: 177.808, ma: 130.558, kb: 0.3, kz: 1.2, kr: 0.5, kk: 700, eb: 0.2, ez: 0.8, er: 0.4, ek: 420, ak: 70, hold: 0.413, h: 0.422, u: 0.305 };
 export const SETTLE = { spin: 9, time: 0.2, kd: 5 };
 // How far a neck goes: turning, nodding and tipping sideways, in radians.
 // How far an ankle goes: toes up and down, turning, and rolling sideways, in radians.
@@ -64,7 +66,7 @@ export const GAIT = { kn: 0.2, kk: 700, kd: 30, km: 190, sk: 260, sd: 9, sm: 110
 // Standing still on both feet, or on one while the other leg is held up. kn: as above, kp, kd, max: hips, ak, ad, am:
 // ankles, af, as: pressing back against tipping, in: how soon the weight is brought over the middle; on and off: how far
 // towards the edge of the soles the balance may be to begin and to go on, fast: how slow it must be to begin.
-export const PLANT = { kn: 0.16, kp: 1400, kd: 90, max: 260, kk: 1100, kq: 120, km: 220, ak: 1500, ad: 200, am: 200, af: 200, as: 150, in: 0.5, on: 0.8, off: 1.25, fast: 0.55, len: 0.092, wid: 0.05 };
+export const PLANT = { kn: 0.16, kp: 1400, kd: 90, max: 260, kk: 1100, kq: 120, km: 220, ak: 1500, ad: 200, am: 200, af: 200, as: 150, in: 0.5, on: 0.8, off: 1.25, fast: 0.55, len: 0.086, wid: 0.05 };
 export const STAND = { kp: 1360.889, kd: 0.099, sp: 1582.502, sd: 0.027, max: 480, T: 0.16, Tv: -0.004, fv: 0.665, fe: 0.013, lat: 0.073, lv: 0.231, le: 0.049, lean: 0.01, lerr: 0.182, push: 0.006, tuck: 0.96, fd: -0.022, ld: -0.042, ki: 0.077, kl: -0.019, pl: 0.132, kp2: -0.042, co: 0.647, home: 1.979, near: 0.518 };
 export const STAY = { gap: 0.191, reach: 1.586, cross: 2.043, load: -0.029, keep: 0.284, late: 0.31, cut: 0.312, wait: 0.086, hurry: 0, swing: 0.805, fling: 1.014 };
 // Stopping and changing direction. While the body moves more than dead beyond what was asked for, and not that way
@@ -351,9 +353,11 @@ export class Doll {
     for (let i = 0; i < 2; i++) {
       const n = (i ? 1 : -1) * sg, la = K.b1 + j[0] * (0.12 + more), aa = K.a1 + j[1] * (0.15 + more); this.tucked(i, false);
       const dir = (ang, sp, o) => o.set(hx * Math.sin(ang) + sx * n * sp, -Math.cos(ang), hz * Math.sin(ang) + sz * n * sp).normalize().applyQuaternion(TI);
-      this.ease(LEGL + i, qc.setFromUnitVectors(DOWN, dir(la, K.ls, e)), K.ra * dt, K.kl * P * F, K.kl * K.kd * P * F + 0.4, K.ml * P * F);
-      this.ease(ARML + i, qc.setFromUnitVectors(FRONT, dir(aa, K.as, e)), K.ra * dt, K.ka * P * F, K.ka * K.kd * P * F + 0.4, K.ma * P * F);
-      this.bend(SHIN + i, K.kb, K.kk * P * F, K.kk * 0.05 * P * F, K.ml * P * F); this.bend(FORE + i, K.eb, K.ek * P * F, K.ek * 0.05 * P * F, K.ma * P * F); const t = this.flat(i, Y, a); this.ankle(i, t.x, t.z, 70 * P, 5 * P, 40 * P);
+      // Knees and elbows start folded and push out straighter.
+      const kf = clamp(K.kb + K.kz * Math.max(0, 1 - this.gt / K.kr), 0, FOLD), ef = clamp(K.eb + K.ez * Math.max(0, 1 - this.gt / K.er), 0, FOLD);
+      this.ease(LEGL + i, qc.setFromUnitVectors(DOWN, dir(la, K.ls, e)).multiply(qn.setFromAxisAngle(RIGHT, kf / 2)), K.ra * dt, K.kl * P * F, K.kl * K.kd * P * F + 0.4, K.ml * P * F);
+      this.ease(ARML + i, qc.setFromUnitVectors(FRONT, dir(aa, K.as, e)).multiply(qn.setFromAxisAngle(RIGHT, -ef / 2)), K.ra * dt, K.ka * P * F, K.ka * K.kd * P * F + 0.4, K.ma * P * F);
+      this.bend(SHIN + i, kf, K.kk * P * F, K.kk * 0.05 * P * F, K.ml * P * F); this.bend(FORE + i, ef, K.ek * P * F, K.ek * 0.05 * P * F, K.ma * P * F); const t = this.flat(i, Y, a); this.ankle(i, t.x, t.z, K.ak * P, K.ak * 0.07 * P, 40 * P);
     }
   }
 

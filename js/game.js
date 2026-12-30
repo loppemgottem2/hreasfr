@@ -452,7 +452,7 @@ export class Game {
 
   // What an empty hand would take hold of right now.
   reach(me, i) {
-    const st = input.arm[i], at = st ? this.armDir(me, i) : Math.abs(wrapAngle(me.yaw - me.face)) < 0.8 ? fwd(me.yaw, me.pitch) : fwd(me.face, -0.5), S = st ? me.ch.world(2 + i, [0, 0, 0]) : this.first ? this.eye : me.ch.world(0, [0, 0, 0]), C = V(me.x, me.y + 0.2, me.pz); let best = null;
+    const st = input.arm[i], at = st ? this.handPos(me, i).sub(me.ch.world(2 + i, [0, 0, 0])).normalize() : Math.abs(wrapAngle(me.yaw - me.face)) < 0.8 ? fwd(me.yaw, me.pitch) : fwd(me.face, -0.5), S = st ? me.ch.world(2 + i, [0, 0, 0]) : this.first ? this.eye : me.ch.world(0, [0, 0, 0]), C = V(me.x, me.y + 0.2, me.pz); let best = null;
     const see = (p, k) => { const q = p.clone().sub(C), n = q.length() || 1; q.divideScalar(n); const h = this.world.ray(C.x, C.y, C.z, q.x, q.y, q.z, n - 0.12); return !h || h.gate && h.gate === k || h.door && h.door === k; };
     const offer = (kind, ref, p, max, bias, x = {}) => { const l = p.distanceTo(C); if (l > max) return; const q = p.clone().sub(S), g = Math.acos(clamp(q.dot(at) / (q.length() || 1), -1, 1)), flat = Math.hypot(p.x - me.x, p.z - me.pz); if (g > (flat < 0.6 ? 1.2 : 0.75)) return; const s = l * 0.6 + g * 1.7 + bias; if ((!best || s < best.s) && see(p, ref)) best = { s, kind, ref, p, ...x }; };
     for (const o of this.objs.values()) if (!o.held && Math.abs(o.pos.x - me.x) < 2.2 && Math.abs(o.pos.z - me.pz) < 2.2) offer('obj', o, o.vp.clone(), o.d.big ? 1.25 + o.d.half[0] : 1.75, (o.d.weapon ? -0.35 : 0) + (o.d.big ? 0.35 : 0));

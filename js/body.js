@@ -23,7 +23,7 @@ const BIND = REST.map((r, i) => {
 }), IBIND = BIND.map(m => m.clone().invert());
 const PW = 0.68, PY = 1.74; // half width and height of the painted view, metres
 const CW = 512, CH = Math.round(CW * PY / (PW * 2)), PX = CW / (PW * 2), FH = 256, FP = 1600; // under the paper doll is a strip for the feet, seen from above and from the side, at FP pixels a metre
-const FOOTW = 0.063, FOOTL = 0.115;
+const FOOTW = 0.063, FOOTL = 0.108;
 
 const smin = (a, b, k) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k * 0.25; };
 const cone = (p, a, b, r1, r2, sz = 1) => { const bx = b[0] - a[0], by = b[1] - a[1], x = p[0] - a[0], y = p[1] - a[1], z = p[2] * sz, h = clamp((x * bx + y * by) / (bx * bx + by * by), 0, 1); return Math.hypot(x - bx * h, y - by * h, z) - (r1 + (r2 - r1) * h); };
@@ -243,7 +243,7 @@ const SHOES = [
   { up: 0xf0efeb, sole: 0xffffff, h: 0.026, lace: 0xd9d8d4, stripe: 0x3f7a55, heel: 0x3f7a55 }, { up: 0x2f6fb0, sole: 0xf2f2ee, h: 0.03, lace: 0xf2f2ee, stripe: 0xffffff, toe: 0x255a91, heel: 0xe8763a }, { up: 0xa8322f, sole: 0xf3f1ea, h: 0.024, lace: 0xf6f4ee, rub: 0xf3f1ea, dot: 1 },
   { up: 0xb98345, sole: 0x2b2622, h: 0.026, lace: 0x4a3319, toe: 0xa87338, seam: 1 }, { up: 0xd9b52c, sole: 0x3a3a34, h: 0.02, shine: 1, band: 0xb8961c }, { up: 0x6b7280, sole: 0x3c3f45, h: 0.016, open: 1 }, null];
 function shoes(S, R, kind, tone) {
-  const c = S.c, k = SHOES[kind], B = css(k ? k.up : tone), dk = (h, q) => css(mix(h, q)), view = (x, y, fn) => { c.save(); c.beginPath(); c.rect(x - CW / 2, CH, CW, FH); c.clip(); c.translate(x, y); c.scale(FP * 0.81, FP * 0.875); fn(); c.restore(); }, box = (x0, y0, x1, y1, col) => { c.fillStyle = col; c.fillRect(x0, y0, x1 - x0, y1 - y0); };
+  const c = S.c, k = SHOES[kind], B = css(k ? k.up : tone), dk = (h, q) => css(mix(h, q)), view = (x, y, fn) => { c.save(); c.beginPath(); c.rect(x - CW / 2, CH, CW, FH); c.clip(); c.translate(x, y); c.scale(FP * 0.76, FP * 0.875); fn(); c.restore(); }, box = (x0, y0, x1, y1, col) => { c.fillStyle = col; c.fillRect(x0, y0, x1 - x0, y1 - y0); };
   const over = CH + FH / 2, base = CH + FH - 8, X = x => x; // from above: x along the foot, y across; from the side: y down
   if (!k) { // bare toes
     view(CW / 2, over, () => { for (let i = 0; i < 5; i++) { const y = -0.052 + i * 0.026; line(c, 0.003, dk(tone, -0.35), -0.15, y + 0.013, -0.098, y + 0.013); c.fillStyle = dk(tone, 0.35); c.beginPath(); c.ellipse(-0.122, y, 0.007, 0.0075, 0, 0, 7); c.fill(); } }); view(CW * 1.5, base, () => { line(c, 0.003, dk(tone, -0.3), -0.105, -0.02, -0.105, -0.05); box(-0.2, -0.004, 0.2, 0.01, dk(tone, -0.4)); }); return;
