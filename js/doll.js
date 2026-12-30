@@ -30,7 +30,15 @@ export const TUNE = { kp: 776.0388, kd: 0.0897, sp: 2406.9782, sd: 0.027, max: 4
 // a standing one steps back to its spot, and how quickly it changes its mind about speed.
 export const STEP = { hip: 1, slow: 1.6, turn: 4.8, home: 0.1866, near: 0.522, acc: 3.5 };
 export const RECOVER = { kp: 1330.682, kd: 0.131, sp: 5789.198, sd: 0.04, max: 306.961, T: 0.401, Tv: 0.041, fv: 0.269, fe: -0.009, lat: 0.028, lv: 0.06, le: 0.041, lean: 0.021, lerr: 0.165, push: 0.064, pv: -0.085, tuck: 0.96, fd: -0.022, ld: -0.085, ki: 0.046, kl: 0.148, pl: 0.088, kp2: 0.025, co: 1.12 };
+const FEEL = grp(G.LIMB, SOLID | G.PROP); // what counts as something to lie or stand on
+// When getting up does not work: on something raised, or leaning on something. tries: how long the usual way is tried
+// before it just stands up from however it lies (lean: on the floor), slump: when a stand that is not getting upright is
+// begun again, vary: how much more the push changes with each failure, again: how often,
+// force: how much harder it pushes with each failure.
+export const PERCH = { tries: 1.2, lean: 2, slump: 3, vary: 0.25, again: 0.9, force: 0.2 };
 export const RISE = { a1: 0.298, b1: -0.385, ls: 0.812, as: 0.76, kl: 809.82, ka: 289.64, ra: 16.774, kd: 0.059, ml: 177.808, ma: 130.558, hold: 0.413, h: 0.422, u: 0.305 };
+// The same on something raised, or when it did not work.
+export const CLAMBER = { a1: 0.298, b1: -0.385, ls: 0.812, as: 0.76, kl: 809.82, ka: 289.64, ra: 16.774, kd: 0.059, ml: 177.808, ma: 130.558, hold: 0.413, h: 0.422, u: 0.305 };
 export const SETTLE = { spin: 9, time: 0.2, kd: 5 };
 // How far a neck goes: turning, nodding and tipping sideways, in radians.
 export const NECK = { turn: 0.95, nod: 0.75, tip: 0.5 };
@@ -73,7 +81,7 @@ const v = () => new T.Vector3(), q = () => new T.Quaternion();
 const a = v(), e = v(), c_ = v(), X = v(), qa = q(), qb = q(), qc = q(), qn = q(), UP = new T.Vector3(0, 1, 0), DOWN = new T.Vector3(0, -1, 0), FRONT = new T.Vector3(0, 0, -1), RIGHT = new T.Vector3(1, 0, 0);
 
 export class Doll {
-  constructor(world, x, z, yaw, scale = 1) {
+  constructor(world, x, z, yaw, scale = 1) { this.w = world; this.base = 0;
     this.w = world; this.s = scale; this.bodies = []; this.joints = []; this.cols = []; this.feet = [];
     this.power = 1; this.stun = 0; this.kin = false; this.st = 0; this.t = 0; this.stance = 0; this.up = 0; this.calm = 0; this.vel = v(); this.com = v(); this.cv = v(); this.tuck = [false, false]; this.walk = 0; this.cmd = Array.from({ length: 6 }, q); this.gt = 0; this.yaw = yaw; this.fresh = 0; this.eff = { f: 0, s: 0 }; this.load = v(); this.pullv = v(); this.brace = 0;
     this.pos = Array.from({ length: 6 }, v); this.rot = Array.from({ length: 6 }, q); this.p0 = Array.from({ length: 6 }, v); this.r0 = Array.from({ length: 6 }, q);
@@ -117,18 +125,29 @@ export class Doll {
   rel(want, out = qc) { return out.copy(this.rot[BODY]).invert().multiply(want); }
   legTo(i, dir, Y, kp, kd, max) { qb.setFromUnitVectors(DOWN, dir).multiply(Y); this.muscle(LEGL + i, this.rel(qb), kp, kd, max); }
 
+  // How high is the thing it lies or stands on? Feels straight down from the middle, and round it when lying.
+  feel() {
+    if ((this.felt = (this.felt || 0) - 1) <= 0) {
+      const lying = !this.up || this.fresh; this.felt = lying ? 3 : 6; const H = []; const ray = this.ray ||= new R.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: -1, z: 0 });
+      for (let i = 0; i < (lying ? 5 : 1); i++) { ray.origin.x = this.com.x + (i === 1 ? 0.15 : i === 2 ? -0.15 : 0); ray.origin.y = this.com.y + 0.05; ray.origin.z = this.com.z + (i === 3 ? 0.15 : i === 4 ? -0.15 : 0); const h = this.w.castRay(ray, 2.4, false, undefined, FEEL); H.push(h && h.timeOfImpact > 0.02 ? ray.origin.y - h.timeOfImpact : 0); }
+      // On the thing, not beside it: most of the body has to be over it.
+      const m = H.sort((p, q) => p - q)[H.length >> 1]; this.base = m < 0.3 ? 0 : m; this.high = lying && this.com.y - H[H.length - 1] > 1.35 * this.s;
+    }
+    return this.up && this.base ? Math.max(0, Math.min(this.base, this.foot(0, a).y, this.foot(1, a).y)) : this.base;
+  }
+
   // c: { yaw, wx, wz (wished ground speed), arms:[{q,k,d,max}|null], legs:[dir|null], look }
   drive(dt, c) {
     this.stun = Math.max(0, this.stun - dt); const goal = this.stun > 0 ? 0.03 : 1; this.power += clamp(goal - this.power, -dt * 9, dt * 2.5); this.t += dt;
-    const P = this.power, up = a.set(0, 1, 0).applyQuaternion(this.rot[BODY]).y, h = this.pos[BODY].y / this.s, Y = qa.setFromAxisAngle(UP, c.yaw).clone();
-    const low = this.fresh ? h < 0.4 || up < -0.3 : h < 0.62 || up < 0.4;
+    const P = this.power, up = a.set(0, 1, 0).applyQuaternion(this.rot[BODY]).y, h = (this.pos[BODY].y - this.feel()) / this.s, Y = qa.setFromAxisAngle(UP, c.yaw).clone();
+    this.perch = P > 0.5 && !this.up ? (this.perch || 0) + dt : 0; const low = this.fresh ? (h < 0.4 || up < -0.3) && !(this.base && (this.trying || 0) < PERCH.slump) || this.high : h < 0.62 || up < 0.4;
     if (this.up && (low || P < 0.3)) { this.up = 0; this.gt = 0; this.ready = 0; this.fresh = 0; }
-    else if (!this.up && P > 0.5 && (this.ready > RISE.hold || (h > 0.8 && up > 0.75))) {
+    else if (!this.up && P > 0.5 && (this.ready > RISE.hold || this.perch > (this.base ? PERCH.tries : PERCH.lean) || (h > 0.8 && up > 0.75))) {
       // Face whichever way standing straight up from here would leave the chest pointing.
       this.up = 1; this.calm = 0; this.eff.f = this.eff.s = 0; this.go = null; this.fresh = 1; this.good = 0; const n = a.set(0, 1, 0).applyQuaternion(this.rot[BODY]).clone(); a.set(0, 0, -1).applyQuaternion(qb.setFromUnitVectors(n, UP).multiply(this.rot[BODY])); this.yaw = Math.atan2(-a.x, -a.z);
       this.stance = this.foot(0, a).distanceTo(this.com) < this.foot(1, X).distanceTo(this.com) ? 0 : 1; this.t = 0;
     }
-    if (this.fresh && this.up) { this.good = up > 0.92 && h > 0.88 ? this.good + dt : 0; if (this.good > 0.35) this.fresh = 0; }
+    if (this.fresh && this.up) { this.good = up > 0.92 && h > 0.88 ? this.good + dt : 0; if (this.good > 0.35) this.fresh = this.fails = 0; else if ((this.trying = (this.trying || 0) + dt) > PERCH.slump && up < 0.7) { this.up = this.fresh = this.gt = this.ready = 0; this.fails = (this.fails || 0) + 1; } } else this.trying = 0;
     if (this.up) { if (!this.fresh) {
         const w = Math.hypot(c.wx, c.wz), sn = Math.sin(c.yaw), cs = Math.cos(c.yaw), f = -c.wx * sn - c.wz * cs, l = -c.wx * cs + c.wz * sn, to = c.yaw + (w > 0.3 ? clamp(f > -0.2 ? Math.atan2(l, Math.max(f, 0)) : Math.atan2(-l, -f), -STEP.hip, STEP.hip) : 0), k = dt * MOVE.turn / (1 + MOVE.slow * this.cv.length());
         this.yaw += clamp(wrapAngle(to - this.yaw), -k, k);
@@ -176,18 +195,18 @@ export class Doll {
     // It is remembered as a direction in the world, so turning does not swing it round.
     const I = this.eff; { const da = wrapAngle(this.yaw - (I.yaw ?? this.yaw)), cc = Math.cos(da), ss = Math.sin(da), f = I.f, l = I.s; I.f = f * cc - l * ss; I.s = l * cc + f * ss; I.yaw = this.yaw; }
     I.f = want > 0.15 ? clamp(I.f + (wf - vf) * dt, -1.2, 1.2) : I.f * 0.95; I.s = want > 0.15 ? clamp(I.s + (ws - vs) * dt, -1.2, 1.2) : I.s * 0.95;
-    const Q = this.fresh ? REPLAN : rest ? STAY : brk ? SWERVE : PLAN, off = Math.hypot(ef, es), T_ = (steer ? BAL.fast : 1) * (K.T - K.Tv * want) * clamp(1 - Q.hurry * Math.max(0, off - 0.15), 0.55, 1), hs = 0.5 * T_, k = clamp(this.t / T_, 0, 1), feet = [f0, f1];
+    const Q = this.fresh ? REPLAN : rest ? STAY : brk ? SWERVE : PLAN, off = Math.hypot(ef, es), T_ = (steer ? BAL.fast : 1) * (K.T - K.Tv * want) * clamp(1 - Q.hurry * Math.max(0, off - 0.15), 0.55, 1), hs = 0.5 * T_, k = clamp(this.t / T_, 0, 1), feet = [f0, f1], ground = this.base ? Math.max(0, Math.min(this.base, f0.y, f1.y)) : 0;
     // Each leg works out where it would have to land, measured from its own hip: under the fall, clear of the other
     // foot. A spot out of reach, a crossed leg, or having to lift the leg that carries the weight all count against it.
     const ox = (this.com.x - (this.pos[4].x + this.pos[5].x) / 2) * K.co, oz = (this.com.z - (this.pos[4].z + this.pos[5].z) / 2) * K.co, bx = ox * fwd.x + oz * fwd.z + vf * hs * (1 + K.fv) + K.fe * (vf - wf) - K.fd * wf - K.ki * I.f + af * ao + ox_, bs = ox * side.x + oz * side.z + vs * hs * (1 + K.lv) + K.le * (vs - ws) - K.ld * ws - K.kl * I.s + as * ao + os_;
     const spot = i => {
       const sn = i ? 1 : -1, o = feet[1 - i], me = feet[i], h = this.pos[LEGL + i], of = (o.x - h.x) * fwd.x + (o.z - h.z) * fwd.z, os = (o.x - h.x) * side.x + (o.z - h.z) * side.z; let f = bx, l = bs + sn * K.lat;
       const gap = Q.gap * s * clamp(1.6 - Math.abs(f - of) / 0.2, 0, 1), short = Math.max(0, gap - sn * (l - os)); l += sn * short;
-      const len = Math.hypot(f, l), dx = o.x - me.x, dz = o.z - me.z, on = clamp(((this.com.x + V.x * 0.1 - me.x) * dx + (this.com.z + V.z * 0.1 - me.z) * dz) / (dx * dx + dz * dz + 0.01), 0, 1), air = o.y > 0.07 * s ? 1 : 0;
+      const len = Math.hypot(f, l), dx = o.x - me.x, dz = o.z - me.z, on = clamp(((this.com.x + V.x * 0.1 - me.x) * dx + (this.com.z + V.z * 0.1 - me.z) * dz) / (dx * dx + dz * dz + 0.01), 0, 1), air = o.y - ground > 0.07 * s ? 1 : 0;
       return { f, l, cost: Q.reach * Math.max(0, len - 0.38) + Q.cross * short + Q.load * (1 - on) + air };
     };
     // The step ends when its time is up and the foot is down, sooner if the other leg is far better placed.
-    let W = 1 - this.stance, at = spot(W); const other = spot(1 - W), down = feet[W].y < 0.045 * s || this.t > T_ + Q.wait;
+    let W = 1 - this.stance, at = spot(W); const other = spot(1 - W), down = feet[W].y - ground < 0.045 * s || this.t > T_ + Q.wait;
     if ((this.t > T_ && down) || (this.t > T_ * 0.6 && Math.abs(ef) > 0.4)) { if (free ? !c.legs[W] || c.legs[1 - W] : other.cost < at.cost + Q.keep) { this.stance = W; W = 1 - W; at = other; } this.t = 0; }
     else if (!free && k > Q.cut && other.cost + Q.late < at.cost) { this.stance = W; W = 1 - W; at = other; this.t = 0; }
     const S = this.stance;
@@ -210,20 +229,21 @@ export class Doll {
   // On the floor: hands and feet press down until the trunk is off the ground, then the hips swing it up
   // over the feet. If that topples, the body flops, shifts its limbs a little and has another go.
   rise(dt, c, Y, P) {
-    const K = RISE, r = this.rot[BODY], U_ = X.set(0, 1, 0).applyQuaternion(r).clone(); if (P < 0.5) this.gt = 0; this.gt += dt;
-    // Tumbling: go loose until the world stops spinning, then start again.
-    const w = this.bodies[BODY].angvel(); if (Math.hypot(w.x, w.y, w.z) > SETTLE.spin) this.rest = SETTLE.time;
+    const K = this.base || this.fails > 1 ? CLAMBER : RISE, r = this.rot[BODY], U_ = X.set(0, 1, 0).applyQuaternion(r).clone(); if (P < 0.5) this.gt = 0; this.gt += dt;
+    // Tumbling, or clinging high up with nothing underneath: go loose until the world stops spinning, then start again.
+    const w = this.bodies[BODY].angvel(); if (Math.hypot(w.x, w.y, w.z) > SETTLE.spin && (this.loose || 0) < 1 || this.high) this.rest = SETTLE.time; this.loose = this.rest > 0 ? (this.loose || 0) + dt : Math.max(0, (this.loose || 0) - dt * 0.5);
     if (this.rest > 0) { this.rest -= dt; this.gt = 0; this.ready = 0; for (let i = 2; i < 6; i++) { if (i > 3) this.tucked(i - 4, false); this.muscle(i, qc.identity(), 0, SETTLE.kd, 30); } return; }
-    if (this.gt > 2.2) { this.gt = 0; this.jit = [rand(-1, 1), rand(-1, 1)]; }
+    if (this.gt > (this.fails ? PERCH.again : 2.2)) { this.gt = 0; this.fails = (this.fails || 0) + 1; this.jit = [rand(-1, 1), rand(-1, 1)]; }
+    const more = Math.min(4, this.fails || 0) * PERCH.vary, F = 1 + Math.min(4, this.fails || 0) * PERCH.force;
     const j = this.jit || [0, 0], flat = Math.hypot(U_.x, U_.z);
     // Level heading from hips to shoulders, and the way across it.
     const hx = flat > 0.05 ? U_.x / flat : -Math.sin(c.yaw), hz = flat > 0.05 ? U_.z / flat : -Math.cos(c.yaw), sx = -hz, sz = hx, acr = X.set(1, 0, 0).applyQuaternion(r).clone(), sg = acr.x * sx + acr.z * sz < 0 ? -1 : 1;
-    const TI = q().copy(r).invert(), level = this.pos[BODY].y > K.h * this.s && Math.abs(U_.y) < K.u && this.cv.length() < 0.9; this.ready = level ? (this.ready || 0) + dt : 0;
+    const TI = q().copy(r).invert(), level = this.pos[BODY].y - this.base > K.h * this.s && Math.abs(U_.y) < K.u && this.cv.length() < 0.9; this.ready = level ? (this.ready || 0) + dt : 0;
     for (let i = 0; i < 2; i++) {
-      const n = (i ? 1 : -1) * sg, la = K.b1 + j[0] * 0.12, aa = K.a1 + j[1] * 0.15; this.tucked(i, false);
+      const n = (i ? 1 : -1) * sg, la = K.b1 + j[0] * (0.12 + more), aa = K.a1 + j[1] * (0.15 + more); this.tucked(i, false);
       const dir = (ang, sp, o) => o.set(hx * Math.sin(ang) + sx * n * sp, -Math.cos(ang), hz * Math.sin(ang) + sz * n * sp).normalize().applyQuaternion(TI);
-      this.ease(LEGL + i, qc.setFromUnitVectors(DOWN, dir(la, K.ls, e)), K.ra * dt, K.kl * P, K.kl * K.kd * P + 0.4, K.ml * P);
-      this.ease(ARML + i, qc.setFromUnitVectors(FRONT, dir(aa, K.as, e)), K.ra * dt, K.ka * P, K.ka * K.kd * P + 0.4, K.ma * P);
+      this.ease(LEGL + i, qc.setFromUnitVectors(DOWN, dir(la, K.ls, e)), K.ra * dt, K.kl * P * F, K.kl * K.kd * P * F + 0.4, K.ml * P * F);
+      this.ease(ARML + i, qc.setFromUnitVectors(FRONT, dir(aa, K.as, e)), K.ra * dt, K.ka * P * F, K.ka * K.kd * P * F + 0.4, K.ma * P * F);
     }
   }
 
