@@ -33,10 +33,10 @@ export const REST = [[0, HEAD_Y, 0], [0, BODY_Y, 0], [-SH[0], SH[1], 0], [SH[0],
 export const SOLVE = [4, 6];
 const MASS = [3, 24, 1.6, 1.6, 4.4, 4.4, 1.4, 1.4, 2.6, 2.6, 1, 1];
 // Learned by trial and error in simulation (see README): how a body places its feet and leans.
-export const TUNE = { kp: 585, kd: 0.0897, sp: 2422, sd: 0.027, max: 480, T: 0.2834, Tv: 0.007444, fv: -0.1182, fe: 0.02471, lat: 0.02193, lv: 0.5629, le: 0.002149, lean: -0.02915, lerr: 0.2568, push: 0.1406, pv: -0.037, tuck: 0.96, fd: 0.0005312, ld: -0.00216, ki: 0.0577, kl: -0.019, pl: 0.166, kp2: 0.05295, co: 0.2788 };
+export const TUNE = { kp: 573.2, kd: 0.0897, sp: 2658, sd: 0.027, max: 480, T: 0.2589, Tv: 0.03441, fv: -0.1017, fe: 0.04564, lat: 0.03981, lv: 0.579, le: 0.01798, lean: -0.04086, lerr: 0.2555, push: 0.1488, pv: -0.037, tuck: 0.96, fd: -0.02804, ld: 0.0002223, ki: 0.02384, kl: -0.019, pl: 0.1652, kp2: 0.06072, co: 0.2626 };
 // Everyday footwork: how far the hips turn into a sidestep, how much slower a moving body turns, how firmly
 // a standing one steps back to its spot, and how quickly it changes its mind about speed.
-export const STEP = { hip: 1, slow: 1.6, turn: 4.8, home: 1.979, near: 0.518, acc: 6.35 };
+export const STEP = { hip: 1, slow: 1.6, turn: 4.8, home: 2.071, near: 0.5095, acc: 5.718 };
 export const RECOVER = { kp: 1440, kd: 0.131, sp: 3121, sd: 0.04, max: 306.961, T: 0.2722, Tv: 0.03791, fv: -0.1043, fe: -0.01556, lat: 0.04141, lv: -0.4067, le: 0.01901, lean: 0.05974, lerr: 0.1657, push: 0.05318, pv: -0.085, tuck: 0.96, fd: -0.1058, ld: -0.1108, ki: 0.09317, kl: 0.148, pl: 0.009901, kp2: 0.169, co: 0.8287 };
 const WALLS = grp(G.LIMB, G.WALL), THROUGH = grp(G.LIMB, G.FLOOR | G.CHAR | G.LIMB | G.PROP | G.DOOR);
 const FEEL = grp(G.LIMB, SOLID | G.PROP); // what counts as something to lie or stand on
@@ -54,20 +54,20 @@ export const NECK = { turn: 0.95, nod: 0.75, tip: 0.5 };
 // Choosing a foot and where to put it: the gap kept between the feet; what a stretch, a crossed leg and lifting the
 // loaded leg count against a choice; how much better using the same leg again (keep) or changing over mid-step
 // (late, after cut) must be; waiting for a foot to touch down, hurrying when falling, arms swinging and balancing.
-export const PLAN = { gap: 0.2195, reach: 0.832, cross: 2.226, load: -0.04906, keep: 0.382, late: 0.6156, cut: 0.3488, wait: 0.08837, hurry: 0, swing: 0, fling: -0.08886 };
+export const PLAN = { gap: 0.2232, reach: 1.045, cross: 2.112, load: -0.07828, keep: 0.5729, late: 0.6773, cut: 0.2446, wait: 0.09217, hurry: -0.1997, swing: 0.09763, fling: -0.09055 };
 // The same for someone who has only just got up and is still finding their feet.
 export const REPLAN = { gap: 0.1174, reach: 1.654, cross: 1.847, load: -0.1037, keep: 1.485, late: 2.232, cut: 1.009, wait: 0.1318, hurry: 0.011, swing: 0, fling: 0.235 };
 // The legs' own work, whatever the footwork. kn: how far a planted knee stays folded, kk, kd, km: how firmly; lift: how
 // high a stepping foot is carried, sw: how early it gets there; af, as: how hard the sole presses back against a fall
 // ahead and to the side, av: against going too fast or slow, am at most; toe: the push off the toes; far: the longest step.
-export const GAIT = { kn: 0.4758, kk: 310.3, kd: 48.85, km: 407.8, sk: 386.4, sd: 13.13, sm: 104.4, lift: 0.08325, sw: 1.739, af: 58.85, as: 321.4, av: 109.4, am: 70.07, toe: 14.84, far: 0.42 };
+export const GAIT = { kn: 0.4957, kk: 264.9, kd: 49.15, km: 400, sk: 393.8, sd: 13.57, sm: 109.7, lift: 0.08237, sw: 1.94, af: 14.36, as: 254.7, av: 121.5, am: 75.67, toe: 13.21, far: 0.3531 };
 // Standing still on both feet, or on one while the other leg is held up. kn: as above, kp, kd, max: hips, ak, ad, am:
 // ankles, af, as: pressing back against tipping, in: how soon the weight is brought over the middle; on and off: how far
 // towards the edge of the soles the balance may be to begin and to go on, fast: how slow it must be to begin.
-export const PLANT = { kn: 0, kp: 1244, kd: 168.6, max: 260, kk: 1100, kq: 120, km: 220, ak: 1358, ad: 157.8, am: 200, af: 345, as: 125.8, in: 0.5, on: 0.8588, off: 1.46, fast: 0.6998, len: 0.086, wid: 0.05 };
+export const PLANT = { kn: 0, kp: 1099, kd: 110.6, max: 260, kk: 1100, kq: 120, km: 220, ak: 1136, ad: 153.2, am: 200, af: 287.6, as: 128.3, in: 0.5, on: 0.8198, off: 2.004, fast: 0.793, len: 0.086, wid: 0.05 };
 // Changing direction. The intended speed drops by acc. The body turns at turn rad/s, less the faster it goes (slow),
 // leading by at most curve and slowing for sharp turns (sharp), down to least.
-export const MOVE = { least: 0.476, acc: 5.249, turn: 4.497, slow: 2.164, curve: 0.3899, sharp: 1.108 };
+export const MOVE = { least: 0.3736, acc: 6.866, turn: 4.264, slow: 2.353, curve: 0.3452, sharp: 0.9874 };
 // Keeping your feet while your limbs are busy. A leg you steer comes back to catch a fall once it tips past
 // brace, for at least hold seconds and until it is under back. Arms: how much the trunk leans and the next step
 // shifts against where they reach (ab, ao). Loads on the hands: leaning into them, stepping against them
@@ -77,7 +77,7 @@ export const MOVE = { least: 0.476, acc: 5.249, turn: 4.497, slow: 2.164, curve:
 // strength in newtons, the same on someone lying down, springiness, damping and how much
 // of a thing's weight it may take (grab, low, gk, gd, gv); how the arms are
 // held while dragging things or people (ak, po, pc); friction of a dragged thing and of someone lying down (fric, slip), at most edge newtons.
-export const BAL = { brace: 0.8658, hold: 0.1226, back: 0.03292, tire: -0.5541, tired: 0.1757, one: 1.719, fast: 0.9268, lb: -0.6266, lk: 548.3, ab: 0.04435, ao: 0.007678, ll: 0.0005, lo: 0.8, lw: 0.5635, bo: 2.2, bp: 80, bi: 0.3, bd: 1, give: 0.0763, sway: 0.5817, hang: 0.3, ease: 0.4256, gd: 91.3763, low: 124.3043, ak: 5, po: -0.3986, pc: 0.0476, gv: 0.4097, grab: 135.2079, gk: 400, fric: 0.4113, slip: 0.15, edge: 24 };
+export const BAL = { brace: 1.265, hold: 0.1585, back: 0.02806, tire: -0.5177, tired: 0.199, one: 1.679, fast: 0.8406, lb: -0.6025, lk: 391.8, ab: 0.04536, ao: 0.0337, ll: 0.0005, lo: 0.8, lw: 0.5635, bo: 2.2, bp: 80, bi: 0.3, bd: 1, give: 0.0763, sway: 0.4384, hang: 0.3, ease: 0.4867, gd: 91.3763, low: 124.3043, ak: 5, po: -0.3986, pc: 0.0476, gv: 0.4097, grab: 135.2079, gk: 400, fric: 0.4113, slip: 0.15, edge: 24 };
 // Shoulders sit inside the chest, so an upper arm ignores its own trunk. Everything else on a body is solid
 // to everything else, on that body or another.
 const own = new Map(), trunkOf = new Map();
