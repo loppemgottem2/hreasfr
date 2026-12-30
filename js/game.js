@@ -621,8 +621,8 @@ export class Game {
       z.st = 4; c.wx = c.wz = 0; c.yaw = to; for (const h of HOLDS) if (this.grip(z.key, h) && d_.power < 0.5) this.cast('let', { k: z.key, h }); if (d < 1.2 && d_.power > 0.5) { this.jaws(z, t, dt); for (const h of [0, 1]) this.rake(z, t, h, dt); } return;
     }
     if (gun && z.los && d < 15 && z.aware > 0) {
-      if (d > 5) go(t.x, t.pz, z.spd * 0.4, to); else out(6, 0, 0, to); z.st = 6; const [y, p] = point(1, V(t.x, t.y + 0.1, t.pz)); z.off ||= [0.12, 0.05]; A(1, y + z.off[0] + Math.sin(w * 1.7) * 0.07, p + z.off[1] + Math.sin(w) * 0.06, 160);
-      z.fireT -= dt; if (z.fireT <= 0) { z.fireT = rand(0.9, 2.3) + gun.rate; if (z.wep.mag > 0) { z.wep.mag--; const e = () => rand(-1, 1) + rand(-1, 1); z.off = [e() * 0.13, e() * 0.075]; /* where the next shot goes astray */ const s = this.handPos(z, 1, V(0, 0.06, 0)), a = this.armDir(z, 1); this.noise(z.x, z.pz, gun.loud * 0.6); this.cast('shot', { o: z.key, k: z.wep.kind, p: s.toArray().map(r3), d: a.toArray().map(r3), s: (Math.random() * 1e9) | 0, h: 1 }); d_.hit(3, [-a.x * gun.kick, gun.kick * 0.3, -a.z * gun.kick], xyz(s)); } else { this.release(z.wep, null); z.wep = null; } }
+      if (d > 5) go(t.x, t.pz, z.spd * 0.4, to); else out(6, 0, 0, to); z.st = 6; const [y, p] = point(1, V(t.x, t.y + 0.1, t.pz)); z.off ||= [0.1, 0.04]; A(1, y + z.off[0] + Math.sin(w * 1.7) * 0.07, p + z.off[1] + Math.sin(w) * 0.06, 160);
+      z.fireT -= dt; if (z.fireT <= 0) { z.fireT = rand(0.9, 2.3) + gun.rate; if (z.wep.mag > 0) { z.wep.mag--; const e = () => rand(-1, 1) + rand(-1, 1); z.off = [e() * 0.085, e() * 0.05]; /* where the next shot goes astray */ const s = this.handPos(z, 1, V(0, 0.06, 0)), a = this.armDir(z, 1); this.noise(z.x, z.pz, gun.loud * 0.6); this.cast('shot', { o: z.key, k: z.wep.kind, p: s.toArray().map(r3), d: a.toArray().map(r3), s: (Math.random() * 1e9) | 0, h: 1 }); d_.hit(3, [-a.x * gun.kick, gun.kick * 0.3, -a.z * gun.kick], xyz(s)); } else { this.release(z.wep, null); z.wep = null; } }
       return;
     }
     if (d < (mel ? 1.5 : 1.25) && z.los && !gun) {

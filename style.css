@@ -49,7 +49,7 @@ fieldset .dye[aria-pressed=true] { box-shadow: 0 0 0 3px var(--dark), 0 0 0 6px 
 .stick svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .disc { fill: #1b121480; stroke: #fff4e266; stroke-width: 2; }
 .tick { fill: #fff4e299; } .zone { fill: #fff4e214; } .zone.on { fill: #f2b05e80; } .limb { fill: #fff4e2bb; stroke: #fff4e2bb; stroke-width: 7; stroke-linecap: round; }
-.ring { fill: none; stroke: #c8402ca6; stroke-width: 30; } .ring.on { stroke: var(--sun); }
+#arms svg { overflow: visible; } .ring { fill: none; stroke: #c8402ca6; stroke-width: 34; } .ring.on { stroke: var(--sun); }
 .stick text { fill: #fff4e2aa; font: 700 20px Rubik, sans-serif; text-anchor: middle; }
 .stick i { position: absolute; border-radius: 50%; background: var(--ink); pointer-events: none; box-shadow: 0 3px 10px #0006; }
 #bodyNub { width: 40%; height: 40%; left: 30%; top: 30%; } #armNub { width: 24%; height: 24%; left: 38%; top: 38%; opacity: .92; }
