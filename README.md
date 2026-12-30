@@ -29,6 +29,18 @@ You can grab doors, boards, crates, walls and zombies. Holding a loose board at 
 
 Zombies claw with both hands, grab hold and rip pieces out, and clamp on with their teeth and chew. A hold ends when a piece comes off, when it is strained until it slips (pull away, move about, or hit the zombie), or when the zombie falls limp. Limbs never come off.
 
+## Install it
+
+**Get the app** in the menu installs the game on a phone or computer, with its own icon and no browser around it. Solo works offline once it has been opened. `sw.js` keeps the offline copy; when you add a file the game needs, add it to the list there.
+
+## Versions
+
+**Version** in the menu switches to any earlier version. The newest one is the game itself; the others are frozen copies in `versions/`, listed in `versions.json`. Each has its own online rooms, because different versions cannot play together. To release a new version:
+
+1. Freeze the current one: `node tools/freeze.mjs <its commit> <its number> "<what was new in it>"`.
+2. Give the newest entry in `versions.json` (the one with an empty `path`) the new number, date and description.
+3. Put the same number in `PREFIX` in `js/net.js`.
+
 ## How it works
 
 - **Bodies** (`js/doll.js`) are six rigid parts on ball joints. Nothing holds them up or pushes them along: each muscle is a torque between the trunk and one limb, walking is placing the next foot where the fall is heading, and getting up is arms and legs shoving against the floor. For every step both legs work out where they could land, and the better placed one goes (`PLAN`, or `REPLAN` just after getting up). Limbs are solid to each other and to other bodies, and the neck has hard limits (`NECK`). The numbers in `TUNE`, `STEP`, `PLAN`, `RECOVER`, `REPLAN` and `RISE` were found by trial and error in simulation, so change them with care.
@@ -46,6 +58,7 @@ Zombies claw with both hands, grab hold and rip pieces out, and clamp on with th
 | `js/items.js` | Guns, melee weapons, props |
 | `js/game.js` | Players, zombies, combat, rounds, syncing |
 | `js/net.js`, `js/pack.js` | Matchmaking, connections, compact poses |
+| `js/app.js`, `sw.js`, `manifest.webmanifest` | Version picker, installing, offline copy |
 | `js/input.js`, `js/audio.js`, `js/gfx.js`, `js/main.js` | Joysticks, sound, rendering, menu |
 
 Uses three.js and PeerJS (MIT) and Rapier (Apache 2.0), all in `vendor/`.
