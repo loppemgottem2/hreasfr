@@ -39,7 +39,7 @@ Zombies claw with both hands, grab hold and rip pieces out, and clamp on with th
 
 1. Freeze the current one: `node tools/freeze.mjs <its commit> <its number> "<what was new in it>"`.
 2. Give the newest entry in `versions.json` (the one with an empty `path`) the new number, date and description.
-3. Put the same number in `PREFIX` in `js/net.js`.
+3. Put the same number in `PREFIX` in `js/net.js`, with a dash instead of the dot (room names cannot contain dots, and online play fails with one).
 
 ## How it works
 
