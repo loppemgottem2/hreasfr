@@ -37,7 +37,7 @@ export const TUNE = { kp: 776.0388, kd: 0.0897, sp: 2406.9782, sd: 0.027, max: 4
 // Everyday footwork: how far the hips turn into a sidestep, how much slower a moving body turns, how firmly
 // a standing one steps back to its spot, and how quickly it changes its mind about speed.
 export const STEP = { hip: 1, slow: 1.6, turn: 4.8, home: 0.1866, near: 0.522, acc: 3.5 };
-export const RECOVER = { kp: 1330.682, kd: 0.131, sp: 5789.198, sd: 0.04, max: 306.961, T: 0.401, Tv: 0.041, fv: 0.269, fe: -0.009, lat: 0.028, lv: 0.06, le: 0.041, lean: 0.021, lerr: 0.165, push: 0.064, pv: -0.085, tuck: 0.96, fd: -0.022, ld: -0.085, ki: 0.046, kl: 0.148, pl: 0.088, kp2: 0.025, co: 1.12 };
+export const RECOVER = { kp: 1350, kd: 0.131, sp: 4824, sd: 0.04, max: 306.961, T: 0.2927, Tv: 0.00542, fv: 0.2249, fe: -0.1277, lat: 0.06541, lv: -0.279, le: 0.004074, lean: 0.0429, lerr: 0.1538, push: 0.03461, pv: -0.085, tuck: 0.96, fd: -0.1075, ld: -0.1985, ki: 0.1162, kl: 0.148, pl: -0.03241, kp2: 0.1825, co: 0.8235 };
 const WALLS = grp(G.LIMB, G.WALL), THROUGH = grp(G.LIMB, G.FLOOR | G.CHAR | G.LIMB | G.PROP | G.DOOR);
 const FEEL = grp(G.LIMB, SOLID | G.PROP); // what counts as something to lie or stand on
 // When getting up does not work. tries: how long the usual way is tried before it just stands up from however it lies,
@@ -45,7 +45,7 @@ const FEEL = grp(G.LIMB, SOLID | G.PROP); // what counts as something to lie or 
 // begun again, vary and force: how much more the push changes and how much harder it is with each failure, again: how often,
 // roll: when to start rolling off, for how long (over), how high the limbs are held (rise).
 export const PERCH = { tries: 1.2, lean: 2.5, slump: 3.76, vary: 0.2, again: 1.18, force: 0.2, roll: 2.5, over: 1.6, rise: 0.15, across: 0.3, quick: 12 };
-export const RISE = { a1: 0.298, b1: -0.385, ls: 0.812, as: 0.76, kl: 809.82, ka: 289.64, ra: 16.774, kd: 0.059, ml: 177.808, ma: 130.558, kb: 0.3, kz: 1.2, kr: 0.5, kk: 700, eb: 0.2, ez: 0.8, er: 0.4, ek: 420, ak: 70, hold: 0.413, h: 0.422, u: 0.305 };
+export const RISE = { a1: 0.3498, b1: -0.3581, ls: 0.7601, as: 0.9939, kl: 1195, ka: 258.3, ra: 18.52, kd: 0.04869, ml: 226.6, ma: 124.8, kb: 0.6449, kz: 1.045, kr: 0.2315, kk: 432.2, eb: -0.1622, ez: 0.7504, er: 0.3264, ek: 262.9, ak: 95.8, hold: 0.3153, h: 0.3725, u: 0.385 };
 export const SETTLE = { spin: 9, time: 0.2, kd: 5 };
 // How far a neck goes: turning, nodding and tipping sideways, in radians.
 // How far an ankle goes: toes up and down, turning, and rolling sideways, in radians.
@@ -56,7 +56,7 @@ export const NECK = { turn: 0.95, nod: 0.75, tip: 0.5 };
 // (late, after cut) must be; waiting for a foot to touch down, hurrying when falling, arms swinging and balancing.
 export const PLAN = { gap: 0.1918, reach: 1.586, cross: 2.043, load: -0.029, keep: 0.284, late: 0.2511, cut: 0.4419, wait: 0.0845, hurry: 0, swing: 0.3388, fling: 0.6 };
 // The same for someone who has only just got up and is still finding their feet.
-export const REPLAN = { gap: 0.071, reach: 1.449, cross: 1.267, load: 0.005, keep: 1.742, late: 2.25, cut: 0.468, wait: 0.01, hurry: 0.011, swing: 0, fling: 0.235 };
+export const REPLAN = { gap: 0, reach: 1.23, cross: 1.685, load: -0.05339, keep: 1.714, late: 1.975, cut: 0.9497, wait: 0.1109, hurry: 0.011, swing: 0, fling: 0.235 };
 // Footwork for standing on the spot: like TUNE, then how strongly it steps back to where it stood (home, near),
 // with its own planning. Left as it was before the walking was trained: small wandering is wanted, drifting off is not.
 // The legs' own work, whatever the footwork. kn: how far a planted knee stays folded, kk, kd, km: how firmly; lift: how
