@@ -64,7 +64,7 @@ export const GAIT = { kn: 0.4957, kk: 264.9, kd: 49.15, km: 400, sk: 393.8, sd: 
 // Standing still on both feet, or on one while the other leg is held up. kn: as above, kp, kd, max: hips, ak, ad, am:
 // ankles, af, as: pressing back against tipping, in: how soon the weight is brought over the middle; on and off: how far
 // towards the edge of the soles the balance may be to begin and to go on, fast: how slow it must be to begin.
-export const PLANT = { kn: 0, kp: 1099, kd: 110.6, max: 260, kk: 1100, kq: 120, km: 220, ak: 1136, ad: 153.2, am: 200, af: 287.6, as: 128.3, in: 0.5, on: 0.8198, off: 2.004, fast: 0.793, len: 0.086, wid: 0.05, tilt: 0.15, near: 0.045, pace: 7, over: 0.8, quick: 6 };
+export const PLANT = { kn: 0, kp: 1099, kd: 110.6, max: 260, kk: 1100, kq: 120, km: 220, ak: 1136, ad: 153.2, am: 200, af: 287.6, as: 128.3, in: 0.5, on: 0.8198, off: 2.004, fast: 0.793, len: 0.086, wid: 0.05, tilt: 0.15, near: 0.045, pace: 4, over: 0.8, quick: 5, clear: 0.9, solo: 800 };
 // Changing direction. The intended speed drops by acc. The body turns at turn rad/s, less the faster it goes (slow),
 // leading by at most curve and slowing for sharp turns (sharp), down to least.
 export const MOVE = { least: 0.3736, acc: 6.866, turn: 4.264, slow: 2.353, curve: 0.3452, sharp: 0.9874 };
@@ -303,7 +303,8 @@ export class Doll {
   hold(i, c, Y, un, P, rate = 0) {
     // rate: how fast the leg may swing out, radians a step, so that the body has time to balance it
     let to = c.legs[i]; if (rate) { const g = this.lead ||= v(), k = this.leadOn ? Math.min(1, rate / (g.angleTo(to) + 1e-4)) : 0; if (!k) g.copy(this.foot(i, a)).sub(this.pos[LEGL + i]).normalize(); else g.lerp(to, k).normalize(); this.leadOn = 1; to = g; }
-    const f = c.folds?.[i] || 0; qb.setFromUnitVectors(DOWN, to).multiply(Y).multiply(qa.setFromAxisAngle(RIGHT, f / 2)); this.muscle(LEGL + i, qc.copy(un).multiply(qb), BAL.lk * P, BAL.lk * 0.062 * P, 200 * P); this.bend(SHIN + i, f, BAL.lk * 0.6 * P, BAL.lk * 0.03 * P, 120 * P); this.ankle(i, 0, 0, 60 * P, 3 * P, 30 * P);
+    // It folds to clear the floor, and only then goes as straight as it is asked to.
+    const f = Math.max(c.folds?.[i] || 0, rate ? PLANT.clear * clamp(1 - Math.acos(clamp(-to.y, -1, 1)) / 0.8, 0, 1) : 0); qb.setFromUnitVectors(DOWN, to).multiply(Y).multiply(qa.setFromAxisAngle(RIGHT, f / 2)); this.muscle(LEGL + i, qc.copy(un).multiply(qb), BAL.lk * P, BAL.lk * 0.062 * P, 200 * P); this.bend(SHIN + i, f, BAL.lk * 0.6 * P, BAL.lk * 0.03 * P, 120 * P); this.ankle(i, 0, 0, 60 * P, 3 * P, 30 * P);
   }
   // Standing still: both soles flat on the ground, every joint holding its pose, and the ankles pressing back whichever way
   // the weight goes. With one leg held up, the weight is first brought over the other foot. Gives up, and steps, once the
@@ -325,7 +326,7 @@ export class Doll {
       this.tucked(i, false); if (st >= 0 && i !== st && this.lifted) { this.hold(i, c, Y, TI, P, N.quick * dt); continue; }
       const o = this.pos[FOOT + i], sd = (i ? 1 : -1) * HIP[0] * s; this.leg(i, X.set(o.x - F.x - side.x * sd, o.y - high, o.z - F.z - side.z * sd), Y, TI, N.kp * P, N.kd * P, N.max * P, N.kk * P, N.kq * P, N.km * P);
       // The foot stays as it was put down, flat, and the ankle is set for the shin it is going to have.
-      const w = a.copy(FRONT).applyQuaternion(this.rot[FOOT + i]), y = Math.atan2(-w.x, -w.z), g = qn.copy(this.shin).invert().multiply(qb.setFromAxisAngle(UP, y)), h = g.w < 0 ? -2 : 2; this.ankle(i, g.x * h, g.z * h, N.ak * P, N.ad * P, N.am * P, -N.af * of * 2 / n * P, -N.as * os * 2 / n * P);
+      const w = a.copy(FRONT).applyQuaternion(this.rot[FOOT + i]), y = Math.atan2(-w.x, -w.z), g = qn.copy(this.shin).invert().multiply(qb.setFromAxisAngle(UP, y)), h = g.w < 0 ? -2 : 2; this.ankle(i, g.x * h, g.z * h, N.ak * P, N.ad * P, N.am * P, -(one ? N.solo : N.af) * of * P, -(one ? N.solo : N.as) * os * P);
     }
     if (!this.lifted) this.leadOn = 0; this.sway = null; return 1;
   }
