@@ -64,7 +64,7 @@ export const GAIT = { kn: 0.4957, kk: 264.9, kd: 49.15, km: 400, sk: 393.8, sd: 
 // Standing still on both feet, or on one while the other leg is held up. kn: as above, kp, kd, max: hips, ak, ad, am:
 // ankles, af, as: pressing back against tipping, in: how soon the weight is brought over the middle; on and off: how far
 // towards the edge of the soles the balance may be to begin and to go on, fast: how slow it must be to begin.
-export const PLANT = { kn: 0, kp: 1099, kd: 110.6, max: 260, kk: 1100, kq: 120, km: 220, ak: 1136, ad: 153.2, am: 200, af: 287.6, as: 128.3, in: 0.5, on: 0.8198, off: 2.004, fast: 0.793, len: 0.086, wid: 0.05 };
+export const PLANT = { kn: 0, kp: 1099, kd: 110.6, max: 260, kk: 1100, kq: 120, km: 220, ak: 1136, ad: 153.2, am: 200, af: 287.6, as: 128.3, in: 0.5, on: 0.8198, off: 2.004, fast: 0.793, len: 0.086, wid: 0.05, tilt: 0.15, near: 0.045, pace: 7, over: 0.8, quick: 6 };
 // Changing direction. The intended speed drops by acc. The body turns at turn rad/s, less the faster it goes (slow),
 // leading by at most curve and slowing for sharp turns (sharp), down to least.
 export const MOVE = { least: 0.3736, acc: 6.866, turn: 4.264, slow: 2.353, curve: 0.3452, sharp: 0.9874 };
@@ -255,7 +255,7 @@ export class Doll {
     const lg = free ? c.legs[0] || c.legs[1] : null, gf = lg ? lg.dot(fwd) : 0, gs = lg ? lg.dot(side) : 0;
     const tl = clamp(wf * K.lean + (wf - vf) * K.lerr - af * ab - pf * BAL.ll - gf * BAL.lb, -0.4, 0.45), ts = clamp(ws * K.lean + (ws - vs) * K.lerr - as * ab - ps * BAL.ll - gs * BAL.lb, -0.32, 0.32), trunk = X.copy(UP).addScaledVector(fwd, tl).addScaledVector(side, ts).normalize();
     const TW = q().setFromUnitVectors(UP, trunk).multiply(Y), TI = TW.clone().invert();
-    const still = this.calm; this.calm = this.plant(dt, c, Y, TW, TI, idle && !led ? 1 : 0, f0, f1, fwd, side, w0, P); this.walk += clamp((this.calm ? 0 : 1) - this.walk, -dt * 6, dt * 6);
+    const still = this.calm; this.calm = this.plant(dt, c, Y, idle && !led ? 1 : 0, f0, f1, fwd, side, w0, P); this.walk += clamp((this.calm ? 0 : 1) - this.walk, -dt * 6, dt * 6);
     if (this.calm) { this.t = 0; this.go.x = this.go.z = 0; this.armsTo(c, P); return; }
     // Setting off: the foot on the side it is heading for goes first, pushed off the other one.
     if (still && !steer) { const l = vs + clamp(gx * side.x + gz * side.z, -1, 1) * 0.4; if (Math.abs(l) > 0.08) this.stance = l > 0 ? 0 : 1; this.from = null; }
@@ -300,29 +300,34 @@ export class Doll {
     this.armsTo(c, P);
   }
   // A leg you steer.
-  hold(i, c, Y, un, P) {
-    const f = c.folds?.[i] || 0; qb.setFromUnitVectors(DOWN, c.legs[i]).multiply(Y).multiply(qa.setFromAxisAngle(RIGHT, f / 2)); this.muscle(LEGL + i, qc.copy(un).multiply(qb), BAL.lk * P, BAL.lk * 0.062 * P, 200 * P); this.bend(SHIN + i, f, BAL.lk * 0.6 * P, BAL.lk * 0.03 * P, 120 * P); this.ankle(i, 0, 0, 60 * P, 3 * P, 30 * P);
+  hold(i, c, Y, un, P, rate = 0) {
+    // rate: how fast the leg may swing out, radians a step, so that the body has time to balance it
+    let to = c.legs[i]; if (rate) { const g = this.lead ||= v(), k = this.leadOn ? Math.min(1, rate / (g.angleTo(to) + 1e-4)) : 0; if (!k) g.copy(this.foot(i, a)).sub(this.pos[LEGL + i]).normalize(); else g.lerp(to, k).normalize(); this.leadOn = 1; to = g; }
+    const f = c.folds?.[i] || 0; qb.setFromUnitVectors(DOWN, to).multiply(Y).multiply(qa.setFromAxisAngle(RIGHT, f / 2)); this.muscle(LEGL + i, qc.copy(un).multiply(qb), BAL.lk * P, BAL.lk * 0.062 * P, 200 * P); this.bend(SHIN + i, f, BAL.lk * 0.6 * P, BAL.lk * 0.03 * P, 120 * P); this.ankle(i, 0, 0, 60 * P, 3 * P, 30 * P);
   }
   // Standing still: both soles flat on the ground, every joint holding its pose, and the ankles pressing back whichever way
   // the weight goes. With one leg held up, the weight is first brought over the other foot. Gives up, and steps, once the
   // balance leaves the soles.
-  plant(dt, c, Y, TW, TI, idle, f0, f1, fwd, side, w0, P) {
+  plant(dt, c, Y, idle, f0, f1, fwd, side, w0, P) {
     const N = PLANT, s = this.s, V = this.cv, was = this.calm, G = this.gap, st = c.legs && !!c.legs[0] !== !!c.legs[1] ? (c.legs[0] ? 1 : 0) : -1, both = c.legs && c.legs[0] && c.legs[1], up = this.lifted; if (!idle || both || P < 0.6) { this.lifted = 0; return 0; }
     const one = st >= 0 && up, px = this.com.x + V.x / w0, pz = this.com.z + V.z / w0, dx = f1.x - f0.x, dz = f1.z - f0.z, dd = dx * dx + dz * dz, t = one ? st : clamp(((px - f0.x) * dx + (pz - f0.z) * dz) / (dd || 1), 0, 1), ox = px - f0.x - dx * t, oz = pz - f0.z - dz * t, of = ox * fwd.x + oz * fwd.z, os = ox * side.x + oz * side.z, edge = Math.hypot(of / (N.len * s), os / (N.wid * s)), low = i => G[i] < (was ? 0.05 : 0.025) * s;
     const wide = dx * side.x + dz * side.z, turn = i => { const o = a.copy(FRONT).applyQuaternion(this.rot[FOOT + i]); return Math.abs(wrapAngle(Math.atan2(-o.x, -o.z) - this.yaw)); };
     if (was ? edge > N.off || !(one ? low(st) : low(0) && low(1)) || !one && (turn(0) > 0.75 || turn(1) > 0.75) : edge > N.on || Math.hypot(V.x, V.z) > N.fast || !low(0) || !low(1) || wide < 0.13 * s || wide > 0.42 * s || Math.abs(dx * fwd.x + dz * fwd.z) > 0.2 * s || turn(0) > 0.45 || turn(1) > 0.45) { this.lifted = 0; return 0; }
     const hx = (this.pos[4].x + this.pos[5].x) / 2, hz = (this.pos[4].z + this.pos[5].z) / 2, F = this.set ||= { x: hx, z: hz, a: 0, b: 0 }; if (!was) { F.x = hx; F.z = hz; F.a = F.b = 0; }
     // Over the middle of the feet, or of the one it stands on.
-    const m = st >= 0 ? st : 0.5, mx = f0.x + dx * m, mz = f0.z + dz * m, k = 1 - Math.exp(-dt * 7); F.a = clamp(F.a - (this.com.x - mx) * dt * N.in, -0.16, 0.16); F.b = clamp(F.b - (this.com.z - mz) * dt * N.in, -0.16, 0.16); F.x += (mx + F.a - F.x) * k; F.z += (mz + F.b - F.z) * k;
-    if (st >= 0 && !up && Math.hypot(this.com.x - mx, this.com.z - mz) < 0.045 * s) this.lifted = 1; if (st < 0) this.lifted = 0;
+    const m = st >= 0 ? st : 0.5, mx = f0.x + dx * m, mz = f0.z + dz * m, k = 1 - Math.exp(-dt * N.pace); F.a = clamp(F.a - (this.com.x - mx) * dt * N.in, -0.16, 0.16); F.b = clamp(F.b - (this.com.z - mz) * dt * N.in, -0.16, 0.16); const ov = st >= 0 ? N.over : 0; F.x += (mx + F.a + (hx - this.com.x) * ov - F.x) * k; F.z += (mz + F.b + (hz - this.com.z) * ov - F.z) * k; // a leg held out is balanced by the hips going the other way
+    if (st >= 0 && !up && Math.hypot(px - mx, pz - mz) < N.near * s) this.lifted = 1; if (st < 0) this.lifted = 0;
+    // The trunk stays upright while the weight moves over, then leans a little away from the leg that is out.
+    const out = st >= 0 && this.lifted ? c.legs[1 - st] : null, bk = this.bow ||= { f: 0, s: 0 }, kb = 1 - Math.exp(-dt * 10); if (!was) bk.f = bk.s = 0; bk.f += ((out ? -out.dot(fwd) * N.tilt : 0) - bk.f) * kb; bk.s += ((out ? -out.dot(side) * N.tilt : 0) - bk.s) * kb;
+    const TI = q().setFromUnitVectors(UP, a.copy(UP).addScaledVector(fwd, bk.f).addScaledVector(side, bk.s).normalize()).multiply(Y).invert();
     const gy = i => (i ? f1 : f0).y - G[i], high = ((one ? gy(st) : (gy(0) + gy(1)) / 2)) + (ANK + 2 * KNEE * Math.cos(N.kn / 2)) * s, n = one ? 1 : 2;
     for (let i = 0; i < 2; i++) {
-      this.tucked(i, false); if (st >= 0 && i !== st && this.lifted) { this.hold(i, c, Y, TI, P); continue; }
+      this.tucked(i, false); if (st >= 0 && i !== st && this.lifted) { this.hold(i, c, Y, TI, P, N.quick * dt); continue; }
       const o = this.pos[FOOT + i], sd = (i ? 1 : -1) * HIP[0] * s; this.leg(i, X.set(o.x - F.x - side.x * sd, o.y - high, o.z - F.z - side.z * sd), Y, TI, N.kp * P, N.kd * P, N.max * P, N.kk * P, N.kq * P, N.km * P);
       // The foot stays as it was put down, flat, and the ankle is set for the shin it is going to have.
       const w = a.copy(FRONT).applyQuaternion(this.rot[FOOT + i]), y = Math.atan2(-w.x, -w.z), g = qn.copy(this.shin).invert().multiply(qb.setFromAxisAngle(UP, y)), h = g.w < 0 ? -2 : 2; this.ankle(i, g.x * h, g.z * h, N.ak * P, N.ad * P, N.am * P, -N.af * of * 2 / n * P, -N.as * os * 2 / n * P);
     }
-    this.sway = null; return 1;
+    if (!this.lifted) this.leadOn = 0; this.sway = null; return 1;
   }
   // Moves a limb's target there gradually, starting from wherever the limb is, so nothing is yanked.
   ease(i, to, step, kp, kd, max) { const g = this.cmd[i]; if (this.gt < 0.03) g.copy(this.rot[BODY]).invert().multiply(this.rot[i]); g.rotateTowards(to, step); this.muscle(i, g, kp, kd, max); }
