@@ -31,7 +31,7 @@ Zombies claw with both hands, grab hold and rip pieces out, and clamp on with th
 
 ## How it works
 
-- **Bodies** (`js/doll.js`) are six rigid parts on ball joints. Nothing holds them up or pushes them along: each muscle is a torque between the trunk and one limb, walking is placing the next foot where the fall is heading, and getting up is arms and legs shoving against the floor. The numbers in `TUNE`, `STEP`, `RECOVER` and `RISE` were found by trial and error in simulation, so change them with care.
+- **Bodies** (`js/doll.js`) are six rigid parts on ball joints. Nothing holds them up or pushes them along: each muscle is a torque between the trunk and one limb, walking is placing the next foot where the fall is heading, and getting up is arms and legs shoving against the floor. For every step both legs work out where they could land, and the better placed one goes (`PLAN`, or `REPLAN` just after getting up). Limbs are solid to each other and to other bodies, and the neck has hard limits (`NECK`). The numbers in `TUNE`, `STEP`, `PLAN`, `RECOVER`, `REPLAN` and `RISE` were found by trial and error in simulation, so change them with care.
 - **Multiplayer** is peer to peer (WebRTC). The first player to reach a server hosts it and everyone else connects to them. If the host leaves, another player takes over the same round. Players find each other through the free public PeerJS matchmaking server; add `?peer=host:port` to the address to use your own.
 - **Who simulates what:** you run your own body, the host runs the zombies, and loose objects and doors belong to whoever is closest.
 - **Rounds** end when everyone is dead, or when all zombies are dead and one player is left standing.

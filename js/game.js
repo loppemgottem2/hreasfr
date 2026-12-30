@@ -414,7 +414,7 @@ export class Game {
     // Looking elsewhere, the body has to come round first. A tap is remembered until it has.
     a.want = edge ? 1.7 : Math.max(0, (a.want || 0) - dt); if (!g && (raw || a.want > 0) && !a.held) {
       const by = Math.abs(wrapAngle(me.yaw - (me.doll.up ? me.doll.yaw : me.face))), t = me.aim && me.aim.clone().sub(this.handPos(me, i)).normalize(); a.late = (a.late || 0) + dt;
-      if (a.late < 1.6 && (by > 1.2 || o && GUNS[o.kind] && !input.arm[i] && t && this.armDir(me, i).dot(t) < 0.95)) use = edge = false; else if (by > 1.2 && !raw) { use = edge = false; a.want = 0; } else { if (a.want > 0) use = edge = true; a.want = 0; }
+      if (a.late < 1.6 && (by > 1.2 || o && GUNS[o.kind] && !input.arm[i] && t && this.armDir(me, i).dot(t) < 0.985)) use = edge = false; else if (by > 1.2 && !raw) { use = edge = false; a.want = 0; } else { if (a.want > 0) use = edge = true; a.want = 0; }
     } else a.late = 0;
     if (input.drop[i]) { if (o) this.toss(me, i, o, 1.5); else if (g) this.act('let', { h: i }); return; }
     if (g) { if (edge) { if (g.t === 'b') { g.pull += 0.35; me.doll.hit(1, fwd(me.face).multiplyScalar(-16).toArray()); } else { const f = fwd(me.face, 0.15).multiplyScalar(g.t === 'c' ? 48 : g.t === 'o' ? 34 : 20); a.sw = { t: 0.12, T: FIST.time, fist: true }; this.act('let', { h: i, v: g.t === 'w' ? undefined : f.toArray().map(r2) }); } } }
