@@ -210,10 +210,12 @@ export class Doll {
     }
   }
 
-  hit(part, imp, point) { const o = this.bodies[part]; if (point) o.applyImpulseAtPoint({ x: imp[0], y: imp[1], z: imp[2] }, point, true); else o.applyImpulse({ x: imp[0], y: imp[1], z: imp[2] }, true); }
-  setKin(k) { if (this.kin === k) return; this.kin = k; for (const o of this.bodies) o.setBodyType(k ? R.RigidBodyType.KinematicPositionBased : R.RigidBodyType.Dynamic, true); }
-  limp() { this.setKin(false); this.cols.forEach(k => k.setCollisionGroups(GROUPS.limp)); for (const j of this.joints) if (j) motor(j, 0, 0, 0); for (const o of this.bodies) o.setAngularDamping(2.5); }
-  teleport(x, z) { const dx = x - this.pos[BODY].x, dz = z - this.pos[BODY].z; for (const o of this.bodies) { const t = o.translation(); o.setTranslation({ x: t.x + dx, y: t.y, z: t.z + dz }, true); o.setLinvel({ x: 0, y: 0, z: 0 }, true); } this.read(); this.save(); }
-  dispose() { for (const o of this.bodies) this.w.removeRigidBody(o); this.bodies = []; }
+  hit(part, imp, point) { this.nap(false); const o = this.bodies[part]; if (point) o.applyImpulseAtPoint({ x: imp[0], y: imp[1], z: imp[2] }, point, true); else o.applyImpulse({ x: imp[0], y: imp[1], z: imp[2] }, true); }
+  setKin(k) { this.nap(false); if (this.kin === k) return; this.kin = k; for (const o of this.bodies) o.setBodyType(k ? R.RigidBodyType.KinematicPositionBased : R.RigidBodyType.Dynamic, true); }
+  limp() { this.nap(false); this.setKin(false); this.cols.forEach(k => k.setCollisionGroups(GROUPS.limp)); for (const j of this.joints) if (j) motor(j, 0, 0, 0); for (const o of this.bodies) o.setAngularDamping(2.5); }
+  teleport(x, z) { this.nap(false); const dx = x - this.pos[BODY].x, dz = z - this.pos[BODY].z; for (const o of this.bodies) { const t = o.translation(); o.setTranslation({ x: t.x + dx, y: t.y, z: t.z + dz }, true); o.setLinvel({ x: 0, y: 0, z: 0 }, true); } this.read(); this.save(); }
+  // Out of the simulation for a while, exactly as it stands.
+  nap(on) { if (!!this.off === on || !this.bodies.length) return; this.off = on; for (const o of this.bodies) o.setEnabled(!on); }
+  dispose() { for (const k of this.cols) { own.delete(k.handle); trunkOf.delete(k.handle); } for (const o of this.bodies) this.w.removeRigidBody(o); this.bodies = []; }
 }
 export { R };

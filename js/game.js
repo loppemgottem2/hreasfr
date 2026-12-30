@@ -70,18 +70,20 @@ export class Game {
   own(o, pid) { o.owner = pid; const here = pid ? pid === this.me?.pid : this.host, kin = !here; if (!o.body || o.kin === kin && o.kb === o.body) return; o.kin = kin; o.kb = o.body; o.body.setBodyType(kin ? R.RigidBodyType.KinematicPositionBased : R.RigidBodyType.Dynamic, true); if (kin) { o.tp.copy(o.pos); o.tq.copy(o.quat); } }
   delObj(o) { this.disembody(o); this.objs.delete(o.id); }
   mover(k) { return typeof k === 'string' ? this.doors[+k.slice(1)] : this.objs.get(k); }
+  // Pictures of looks nobody wears any more are thrown out.
+  trim() { const keep = new Set([JSON.stringify(this.look), ...[...this.players.values()].map(p => JSON.stringify(p.look))]); for (const [k, t] of this.ptex) if (!keep.has(k)) { t.dispose(); this.ptex.delete(k); } }
   texFor(look) { const k = JSON.stringify(look); if (!this.ptex.has(k)) this.ptex.set(k, paintPlayer(look)); return this.ptex.get(k); }
   addPlayer(pid, look, at, mine) {
     const old = this.players.get(pid); old?.ch?.dispose(); old?.doll?.dispose();
     const s = at || this.map.spawns[pid % 10], p = { pid, key: 'p' + pid, look: cleanLook(look), x: s.x, y: 1, pz: s.z, yaw: s.yaw ?? rand(-0.6, 0.6) + Math.PI, pitch: -0.2, vx: 0, vz: 0, alive: true, hp: 100, arms: newArms(), ctl: { yaw: 0, wx: 0, wz: 0, arms: [null, null], legs: null, look: 0 }, struggle: 0, scale: 1, net: newPose(), tyaw: 0, tpitch: 0 };
     if (mine) this.me = p; this.body(p); p.ch = new Char(this.texFor(p.look), this.gfx.scene, true, this.gfx); this.players.set(pid, p); return p;
   }
-  removePlayer(pid) { const p = this.players.get(pid); if (!p) return; if (this.host) this.dropAll(p.key); for (const [k, g] of this.grips) if (g.k === p.key || g.id === p.key) this.grips.delete(k); p.ch.dispose(); p.doll?.dispose(); this.dead = this.dead.filter(c => c !== p); this.players.delete(pid); }
-  setLook(look) { this.look = cleanLook(look); if (this.me) { this.me.look = this.look; this.me.ch.u.uT.value = this.texFor(this.look); } }
+  removePlayer(pid) { const p = this.players.get(pid); if (!p) return; if (this.host) this.dropAll(p.key); for (const [k, g] of this.grips) if (g.k === p.key || g.id === p.key) this.grips.delete(k); p.ch.dispose(); p.doll?.dispose(); this.dead = this.dead.filter(c => c !== p); this.players.delete(pid); this.trim(); }
+  setLook(look) { this.look = cleanLook(look); if (this.me) { this.me.look = this.look; this.me.ch.u.uT.value = this.texFor(this.look); } this.trim(); }
 
   menu() {
     this.net.close(); this.playing = false; this.host = true; this.keyPid.clear(); this.build((Math.random() * 1e9) | 0, this.anyMap()); this.players.clear(); this.hostPid = 1; this.seen = -1;
-    this.addPlayer(1, this.look, { ...this.map.menu, yaw: Math.PI }, true); this.spin = 0; $('tagline').textContent = `${MAPS[this.mapNo].name}, with zombies.`;
+    this.addPlayer(1, this.look, { ...this.map.menu, yaw: Math.PI }, true); this.spin = 0; this.trim(); $('tagline').textContent = `${MAPS[this.mapNo].name}, with zombies.`;
   }
   async play(online) {
     this.host = true; this.zoom = 4; this.first = false; this.keep = null;
@@ -288,7 +290,7 @@ export class Game {
 
   // ---- physics. Fixed steps; the picture is blended between the last two.
   physics(dt) {
-    this.acc = Math.min(this.acc + dt, DT * 4); const live = this.chars().filter(c => c.doll && !c.still), mv = [...this.objs.values(), ...this.doors].filter(o => o.body);
+    this.acc = Math.min(this.acc + dt, DT * 4); const live = this.chars().filter(c => c.doll && !c.still && !c.doll.off), mv = [...this.objs.values(), ...this.doors].filter(o => o.body);
     while (this.acc >= DT) {
       this.acc -= DT; for (const c of live) { c.doll.save(); if (!c.alive) continue; if (c.doll.kin) this.follow(c); else c.doll.drive(DT, c.ctl); }
       for (const o of mv) { o.p0.copy(o.pos); o.q0.copy(o.quat); if (o.kin) { const k = 1 - Math.exp(-DT * 15); t0.copy(o.pos).lerp(o.tp, k); q0.copy(o.quat).slerp(o.tq, k); if (o.pos.distanceToSquared(o.tp) > 1e-6 || Math.abs(o.quat.dot(o.tq)) < 0.99999) { o.body.setNextKinematicTranslation(xyz(t0)); o.body.setNextKinematicRotation(q0); } } }
@@ -607,6 +609,8 @@ export class Game {
     const go = (x, zz, sp, yaw) => { const a = Math.atan2(-(x - z.x), -(zz - z.pz)) + Math.sin(w * 0.9) * 0.3, s = sp * (0.85 + 0.25 * Math.sin(w * 1.3)); out(1, -Math.sin(a) * s, -Math.cos(a) * s, yaw ?? a); }; c.arms = [null, null];
     const roam = () => { z.wt = (z.wt || 0) - dt; if (z.wt <= 0) { z.wt = rand(2, 6); z.wa = rand(-3.14, 3.14); z.ws = Math.random() < 0.5 ? 0.7 : 0; } if (z.moved < 0.12 && z.ws) z.wa += dt * 2.5; out(0, -Math.sin(z.wa || 0) * z.ws, -Math.cos(z.wa || 0) * z.ws, z.wa ?? z.yaw); };
     if (!t) return roam();
+    // One that has noticed nobody, far off and out of everyone's sight, waits where it is instead of wearing the device out.
+    z.napT = (z.napT || rand(0, 0.3)) - dt; if (z.aware > 0 || d < 20) d_.nap(false); else if (z.napT <= 0) { z.napT = 0.3; d_.nap(up && live.every(p => { const q = Math.hypot(p.x - z.x, p.pz - z.pz); return q > 20 && !(q < 90 && W_.sees(z.x, z.y + 0.6, z.pz, p.x, p.y + 0.6, p.pz)); })); } if (d_.off) return;
     if (z.think <= 0) {
       z.think = rand(0.25, 0.4); z.los = d < 28 && W_.sees(z.x, z.y + 0.5, z.pz, t.x, t.y + 0.35, t.pz); const ahead = Math.cos(wrapAngle(Math.atan2(-(t.x - z.x), -(t.pz - z.pz)) - z.yaw)); if ((z.los && d < (ahead > 0.1 ? 20 : 6)) || d < 3) z.aware = Math.max(z.aware, 9);
       z.wep = this.heldBy(z.key, 1); if (!z.wep && z.aware > 0 && up) for (const o of this.objs.values()) if (o.body && o.d.weapon && Math.hypot(o.pos.x - z.x, o.pos.z - z.pz) < 1 && Math.random() < 0.25) { this.cast('held', { o: o.id, k: z.key, h: 1 }); z.wep = o; break; }
@@ -717,7 +721,7 @@ export class Game {
     }
     for (const a of this.world.gates) if (a.planks && seen(t0.set(a.x, 1.2, a.z), 1.6)) for (let i = 0; i < 4; i++) if (a.planks >> i & 1) { const b = boardBox(a, i), tilt = Math.sin(a.id * 7.1 + i * 3.3) * 0.045; solid.compose(t0.set(b[0], b[1], b[2]), q.setFromEuler(e.set(a.ax ? tilt : 0, 0, a.ax ? 0 : tilt)), t1.set(b[3] * 2, 0.2, b[5] * 2)); g.slab(solid, i % 2 ? 0xb9854f : 0xc6935c, gl === a.id && (gq < 0 || gq === i)); }
     g.endItems(); g.panes(this.world.gates);
-    for (const c of this.chars()) { const m = c.ch.mesh; if (!c.alive && !c.still && !c.doll) continue; const near = seen(c.ch.c, 1.2) && c.ch.c.distanceToSquared(cam.position) < 8100; m.layers.mask = near ? 1 : 0; c.ch.u.uHide.value = this.playing && c === this.viewed && (this.gap || 0) < 0.45 ? 1 : 0; c.ch.u.uGlow.value = hz.has(c) ? 0.14 : 0; if (near) { const p = c.ch.c; sh.push([p.x, p.z, 0.95, this.world.low(p.x, p.z)]); } }
+    for (const c of this.chars()) { const m = c.ch.mesh; if (!c.alive && !c.still && !c.doll) continue; const near = seen(c.ch.c, 1.2) && c.ch.c.distanceToSquared(cam.position) < 8100; m.layers.mask = near ? 1 : 0; m.far = c.ch.c.distanceToSquared((this.viewed || this.me).ch.c) > 600; c.ch.u.uHide.value = this.playing && c === this.viewed && (this.gap || 0) < 0.45 ? 1 : 0; c.ch.u.uGlow.value = hz.has(c) ? 0.14 : 0; if (near) { const p = c.ch.c; sh.push([p.x, p.z, 0.95, this.world.low(p.x, p.z)]); } }
     g.shadows(sh);
     this.dots.forEach((m, i) => { const o = this.playing && this.me.alive && this.heldBy(this.me.key, i); m.visible = false; if (!o || !GUNS[o.kind]) return; const d = this.bore(this.me, i), s = this.handPos(this.me, i, V(0, o.d.muzzle[1] - o.d.grip[1], -0.02)), w = this.world.ray(s.x, s.y, s.z, d.x, d.y, d.z, 45); let t = w ? w.t : 45; for (const z of this.zoms) if (z.alive) { const h = z.ch.ray(s, d, t); if (h) t = h.t; } if (t < 0.6) return; s.addScaledVector(d, t - 0.02); m.position.copy(s); m.scale.setScalar(0.0032 * s.distanceTo(cam.position) + 0.004); m.visible = true; });
     g.update(dt); g.render(this.viewed?.ch.c || this.me.ch.c);

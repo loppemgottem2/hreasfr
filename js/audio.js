@@ -15,7 +15,7 @@ function chain(x, z, vol, reach) {
   const n = ac.createGain(); n.gain.value = g; const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 900 + 15000 * Math.max(0, 1 - d / (reach * 0.7));
   n.connect(lp); let end = lp;
   if (ac.createStereoPanner) { const p = ac.createStereoPanner(); p.pan.value = d < 0.5 ? 0 : Math.max(-0.8, Math.min(0.8, (dx * Math.cos(ear.yaw) - dz * Math.sin(ear.yaw)) / d)); lp.connect(p); end = p; }
-  end.connect(out); return n;
+  end.connect(out); setTimeout(() => { end.disconnect(); n.disconnect(); lp.disconnect(); }, 4500); return n;
 }
 function burst(to, type, f0, f1, len, vol, q = 0.8, at = 0) {
   const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(), t = ac.currentTime + at;

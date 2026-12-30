@@ -14,20 +14,20 @@ const target = n => { const t = new T.WebGLRenderTarget(n, n, { depthTexture: ne
 export const U = {
   uLM: { value: white }, uMap: { value: new T.Vector2(W, D) }, uTop: { value: v3(38, 4.82, 4) }, // above these heights (behind and in front of a line) the lamps do not reach
   uDP: { value: [0, 1, 2, 3].map(() => new T.Vector4(0, -99, 0, 1)) }, uDC: { value: [0, 1, 2, 3].map(() => v3(0, 0, 0)) },
-  uFog: { value: v3(0.83, 0.88, 0.93) }, uTime: { value: 0 }, uSun: { value: SUN },
+  uDN: { value: 0 }, uFog: { value: v3(0.83, 0.88, 0.93) }, uTime: { value: 0 }, uSun: { value: SUN },
   uS0: { value: null }, uS1: { value: null }, uM0: { value: new T.Matrix4() }, uM1: { value: new T.Matrix4() },
 };
 export const LIT = /* glsl */`
-uniform sampler2D uLM; uniform vec2 uMap; uniform vec3 uTop; uniform vec4 uDP[4]; uniform vec3 uDC[4]; uniform vec3 uFog, uSun; uniform float uTime; uniform highp sampler2D uS0, uS1; uniform mat4 uM0, uM1;
+uniform sampler2D uLM; uniform vec2 uMap; uniform vec3 uTop; uniform vec4 uDP[4]; uniform vec3 uDC[4]; uniform vec3 uFog, uSun; uniform float uTime, uDN; float gSun = 0.; uniform highp sampler2D uS0, uS1; uniform mat4 uM0, uM1;
 float h21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
   return mix(mix(h21(i), h21(i + vec2(1,0)), f.x), mix(h21(i + vec2(0,1)), h21(i + vec2(1,1)), f.x), f.y); }
 float shad(highp sampler2D m, vec3 p, float px, float bias){ if (p.x < .002 || p.y < .002 || p.x > .998 || p.y > .998) return 1.; float s = 0.; for (int i = 0; i < 4; i++) { vec2 o = vec2(i < 2 ? -.6 : .6, i == 0 || i == 2 ? -.6 : .6); s += step(p.z - bias, texture2D(m, p.xy + o * px).r); } return s * .25; }
-float sunlight(vec3 wp, vec3 n){ float k = dot(n, uSun); if (k <= 0.) return 0.; vec3 q = wp + n * .05; return k * min(shad(uS0, (uM0 * vec4(q, 1.)).xyz, 1. / 2048., .0011), shad(uS1, (uM1 * vec4(q, 1.)).xyz, 1. / 1024., .0009)); }
+float sunlight(vec3 wp, vec3 n){ float k = dot(n, uSun); if (k <= 0.) return 0.; vec3 q = wp + n * .05; float s = shad(uS0, (uM0 * vec4(q, 1.)).xyz, 1. / 2048., .0011); return s <= 0. ? 0. : k * min(s, shad(uS1, (uM1 * vec4(q, 1.)).xyz, 1. / 1024., .0009)); }
 vec3 lightAt(vec3 wp, vec3 n){
   vec4 l = texture2D(uLM, clamp((wp.xz + n.xz * .3) / uMap, 0., 1.)); if (wp.y > (wp.z < uTop.x ? uTop.y : uTop.z)) l = vec4(0., 0., 0., 1.);
-  vec3 c = mix(vec3(.27,.275,.29), mix(vec3(.5,.49,.48), vec3(.62,.67,.74), n.y * .5 + .5), l.a) + l.rgb * (.66 + .2 * n.y) + vec3(1.,.95,.86) * .52 * sunlight(wp, n);
-  for (int i = 0; i < 4; i++) { vec3 d = uDP[i].xyz - wp; float q = length(d), f = max(0., 1. - q / uDP[i].w); c += uDC[i] * f * f * (.35 + .65 * max(0., dot(n, d / max(q, .01)))); }
+  vec3 c = mix(vec3(.27,.275,.29), mix(vec3(.5,.49,.48), vec3(.62,.67,.74), n.y * .5 + .5), l.a) + l.rgb * (.66 + .2 * n.y) + vec3(1.,.95,.86) * .52 * (gSun = sunlight(wp, n));
+  if (uDN > .5) for (int i = 0; i < 4; i++) { vec3 d = uDP[i].xyz - wp; float q = length(d), f = max(0., 1. - q / uDP[i].w); c += uDC[i] * f * f * (.35 + .65 * max(0., dot(n, d / max(q, .01)))); }
   return c;
 }
 vec3 shade(vec3 col, vec3 wp, vec3 n, float walls){ return col * lightAt(wp, n) * (walls > .5 && abs(n.y) < .5 ? mix(.8, 1., smoothstep(0., .55, wp.y)) : 1.); }
@@ -59,7 +59,10 @@ export class Gfx {
   sunCam(r) { const c = new T.OrthographicCamera(-r, r, r, -r, 1, FAR); c.r = r; return c; }
   depthMat(vertexShader, uniforms = {}) { return new T.ShaderMaterial({ uniforms, vertexShader, fragmentShader: FLATD, side: T.DoubleSide }); }
   caster(mesh, mat) { this.cast1.set(mesh, mat); }
-  uncast(mesh) { this.cast1.get(mesh)?.dispose(); this.cast1.delete(mesh); }
+  uncast(mesh) { const m = this.cast1.get(mesh); if (m) this.retire(m); this.cast1.delete(mesh); }
+  // The last material of a kind takes its compiled program with it, and compiling it again freezes the game for a
+  // moment. So one of each kind is kept.
+  retire(m) { const k = m.side + m.vertexShader + m.fragmentShader, s = this.spare ||= new Map(); if (s.has(k) && s.get(k) !== m) m.dispose(); else s.set(k, m); }
   shadowPass(cam, rt, list, mtx, x, y, z) {
     const step = cam.r * 2 / rt.width * 4; cam.position.set(Math.round(x / step) * step, y, Math.round(z / step) * step).addScaledVector(SUN, FAR * 0.55); cam.lookAt(cam.position.clone().sub(SUN)); cam.updateMatrixWorld();
     mtx.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(cam.projectionMatrix).multiply(cam.matrixWorldInverse);
@@ -87,7 +90,7 @@ export class Gfx {
     const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(new Float32Array(P), 3)); g.setAttribute('normal', new T.BufferAttribute(new Float32Array(N), 3)); g.setIndex(I); return g;
   }
   level(map, light, LW, LD) {
-    for (const [m, d] of this.cast0) { this.scene.remove(m); m.geometry.dispose(); m.material.dispose(); d.dispose(); } this.cast0 = [];
+    for (const [m, d] of this.cast0) { this.scene.remove(m); m.geometry.dispose(); } this.cast0 = [];
     const tex = new T.DataTexture(light, LW, LD); tex.magFilter = tex.minFilter = T.LinearFilter; tex.needsUpdate = true; if (U.uLM.value !== white) U.uLM.value.dispose(); U.uLM.value = tex;
     const pipe = new T.BufferGeometry(), n = 20, P = [], N = [], I = []; for (let i = 0; i <= n; i++) { const a = i / n * 6.28319, c = Math.cos(a), s = Math.sin(a); P.push(c, -1, s, c, 1, s, c, -1, s, c, 1, s); N.push(c, 0, s, c, 0, s, 0, -1, 0, 0, 1, 0); } P.push(0, -1, 0, 0, 1, 0); N.push(0, -1, 0, 0, 1, 0); for (let i = 0; i < n; i++) { const b = i * 4; I.push(b, b + 1, b + 5, b, b + 5, b + 4, b + 2, b + 6, n * 4 + 4, b + 3, n * 4 + 5, b + 7); }
     pipe.setAttribute('position', new T.BufferAttribute(new Float32Array(P), 3)); pipe.setAttribute('normal', new T.BufferAttribute(new Float32Array(N), 3)); pipe.setIndex(I);
@@ -109,7 +112,7 @@ export class Gfx {
     const VS = `attribute vec3 iP, iH; attribute vec4 iC; attribute float iA; varying vec3 vW, vN; varying vec4 vC;
       vec3 ax(vec3 p){ return iA > 5.5 ? p : iA > 4.5 ? p.zyx : iA > 3.5 ? p : iA > 2.5 ? p.xzy : iA > 1.5 ? p.yxz : p; }
       void main(){ ${cyl ? 'vW = iP + ax(position) * iH; vN = iA > 3.5 ? normalize(ax(normal) / iH) : ax(normal);' : 'float r = min(.022, min(iH.x, min(iH.y, iH.z)) * .45); vW = iP + position * (iH - r) + normal * r; vN = normalize(normal);'} vC = iC; gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.); }`;
-    const m = new T.ShaderMaterial({
+    const kept = (this.boxMats ||= [])[+cyl], m = kept ? kept[0] : new T.ShaderMaterial({
       uniforms: { ...U }, vertexShader: VS, side: cyl ? T.DoubleSide : T.FrontSide,
       fragmentShader: LIT + /* glsl */`
         varying vec3 vW, vN; varying vec4 vC;
@@ -132,11 +135,11 @@ export class Gfx {
           else if (m == 14.) { c *= .93 + .07 * vn(q * .9) + .08 * vn(q * vec2(34., 21.)) * near; }
           else if (m == 13.) { c *= .93 + .09 * vn(q * 14.); c = mix(c, vec3(.6), .25 * smoothstep(.55, .8, vn(q * 5.))); }
           vec3 L = shade(c, vW, n, 1.);
-          if (gl > 0.) { vec3 h = normalize(v + uSun); float inside = texture2D(uLM, vW.xz / uMap).a, f = pow(1. - max(dot(n, v), 0.), 4.); L += gl * (vec3(.9,.86,.78) * pow(max(dot(n, h), 0.), 90.) * sunlight(vW, n) * 1.4 + mix(vec3(.5), vec3(.8,.88,.96), inside) * f * .45); if (m == 12.) L += vec3(.6,.72,.82) * (.1 + .12 * smoothstep(.45, .55, fract((q.x + q.y) * .35))) * (.35 + inside); }
+          if (gl > 0.) { vec3 h = normalize(v + uSun); float inside = texture2D(uLM, vW.xz / uMap).a, f = pow(1. - max(dot(n, v), 0.), 4.); L += gl * (vec3(.9,.86,.78) * pow(max(dot(n, h), 0.), 90.) * gSun * 1.4 + mix(vec3(.5), vec3(.8,.88,.96), inside) * f * .45); if (m == 12.) L += vec3(.6,.72,.82) * (.1 + .12 * smoothstep(.45, .55, fract((q.x + q.y) * .35))) * (.35 + inside); }
           gl_FragColor = vec4(fogged(L, vW), 1.);
         }`,
     });
-    const mesh = new T.Mesh(g, m); mesh.frustumCulled = false; this.scene.add(mesh); this.cast0.push([mesh, this.depthMat(VS)]);
+    const mesh = new T.Mesh(g, m); mesh.frustumCulled = false; this.scene.add(mesh); const dm = kept ? kept[1] : this.depthMat(VS); this.boxMats[+cyl] = [m, dm]; this.cast0.push([mesh, dm]);
   }
 
   // ---- small lit things: items, doors, boards
@@ -174,7 +177,11 @@ export class Gfx {
   beginItems() { for (const k in this.items) this.items[k].count = 0; this.gm.count = 0; }
   item(kind, mat, glow) { const m = this.items[kind]; if (m.count >= m.cap) return; m.glow.array[m.count] = glow ? 1 : 0; m.setMatrixAt(m.count++, mat); }
   slab(mat, col, glow) { const m = this.gm; if (m.count >= m.cap) return; m.glow.array[m.count] = glow ? 1 : 0; m.setColorAt(m.count, this.col.setHex(col)); m.setMatrixAt(m.count++, mat); }
-  endItems() { for (const m of [...Object.values(this.items), this.gm]) { m.instanceMatrix.needsUpdate = true; m.glow.needsUpdate = true; } this.gm.instanceColor.needsUpdate = true; }
+  endItems() { // only what is there goes to the graphics chip
+    const send = (b, n) => { b.clearUpdateRanges(); b.addUpdateRange(0, n * b.itemSize); b.needsUpdate = true; };
+    for (const k in this.items) { const m = this.items[k]; if (m.count) { send(m.instanceMatrix, m.count); send(m.glow, m.count); } }
+    const g = this.gm; if (g.count) { send(g.instanceMatrix, g.count); send(g.glow, g.count); send(g.instanceColor, g.count); }
+  }
   initGates() { this.col = new T.Color(); this.gm = this.inst([[0, 0, 0, 1, 1, 1, 0xffffff]], 420); this.gm.material = this.litMat(); this.gm.setColorAt(0, new T.Color(1, 1, 1)); this.gm.instanceColor.setUsage(T.DynamicDrawUsage); this.caster(this.gm, this.depthMat(this.gm.material.vertexShader)); }
 
   // ---- window glass and the pieces it breaks into
@@ -289,20 +296,20 @@ export class Gfx {
   clearFx() { this.cs = []; this.cI = 0; this.shards = []; this.sI = 0; this.dI = 0; this.dg.instanceCount = 0; for (const p of this.ps) p.l = 0; }
   update(dt) {
     U.uTime.value += dt; this.stepShards(dt); this.stepChunks(dt);
-    this.flashes.forEach((f, i) => { f.t = Math.max(0, f.t - dt); const k = f.t / f.life; U.uDC.value[i].set(f.c[0] * k, f.c[1] * k, f.c[2] * k); });
-    const P = this.pp.array, C = this.pc.array;
+    this.flashes.forEach((f, i) => { f.t = Math.max(0, f.t - dt); const k = f.t / f.life; U.uDC.value[i].set(f.c[0] * k, f.c[1] * k, f.c[2] * k); }); U.uDN.value = this.flashes.some(f => f.t > 0) ? 1 : 0;
+    const P = this.pp.array, C = this.pc.array, busy = this.ps.some(p => p.l > 0); if (busy || this.fxOn) {
     this.ps.forEach((p, i) => {
       if (p.l <= 0) { C[i * 4 + 3] = 0; return; }
       p.l -= dt; p.vy -= (p.k === 'spark' ? 9 : 11) * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
       if (p.y < 0.01) { p.y = 0.01; if (p.k === 'spark') { p.vy = -p.vy * 0.45; } else { if (p.k === 'blood' && p.s > 0.036) this.decal(1, p.x, 0, p.z, [0, 1, 0], rand(0.12, 0.3)); p.l = 0; } }
       P[i * 3] = p.x; P[i * 3 + 1] = p.y; P[i * 3 + 2] = p.z; C.set(p.c, i * 4); C[i * 4 + 3] = p.l > 0 ? p.s : 0;
     });
-    this.pp.needsUpdate = this.pc.needsUpdate = true;
+    this.pp.needsUpdate = this.pc.needsUpdate = true; } this.fxOn = busy;
     this.pm.uniforms.uH.value = innerHeight * this.scale / (2 * Math.tan(this.cam.fov * Math.PI / 360));
   }
   // extra: [mesh, drawn?] pairs that also throw shadows this frame
   render(focus) {
-    const c = focus || this.cam.position; this.shadowPass(this.sun1, this.sh1, [...this.cast1].map(([m, d]) => [m, d, m.visible && m.count !== 0]), U.uM1, c.x, 0, c.z);
+    const c = focus || this.cam.position; this.shadowPass(this.sun1, this.sh1, [...this.cast1].map(([m, d]) => [m, d, m.visible && m.count !== 0 && !m.far]), U.uM1, c.x, 0, c.z);
     this.r.clear(); this.r.render(this.scene, this.cam);
   }
 }

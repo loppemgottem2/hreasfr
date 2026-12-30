@@ -54,5 +54,5 @@ function step(now) {
 const loop = () => { requestAnimationFrame(loop); step(performance.now()); };
 requestAnimationFrame(loop);
 // Browsers pause drawing in background tabs; a worker keeps a hosted game alive for the others.
-try { const w = new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),33)']))); w.onmessage = () => { if (document.hidden && game.playing && game.net.mode !== 'solo') step(performance.now()); }; } catch { /* no workers: host tab must stay visible */ }
+try { const w = new Worker(URL.createObjectURL(new Blob(['let t;onmessage=e=>{clearInterval(t);if(e.data)t=setInterval(()=>postMessage(0),33)}']))); document.addEventListener('visibilitychange', () => w.postMessage(document.hidden)); w.onmessage = () => { if (document.hidden && game.playing && game.net.mode !== 'solo') step(performance.now()); }; } catch { /* no workers: host tab must stay visible */ }
 if (new URLSearchParams(location.search).has('debug')) window.game = game;

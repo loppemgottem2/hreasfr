@@ -128,7 +128,7 @@ export class Char {
     this.mesh = new T.Mesh(layered ? GEO.full : GEO.skin, new T.ShaderMaterial({ uniforms: this.u, vertexShader: VERT, fragmentShader: FRAG, side: layered ? T.DoubleSide : T.FrontSide }));
     this.mesh.frustumCulled = false; scene.add(this.mesh); this.gfx = gfx; gfx?.caster(this.mesh, gfx.depthMat(VERT, { uB: this.u.uB }));
   }
-  dispose() { this.gfx?.uncast(this.mesh); this.scene.remove(this.mesh); this.mesh.material.dispose(); }
+  dispose() { this.gfx?.uncast(this.mesh); this.scene.remove(this.mesh); this.gfx ? this.gfx.retire(this.mesh.material) : this.mesh.material.dispose(); }
   // mark: [part, kind, x, y, z, radius, ax, ay, az] measured on that part
   mark(m) {
     // Chewing on the same spot makes one bite bigger instead of adding another.
