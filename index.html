@@ -22,7 +22,7 @@
 <main id="menu">
   <header>
     <h1>Irredeemable</h1>
-    <p>One gas station. Eighteen zombies. Everyone is a ragdoll.</p>
+    <p id="tagline">With zombies.</p>
   </header>
   <section id="wardrobe" aria-label="Your character">
     <div class="bar"><h2>Your character</h2><button id="dice" type="button">Shuffle</button></div>
@@ -44,8 +44,8 @@
     <i id="bodyNub"></i>
   </div>
   <div id="arms" class="stick" role="application" aria-label="Limb joystick with trigger ring">
-    <svg viewBox="0 0 200 200" aria-hidden="true">
-      <path id="ringL" class="ring" d="M100 14A86 86 0 0 0 100 186"/><path id="ringR" class="ring" d="M100 14A86 86 0 0 1 100 186"/>
+    <svg viewBox="-16 -16 232 232" aria-hidden="true">
+      <path id="ringL" class="ring" d="M97 6A94 94 0 0 0 97 194"/><path id="ringR" class="ring" d="M103 6A94 94 0 0 1 103 194"/>
       <circle class="disc" cx="100" cy="100" r="68"/>
       <path id="zone0" class="zone" d="M97 97V34A66 66 0 0 0 34 97z"/><path id="zone1" class="zone" d="M103 97V34A66 66 0 0 1 166 97z"/><path id="zone2" class="zone" d="M97 103V166A66 66 0 0 1 34 103z"/><path id="zone3" class="zone" d="M103 103V166A66 66 0 0 0 166 103z"/>
       <g class="limb"><path d="M84 62L62 84M116 62L138 84"/><circle cx="60" cy="86" r="4.5"/><circle cx="140" cy="86" r="4.5"/><path d="M82 118L70 144M118 118L130 144"/></g>
@@ -58,6 +58,7 @@
 </div>
 <div id="fade"></div>
 <div id="win" hidden><strong id="winText"></strong></div>
+<div id="place" role="status"></div>
 <div id="toast" role="status"></div>
 <div id="nogl" hidden>This game needs WebGL, which this browser has turned off or does not support.</div>
 
@@ -70,7 +71,7 @@
         <dt>Left stick</dt><dd>Your body. Push it where you want to go. Up is away from the camera. Your body turns to face where it walks, and keeps going that way while you look around.</dd>
         <dt>Right stick</dt><dd>Your limbs. Touch the top left or top right for that arm, the bottom for that leg, the middle for both, then drag to move it.</dd>
         <dt>Point and let go</dt><dd>Lifting your finger off an arm grabs what it points at. The Grab button does the same with whatever is in front of you.</dd>
-        <dt>Outer ring</dt><dd>Fire, swing, punch, throw or use with the hand on that side.</dd>
+        <dt>Red ring</dt><dd>Tap it to fire, swing, punch, throw or use with the hand on that side. Hold it down for automatic guns. Moving a limb never sets it off. Swing a weapon with the limb stick by flicking the arm.</dd>
         <dt>Drag the view</dt><dd>Swing the camera all the way around you. Pinch to zoom, all the way in for first person. When dead, tap left or right to watch someone else.</dd>
       </dl>
     </section>

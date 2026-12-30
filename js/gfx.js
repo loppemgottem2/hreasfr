@@ -12,20 +12,20 @@ const target = n => { const t = new T.WebGLRenderTarget(n, n, { depthTexture: ne
 
 // Uniforms every lit material shares by reference.
 export const U = {
-  uLM: { value: white }, uMap: { value: new T.Vector2(W, D) },
+  uLM: { value: white }, uMap: { value: new T.Vector2(W, D) }, uTop: { value: v3(38, 4.82, 4) }, // above these heights (behind and in front of a line) the lamps do not reach
   uDP: { value: [0, 1, 2, 3].map(() => new T.Vector4(0, -99, 0, 1)) }, uDC: { value: [0, 1, 2, 3].map(() => v3(0, 0, 0)) },
   uFog: { value: v3(0.83, 0.88, 0.93) }, uTime: { value: 0 }, uSun: { value: SUN },
   uS0: { value: null }, uS1: { value: null }, uM0: { value: new T.Matrix4() }, uM1: { value: new T.Matrix4() },
 };
 export const LIT = /* glsl */`
-uniform sampler2D uLM; uniform vec2 uMap; uniform vec4 uDP[4]; uniform vec3 uDC[4]; uniform vec3 uFog, uSun; uniform float uTime; uniform highp sampler2D uS0, uS1; uniform mat4 uM0, uM1;
+uniform sampler2D uLM; uniform vec2 uMap; uniform vec3 uTop; uniform vec4 uDP[4]; uniform vec3 uDC[4]; uniform vec3 uFog, uSun; uniform float uTime; uniform highp sampler2D uS0, uS1; uniform mat4 uM0, uM1;
 float h21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
   return mix(mix(h21(i), h21(i + vec2(1,0)), f.x), mix(h21(i + vec2(0,1)), h21(i + vec2(1,1)), f.x), f.y); }
 float shad(highp sampler2D m, vec3 p, float px, float bias){ if (p.x < .002 || p.y < .002 || p.x > .998 || p.y > .998) return 1.; float s = 0.; for (int i = 0; i < 4; i++) { vec2 o = vec2(i < 2 ? -.6 : .6, i == 0 || i == 2 ? -.6 : .6); s += step(p.z - bias, texture2D(m, p.xy + o * px).r); } return s * .25; }
 float sunlight(vec3 wp, vec3 n){ float k = dot(n, uSun); if (k <= 0.) return 0.; vec3 q = wp + n * .05; return k * min(shad(uS0, (uM0 * vec4(q, 1.)).xyz, 1. / 2048., .0011), shad(uS1, (uM1 * vec4(q, 1.)).xyz, 1. / 1024., .0009)); }
 vec3 lightAt(vec3 wp, vec3 n){
-  vec4 l = texture2D(uLM, clamp((wp.xz + n.xz * .3) / uMap, 0., 1.)); if (wp.y > (wp.z < 38. ? 4.82 : 4.)) l = vec4(0., 0., 0., 1.);
+  vec4 l = texture2D(uLM, clamp((wp.xz + n.xz * .3) / uMap, 0., 1.)); if (wp.y > (wp.z < uTop.x ? uTop.y : uTop.z)) l = vec4(0., 0., 0., 1.);
   vec3 c = mix(vec3(.27,.275,.29), mix(vec3(.5,.49,.48), vec3(.62,.67,.74), n.y * .5 + .5), l.a) + l.rgb * (.66 + .2 * n.y) + vec3(1.,.95,.86) * .52 * sunlight(wp, n);
   for (int i = 0; i < 4; i++) { vec3 d = uDP[i].xyz - wp; float q = length(d), f = max(0., 1. - q / uDP[i].w); c += uDC[i] * f * f * (.35 + .65 * max(0., dot(n, d / max(q, .01)))); }
   return c;
@@ -91,17 +91,24 @@ export class Gfx {
     const tex = new T.DataTexture(light, LW, LD); tex.magFilter = tex.minFilter = T.LinearFilter; tex.needsUpdate = true; if (U.uLM.value !== white) U.uLM.value.dispose(); U.uLM.value = tex;
     const pipe = new T.BufferGeometry(), n = 20, P = [], N = [], I = []; for (let i = 0; i <= n; i++) { const a = i / n * 6.28319, c = Math.cos(a), s = Math.sin(a); P.push(c, -1, s, c, 1, s, c, -1, s, c, 1, s); N.push(c, 0, s, c, 0, s, 0, -1, 0, 0, 1, 0); } P.push(0, -1, 0, 0, 1, 0); N.push(0, -1, 0, 0, 1, 0); for (let i = 0; i < n; i++) { const b = i * 4; I.push(b, b + 1, b + 5, b, b + 5, b + 4, b + 2, b + 6, n * 4 + 4, b + 3, n * 4 + 5, b + 7); }
     pipe.setAttribute('position', new T.BufferAttribute(new Float32Array(P), 3)); pipe.setAttribute('normal', new T.BufferAttribute(new Float32Array(N), 3)); pipe.setIndex(I);
-    this.addBoxes(map.boxes.filter(b => !b.cyl), this.soft(), false); this.addBoxes(map.boxes.filter(b => b.cyl), pipe, true);
+    U.uTop.value.set(...map.top); const kind = f => map.boxes.filter(b => f(b.cyl)); this.addBoxes(kind(c => !c), this.soft(), false); this.addBoxes(kind(c => c > 0 && c < 4), pipe, true); this.addBoxes(kind(c => c === 4 || c === 5), this.gable(), true); this.addBoxes(kind(c => c === 6), new T.SphereGeometry(1, 18, 12), true);
     this.shadowPass(this.sun0, this.sh0, this.cast0.map(([m, d]) => [m, d, true]), U.uM0, W / 2, 0, D / 2); this.clearFx();
   }
+  // A roof with two slopes, filling the unit cube, its ridge along x.
+  gable() {
+    const P = [], N = [], I = [], f = (n, ...p) => { const b = P.length / 3; for (const q of p) { P.push(...q); N.push(...n); } for (let i = 2; i < p.length; i++) I.push(b, b + i - 1, b + i); }, k = Math.SQRT1_2;
+    for (const s of [-1, 1]) { f([0, k, s * k], [-1, -1, s], [1, -1, s], [1, 1, 0], [-1, 1, 0]); f([s, 0, 0], [s, -1, -1], [s, -1, 1], [s, 1, 0]); } f([0, -1, 0], [-1, -1, -1], [1, -1, -1], [1, -1, 1], [-1, -1, 1]);
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(new Float32Array(P), 3)); g.setAttribute('normal', new T.BufferAttribute(new Float32Array(N), 3)); g.setIndex(I); return g;
+  }
   addBoxes(list, b, cyl) {
+    if (!list.length) return;
     const g = new T.InstancedBufferGeometry(), n = list.length, P = new Float32Array(n * 3), H = new Float32Array(n * 3), C = new Float32Array(n * 4), A = new Float32Array(n);
     g.index = b.index; g.setAttribute('position', b.attributes.position); g.setAttribute('normal', b.attributes.normal);
     list.forEach((o, i) => { P.set([(o.x0 + o.x1) / 2, (o.y0 + o.y1) / 2, (o.z0 + o.z1) / 2], i * 3); H.set([(o.x1 - o.x0) / 2, (o.y1 - o.y0) / 2, (o.z1 - o.z0) / 2], i * 3); C.set([...hex(o.col), o.mat], i * 4); A[i] = o.cyl; });
     g.setAttribute('iP', new T.InstancedBufferAttribute(P, 3)); g.setAttribute('iH', new T.InstancedBufferAttribute(H, 3)); g.setAttribute('iC', new T.InstancedBufferAttribute(C, 4)); g.setAttribute('iA', new T.InstancedBufferAttribute(A, 1)); g.instanceCount = n;
     const VS = `attribute vec3 iP, iH; attribute vec4 iC; attribute float iA; varying vec3 vW, vN; varying vec4 vC;
-      vec3 ax(vec3 p){ return iA > 2.5 ? p.xzy : iA > 1.5 ? p.yxz : p; }
-      void main(){ ${cyl ? 'vW = iP + ax(position) * iH; vN = ax(normal);' : 'float r = min(.022, min(iH.x, min(iH.y, iH.z)) * .45); vW = iP + position * (iH - r) + normal * r; vN = normalize(normal);'} vC = iC; gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.); }`;
+      vec3 ax(vec3 p){ return iA > 5.5 ? p : iA > 4.5 ? p.zyx : iA > 3.5 ? p : iA > 2.5 ? p.xzy : iA > 1.5 ? p.yxz : p; }
+      void main(){ ${cyl ? 'vW = iP + ax(position) * iH; vN = iA > 3.5 ? normalize(ax(normal) / iH) : ax(normal);' : 'float r = min(.022, min(iH.x, min(iH.y, iH.z)) * .45); vW = iP + position * (iH - r) + normal * r; vN = normalize(normal);'} vC = iC; gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.); }`;
     const m = new T.ShaderMaterial({
       uniforms: { ...U }, vertexShader: VS, side: cyl ? T.DoubleSide : T.FrontSide,
       fragmentShader: LIT + /* glsl */`
@@ -122,6 +129,7 @@ export class Gfx {
           else if (m == 10.) { c *= .9 + .2 * vn(q * 22.); }
           else if (m == 11.) { gl = .3; if (an.y > .5) c *= 1. - .13 * ln(q.x * 1.6, .02); else c *= 1. - .1 * smoothstep(.0, .06, abs(fract(q.y * 1.4) - .5) - .44); }
           else if (m == 12.) { gl = 1.; }
+          else if (m == 14.) { c *= .93 + .07 * vn(q * .9) + .08 * vn(q * vec2(34., 21.)) * near; }
           else if (m == 13.) { c *= .93 + .09 * vn(q * 14.); c = mix(c, vec3(.6), .25 * smoothstep(.55, .8, vn(q * 5.))); }
           vec3 L = shade(c, vW, n, 1.);
           if (gl > 0.) { vec3 h = normalize(v + uSun); float inside = texture2D(uLM, vW.xz / uMap).a, f = pow(1. - max(dot(n, v), 0.), 4.); L += gl * (vec3(.9,.86,.78) * pow(max(dot(n, h), 0.), 90.) * sunlight(vW, n) * 1.4 + mix(vec3(.5), vec3(.8,.88,.96), inside) * f * .45); if (m == 12.) L += vec3(.6,.72,.82) * (.1 + .12 * smoothstep(.45, .55, fract((q.x + q.y) * .35))) * (.35 + inside); }

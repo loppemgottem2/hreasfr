@@ -1,7 +1,8 @@
 // Two on-screen joysticks plus mouse and keyboard.
 // Left stick: walk, in whatever direction the camera looks. Dragging the view swings the camera, pinching or scrolling zooms. Right stick: the four limbs. Where a finger lands picks the limb (top left arm,
 // top right arm, bottom left leg, bottom right leg, middle column = both), dragging then moves it.
-// Letting go of an arm takes hold of whatever it points at. The ring fires, swings and uses.
+// Letting go of an arm takes hold of whatever it points at. The ring fires, swings and uses, and only when the
+// finger lands on it: a limb can be dragged right across it and beyond without setting it off.
 import { clamp } from './util.js';
 
 export const input = {
@@ -19,13 +20,11 @@ function bodyAt(e) {
   const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; }
   B.x = x; B.y = y;
 }
-const sides = x => (x < -0.17 ? [0] : x > 0.17 ? [1] : [0, 1]), INNER = 0.7;
+const sides = x => (x < -0.17 ? [0] : x > 0.17 ? [1] : [0, 1]), INNER = 0.7, RIM = 100 / 116; // the ring sticks out past the round part the limbs are measured by
 function padAt(p, e, first) {
-  const r = pad.getBoundingClientRect(), k = r.width / 2, x = (e.clientX - r.left - k) / k, y = (e.clientY - r.top - k) / k, l = Math.hypot(x, y), ring = l > INNER + 0.03;
-  if (first) { p.limbs = ring ? [] : sides(x).map(i => i + (y > 0.04 ? 2 : 0)); p.x0 = x; p.y0 = y; }
+  const r = pad.getBoundingClientRect(), h = r.width / 2, k = h * RIM, x = (e.clientX - r.left - h) / k, y = (e.clientY - r.top - h) / k, l = Math.hypot(x, y);
+  if (first) { p.ring = l > INNER; p.use = p.ring ? sides(x / Math.max(l, 0.01)) : []; p.limbs = p.ring ? [] : sides(x).map(i => i + (y > 0.04 ? 2 : 0)); p.x0 = x; p.y0 = y; }
   p.dx = clamp((x - p.x0) / 0.55, -1, 1); p.dy = clamp((y - p.y0) / 0.55, -1, 1); if (Math.hypot(p.dx, p.dy) > 0.14) p.moved = true;
-  // Dragging an arm out onto the ring keeps aiming and pulls the trigger. Legs ignore the ring.
-  p.use = !ring ? [] : p.limbs.length ? p.limbs.filter(i => i < 2) : sides(x / Math.max(l, 0.01)); if (p.use.length) p.fired = true;
   p.nx = clamp(x, -1, 1); p.ny = clamp(y, -1, 1); if (l > 1) { p.nx = x / l; p.ny = y / l; }
 }
 function refresh() {
@@ -45,7 +44,7 @@ export function initInput(cv) {
     for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(t, e => { up(e); refresh(); });
   };
   hold(body, e => { B = { id: e.pointerId }; bodyAt(e); }, e => { if (B && B.id === e.pointerId) bodyAt(e); }, e => { if (B && B.id === e.pointerId) B = null; });
-  hold(pad, e => { const p = {}; fingers.set(e.pointerId, p); padAt(p, e, true); }, e => { const p = fingers.get(e.pointerId); if (p) padAt(p, e); }, e => { const p = fingers.get(e.pointerId); if (!p) return; fingers.delete(e.pointerId); if (e.type === 'pointerup' && !p.fired) for (const i of p.limbs) if (i < 2) input.let[i] = true; });
+  hold(pad, e => { const p = {}; fingers.set(e.pointerId, p); padAt(p, e, true); }, e => { const p = fingers.get(e.pointerId); if (p) padAt(p, e); }, e => { const p = fingers.get(e.pointerId); if (!p) return; fingers.delete(e.pointerId); if (e.type === 'pointerup') for (const i of p.limbs) if (i < 2) input.let[i] = true; });
   hold(canvas, e => {
     if (e.pointerType === 'mouse') { if (input.locked || document.pointerLockElement) { mouseUse[e.button === 2 ? 1 : 0] = true; return; } if (document.body.classList.contains('playing')) try { const q = canvas.requestPointerLock?.(); q?.catch?.(() => {}); } catch { /* dragging still looks around */ } }
     looks.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, t: performance.now() }); pinch = spread();
