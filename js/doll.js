@@ -56,9 +56,9 @@ export const STAY = { gap: 0.191, reach: 1.586, cross: 2.043, load: -0.029, keep
 // footwork (BRAKE, SWERVE), for at least hold seconds: the foot lands out ahead of the old way (up to far) and the
 // planted leg shoves back (shove). The intended speed itself drops by acc. The body turns at turn rad/s, less the
 // faster it goes (slow), leading by at most curve and slowing for sharp turns (sharp), down to least.
-export const MOVE = { same: -2, least: 0.4, dead: 0.507, hold: 0.1798, far: 0.4491, shove: 0.0455, acc: 5.1508, turn: 4.8, slow: 1.6, curve: 0.52, sharp: 1.2 };
-export const BRAKE = { kp: 497.0819, kd: 0.0897, sp: 1951.9717, sd: 0.027, max: 480, T: 0.2333, Tv: -0.0146, fv: 0.5379, fe: 0.1053, lat: 0.1114, lv: 0.3966, le: 0.0413, lean: 0.0076, lerr: 0.2267, push: 0.006, pv: -0.037, tuck: 0.96, fd: -0.1021, ld: -0.0866, ki: 0.0408, kl: -0.019, pl: 0.0846, kp2: 0.0236, co: 0.4749 };
-export const SWERVE = { gap: 0.2186, reach: 0.9933, cross: 2.043, load: -0.029, keep: 0.3732, late: 0.2624, cut: 0.3494, wait: 0.118, hurry: 0, swing: 0.3388, fling: 0.7083 };
+export const MOVE = { same: -2, least: 0.3921, dead: 0.4988, hold: 0.0919, far: 0.4633, shove: 0.036, acc: 4.092, turn: 3.6255, slow: 2.0483, curve: 0.4527, sharp: 1.1482 };
+export const BRAKE = { kp: 390.3052, kd: 0.0897, sp: 1868.5638, sd: 0.027, max: 480, T: 0.2395, Tv: -0.0146, fv: 0.6124, fe: 0.1053, lat: 0.0914, lv: 0.4978, le: 0.0413, lean: -0.018, lerr: 0.2154, push: 0.006, pv: -0.037, tuck: 0.96, fd: -0.1021, ld: -0.0866, ki: 0.0301, kl: -0.019, pl: 0.1213, kp2: 0.0236, co: 0.4356 };
+export const SWERVE = { gap: 0.2186, reach: 0.3833, cross: 2.043, load: -0.029, keep: 0.3732, late: 0.28, cut: 0.3494, wait: 0.1029, hurry: 0, swing: 0.3388, fling: 0.7083 };
 // Keeping your feet while your limbs are busy. A leg you steer comes back to catch a fall once it tips past
 // brace, for at least hold seconds and until it is under back. Arms: how much the trunk leans and the next step
 // shifts against where they reach (ab, ao). Loads on the hands: leaning into them, stepping against them
