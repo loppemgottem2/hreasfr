@@ -399,7 +399,7 @@ export class Game {
     me.face ??= me.yaw; if (!me.doll.up || me.doll.fresh) me.face = body; let to = me.face; if (gs.length) to = Math.hypot(gx - me.x, gz - me.pz) < 0.2 ? me.face : Math.atan2(-(gx - me.x), -(gz - me.pz)); else if (this.first || me.aimT > 0) to = me.yaw; else if (mag > 0.05) to = going;
     me.face = wrapAngle(me.face + clamp(wrapAngle(to - me.face), -10 * dt, 10 * dt)); const f = fwd(me.face), off = wrapAngle(me.yaw - me.face); let dir = going, sp;
     // Changing direction it walks round in a curve, slowing down for sharp turns, instead of stepping sideways.
-    if (to === going) { const t = wrapAngle(going - body); dir = body + clamp(t, -MOVE.curve, MOVE.curve); sp = mag * lerp(0.5, 2.6, clamp(1.12 - Math.abs(t) * MOVE.sharp, 0, 1)); } else { const fr = Math.cos(wrapAngle(going - me.face)); sp = mag * (fr > 0 ? lerp(1.6, 2.6, fr) : lerp(1.6, 1.4, -fr)); }
+    if (to === going) { const t = wrapAngle(going - body); dir = body + clamp(t, -MOVE.curve, MOVE.curve); sp = mag * lerp(MOVE.least, 2.6, clamp(1.12 - Math.abs(t) * MOVE.sharp, 0, 1)); } else { const fr = Math.cos(wrapAngle(going - me.face)); sp = mag * (fr > 0 ? lerp(1.6, 2.6, fr) : lerp(1.6, 1.4, -fr)); }
     c.yaw = me.face; c.look = me.pitch * 0.8; c.turn = lerp(c.turn || 0, Math.abs(off) < 2 ? clamp(off, -1, 1) * (mag > 0.05 ? 0.4 : 0.75) : 0, 1 - Math.exp(-dt * 10)); c.wx = -Math.sin(dir) * sp; c.wz = -Math.cos(dir) * sp;
     if (tight) { me.struggle += dt * (Math.abs(input.move) + Math.abs(input.strafe) + Math.min(2, Math.abs(input.lookX) * 12) + input.arm.filter(Boolean).length * 0.4); if (me.struggle > 1.7) { me.struggle = 0; this.act('loose', {}); } } else me.struggle = Math.max(0, me.struggle - dt);
     // what the camera points at
