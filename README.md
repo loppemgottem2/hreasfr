@@ -33,6 +33,8 @@ Zombies claw with both hands, grab hold and rip pieces out, and clamp on with th
 
 **Get the app** in the menu installs the game on a phone or computer, with its own icon and no browser around it. Solo works offline once it has been opened. `sw.js` keeps the offline copy; when you add a file the game needs, add it to the list there.
 
+The Android app is `downloads/Irredeemable.apk`, built by `tools/android.sh` from `apps/android/`. It runs the newest version from the site, or its packed copy when offline, so it only needs rebuilding when the app itself changes. Updates must be signed with the same key, which is not in this repository.
+
 ## Versions
 
 **Version** in the menu switches to any earlier version. The newest one is the game itself; the others are frozen copies in `versions/`, listed in `versions.json`. Each has its own online rooms, because different versions cannot play together. To release a new version:
