@@ -41,7 +41,7 @@ export class Gfx {
     this.r.outputColorSpace = T.LinearSRGBColorSpace; this.r.autoClear = false;
     this.scene = new T.Scene(); this.cam = new T.PerspectiveCamera(72, 1, 0.04, 220);
     this.scale = Math.min(devicePixelRatio || 1, 2);
-    this.cast0 = []; this.cast1 = new Map(); this.sh0 = target(2048); this.sh1 = target(1024); U.uS0.value = this.sh0.depthTexture; U.uS1.value = this.sh1.depthTexture; this.sun0 = this.sunCam(63); this.sun1 = this.sunCam(15);
+    this.cast0 = []; this.cast1 = new Map(); this.sh0 = target(2048); this.sh1 = target(1024); U.uS0.value = this.sh0.depthTexture; U.uS1.value = this.sh1.depthTexture; this.sun0 = this.sunCam(63); this.chunks = []; this.hiders = []; this.walls = []; this.sun1 = this.sunCam(15); this.sun1.layers.set(1);
     this.sky(); this.initDecals(); this.initParticles(); this.initTracers(); this.initItems(); this.initGates(); this.initGlass();
     this.flashN = 0; this.flashes = [0, 1, 2, 3].map(() => ({ t: 0, life: 1, c: [0, 0, 0] })); this.resize();
   }
@@ -52,7 +52,31 @@ export class Gfx {
   // ---- shadows: one map of the building drawn once, one of everything that moves near the camera
   sunCam(r) { const c = new T.OrthographicCamera(-r, r, r, -r, 1, FAR); c.r = r; return c; }
   depthMat(vertexShader, uniforms = {}) { return new T.ShaderMaterial({ uniforms, vertexShader, fragmentShader: FLATD, side: T.DoubleSide }); }
-  caster(mesh, mat) { this.cast1.set(mesh, mat); }
+  caster(mesh, mat) { this.cast1.set(mesh, mat); mesh.layers.enable(1); } // layer 0 is what the camera draws, layer 1 what throws a shadow
+  // ---- leaving out what cannot be seen
+  // A box is left out only if all of it is off the screen, or all of it is behind one solid block: what one block hides
+  // from a point is convex, so if every corner is hidden everything between them is too. Nothing pops in late.
+  look(cam, focus) {
+    const f = this.fr ||= new T.Frustum(), m = this.pv ||= new T.Matrix4(), e = cam.matrixWorld.elements; f.setFromProjectionMatrix(m.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+    this.eye = [e[12], e[13], e[14]]; this.fx = focus.x; this.fz = focus.z; const E = this.eye;
+    this.walls = this.hiders.filter(b => !(E[0] > b[0] - 0.2 && E[0] < b[3] + 0.2 && E[1] > b[1] - 0.2 && E[1] < b[4] + 0.2 && E[2] > b[2] - 0.2 && E[2] < b[5] + 0.2));
+    for (const [d, b] of this.chunks) d.visible = !b || this.sees(b);
+  }
+  // Are these boxes [x0, y0, z0, x1, y1, z1], and whatever lies between them, out of the picture?
+  gone(a, b = a) {
+    for (const { normal: n, constant: c } of this.fr.planes) if (n.x * (n.x > 0 ? a[3] : a[0]) + n.y * (n.y > 0 ? a[4] : a[1]) + n.z * (n.z > 0 ? a[5] : a[2]) + c < 0 && (a === b || n.x * (n.x > 0 ? b[3] : b[0]) + n.y * (n.y > 0 ? b[4] : b[1]) + n.z * (n.z > 0 ? b[5] : b[2]) + c < 0)) return true;
+    const E = this.eye, cut = (w, x, y, z) => { // does the block stand between the eye and this point?
+      let lo = 0, hi = 1; const P = [x, y, z]; for (let i = 0; i < 3; i++) { const d = P[i] - E[i]; if (Math.abs(d) < 1e-9) { if (E[i] < w[i] || E[i] > w[i + 3]) return false; continue; } let p = (w[i] - E[i]) / d, q = (w[i + 3] - E[i]) / d; if (p > q) { const k = p; p = q; q = k; } if (p > lo) lo = p; if (q < hi) hi = q; if (lo > hi) return false; } return true; };
+    const all = (w, o) => { for (let i = 0; i < 8; i++) if (!cut(w, o[i & 1 ? 3 : 0], o[i & 2 ? 4 : 1], o[i & 4 ? 5 : 2])) return false; return true; };
+    for (const w of this.walls) if (all(w, a) && (a === b || all(w, b))) return true;
+    return false;
+  }
+  sees(b) { return !this.gone(b); }
+  // Its shadow, from where it stands down to the ground, in the picture and near enough to be drawn at all?
+  casts(b) {
+    const h = Math.max(0, b[4]) / SUN.y, x = -SUN.x * h, z = -SUN.z * h, r = this.sun1.r * 1.5 + 4; if (b[0] > this.fx + r || b[3] < this.fx - r || b[2] > this.fz + r || b[5] < this.fz - r) return false;
+    return !this.gone([b[0] - 0.1, b[1], b[2] - 0.1, b[3] + 0.1, b[4], b[5] + 0.1], [b[0] + x - 0.1, 0, b[2] + z - 0.1, b[3] + x + 0.1, 0.1, b[5] + z + 0.1]);
+  }
   uncast(mesh) { const m = this.cast1.get(mesh); if (m) this.retire(m); this.cast1.delete(mesh); }
   // The last material of a kind takes its compiled program with it, and compiling it again freezes the game for a
   // moment. So one of each kind is kept.
@@ -84,7 +108,9 @@ export class Gfx {
     const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(new Float32Array(P), 3)); g.setAttribute('normal', new T.BufferAttribute(new Float32Array(N), 3)); g.setIndex(I); return g;
   }
   level(map, light, LW, LD) {
-    for (const [m, d] of this.cast0) { this.scene.remove(m); m.geometry.dispose(); } this.cast0 = [];
+    for (const [m, d] of this.cast0) { this.scene.remove(m); m.geometry.dispose(); } this.cast0 = []; this.chunks = [];
+    // blocks big enough to hide something, a hair smaller than they are for their rounded edges
+    this.hiders = map.boxes.filter(b => !b.cyl).map(b => [b.x0, b.y0, b.z0, b.x1, b.y1, b.z1].map((v, i) => v + (i < 3 ? 1 : -1) * Math.min(0.025, (i % 3 === 0 ? b.x1 - b.x0 : i % 3 === 1 ? b.y1 - b.y0 : b.z1 - b.z0) * 0.45))).filter(b => { const d = [b[3] - b[0], b[4] - b[1], b[5] - b[2]].sort((p, q) => q - p); return d[0] > 1.2 && d[1] > 1; });
     const tex = new T.DataTexture(light, LW, LD); tex.magFilter = tex.minFilter = T.LinearFilter; tex.needsUpdate = true; if (U.uLM.value !== white) U.uLM.value.dispose(); U.uLM.value = tex;
     const pipe = new T.BufferGeometry(), n = 20, P = [], N = [], I = []; for (let i = 0; i <= n; i++) { const a = i / n * 6.28319, c = Math.cos(a), s = Math.sin(a); P.push(c, -1, s, c, 1, s, c, -1, s, c, 1, s); N.push(c, 0, s, c, 0, s, 0, -1, 0, 0, 1, 0); } P.push(0, -1, 0, 0, 1, 0); N.push(0, -1, 0, 0, 1, 0); for (let i = 0; i < n; i++) { const b = i * 4; I.push(b, b + 1, b + 5, b, b + 5, b + 4, b + 2, b + 6, n * 4 + 4, b + 3, n * 4 + 5, b + 7); }
     pipe.setAttribute('position', new T.BufferAttribute(new Float32Array(P), 3)); pipe.setAttribute('normal', new T.BufferAttribute(new Float32Array(N), 3)); pipe.setIndex(I);
@@ -97,8 +123,12 @@ export class Gfx {
     for (const s of [-1, 1]) { f([0, k, s * k], [-1, -1, s], [1, -1, s], [1, 1, 0], [-1, 1, 0]); f([s, 0, 0], [s, -1, -1], [s, -1, 1], [s, 1, 0]); } f([0, -1, 0], [-1, -1, -1], [1, -1, -1], [1, -1, 1], [-1, -1, 1]);
     const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(new Float32Array(P), 3)); g.setAttribute('normal', new T.BufferAttribute(new Float32Array(N), 3)); g.setIndex(I); return g;
   }
+  // The building is drawn in squares, so those out of view can be left out. Very long pieces are always drawn.
   addBoxes(list, b, cyl) {
-    if (!list.length) return;
+    const S = 10, at = new Map(); for (const o of list) { const k = o.x1 - o.x0 > S || o.z1 - o.z0 > S ? 'long' : Math.floor((o.x0 + o.x1) / 2 / S) + ',' + Math.floor((o.z0 + o.z1) / 2 / S); if (!at.has(k)) at.set(k, []); at.get(k).push(o); }
+    for (const [k, l] of at) this.addSquare(l, b, cyl, k === 'long' ? null : [['x0', 0], ['y0', 1], ['z0', 2], ['x1', 3], ['y1', 4], ['z1', 5]].map(([f, i]) => l.reduce((a, o) => i < 3 ? Math.min(a, o[f]) : Math.max(a, o[f]), i < 3 ? 1e9 : -1e9)));
+  }
+  addSquare(list, b, cyl, box) {
     const g = new T.InstancedBufferGeometry(), n = list.length, P = new Float32Array(n * 3), H = new Float32Array(n * 3), C = new Float32Array(n * 4), A = new Float32Array(n);
     g.index = b.index; g.setAttribute('position', b.attributes.position); g.setAttribute('normal', b.attributes.normal);
     list.forEach((o, i) => { P.set([(o.x0 + o.x1) / 2, (o.y0 + o.y1) / 2, (o.z0 + o.z1) / 2], i * 3); H.set([(o.x1 - o.x0) / 2, (o.y1 - o.y0) / 2, (o.z1 - o.z0) / 2], i * 3); C.set([...hex(o.col), o.mat], i * 4); A[i] = o.cyl; });
@@ -133,7 +163,7 @@ export class Gfx {
           gl_FragColor = vec4(fogged(L, vW), 1.);
         }`,
     });
-    const mesh = new T.Mesh(g, m); mesh.frustumCulled = false; this.scene.add(mesh); const dm = kept ? kept[1] : this.depthMat(VS); this.boxMats[+cyl] = [m, dm]; this.cast0.push([mesh, dm]);
+    const mesh = new T.Mesh(g, m); mesh.frustumCulled = false; this.scene.add(mesh); this.chunks.push([mesh, box]); const dm = kept ? kept[1] : this.depthMat(VS); this.boxMats[+cyl] = [m, dm]; this.cast0.push([mesh, dm]);
   }
 
   // ---- small lit things: items, doors, boards
@@ -303,7 +333,7 @@ export class Gfx {
   }
   // extra: [mesh, drawn?] pairs that also throw shadows this frame
   render(focus) {
-    const c = focus || this.cam.position; this.shadowPass(this.sun1, this.sh1, [...this.cast1].map(([m, d]) => [m, d, m.visible && m.count !== 0]), U.uM1, c.x, 0, c.z);
+    const c = focus || this.cam.position; this.shadowPass(this.sun1, this.sh1, [...this.cast1].map(([m, d]) => [m, d, m.visible && m.count !== 0 && !!(m.layers.mask & 2)]), U.uM1, c.x, 0, c.z);
     this.r.clear(); this.r.render(this.scene, this.cam);
   }
 }

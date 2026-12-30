@@ -129,6 +129,8 @@ export class Char {
     this.mesh.frustumCulled = false; scene.add(this.mesh); this.gfx = gfx; gfx?.caster(this.mesh, gfx.depthMat(VERT, { uB: this.u.uB }));
   }
   dispose() { this.gfx?.uncast(this.mesh); this.scene.remove(this.mesh); this.gfx ? this.gfx.retire(this.mesh.material) : this.mesh.material.dispose(); }
+  // The box all of it is in, with every limb wherever it points.
+  box() { const o = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9]; this.mats.forEach((m, i) => { const e = m.elements, r = (i < 2 ? 0.42 : 0.72) * Math.hypot(e[0], e[1], e[2]); for (let k = 0; k < 3; k++) { o[k] = Math.min(o[k], e[12 + k] - r); o[k + 3] = Math.max(o[k + 3], e[12 + k] + r); } }); o[1] = Math.max(0, o[1]); return o; }
   // mark: [part, kind, x, y, z, radius, ax, ay, az] measured on that part
   mark(m) {
     // Chewing on the same spot makes one bite bigger instead of adding another.
