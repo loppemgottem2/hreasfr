@@ -18,7 +18,7 @@ const v = new T.Vector3(), q = new T.Quaternion(), UP = new T.Vector3(0, 1, 0);
 export class World {
   constructor(map) {
     this.map = map; this.gates = map.gates; this.stamp = 0; this.acc = 0;
-    const w = this.w = new R.World({ x: 0, y: -9.8, z: 0 }); w.timestep = DT; w.numSolverIterations = 8;
+    const w = this.w = new R.World({ x: 0, y: -9.8, z: 0 }); w.timestep = DT; w.numSolverIterations = 8; w.numInternalPgsIterations = 4;
     this.solids = map.boxes.filter(b => b.solid); this.cells = Array.from({ length: GW * GD }, () => []); this.gcells = Array.from({ length: GW * GD }, () => []);
     const fixed = (x0, y0, z0, x1, y1, z1, cyl) => {
       const s = [(x1 - x0) / 2, (y1 - y0) / 2, (z1 - z0) / 2], d = cyl === 1 ? R.ColliderDesc.cylinder(s[1], s[0]) : cyl === 2 ? R.ColliderDesc.cylinder(s[0], s[1]).setRotation(q.setFromAxisAngle(v.set(0, 0, 1), Math.PI / 2)) : cyl === 3 ? R.ColliderDesc.cylinder(s[2], s[0]).setRotation(q.setFromAxisAngle(v.set(1, 0, 0), Math.PI / 2)) : R.ColliderDesc.cuboid(...s);
