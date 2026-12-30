@@ -49,7 +49,7 @@ let last = performance.now();
 function step(now) {
   const gap = now - last; last = now;
   if (gap > 9000 && game.playing && game.net.mode === 'host') { game.hostPid = 0; game.onLost(game.net.room); } // woke up after others moved on
-  const dt = gap / 1000; if (dt <= 0) return; game.gfx.pace(dt); game.tick(dt);
+  const dt = gap / 1000; if (dt <= 0) return; game.tick(dt);
 }
 const loop = () => { requestAnimationFrame(loop); step(performance.now()); };
 requestAnimationFrame(loop);

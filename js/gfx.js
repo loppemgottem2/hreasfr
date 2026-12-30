@@ -40,7 +40,7 @@ export class Gfx {
     this.r = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.r.outputColorSpace = T.LinearSRGBColorSpace; this.r.autoClear = false;
     this.scene = new T.Scene(); this.cam = new T.PerspectiveCamera(72, 1, 0.04, 220);
-    this.scale = Math.min(devicePixelRatio || 1, 2); this.slow = 0;
+    this.scale = Math.min(devicePixelRatio || 1, 2);
     this.cast0 = []; this.cast1 = new Map(); this.sh0 = target(2048); this.sh1 = target(1024); U.uS0.value = this.sh0.depthTexture; U.uS1.value = this.sh1.depthTexture; this.sun0 = this.sunCam(63); this.sun1 = this.sunCam(15);
     this.sky(); this.initDecals(); this.initParticles(); this.initTracers(); this.initItems(); this.initGates(); this.initGlass();
     this.flashN = 0; this.flashes = [0, 1, 2, 3].map(() => ({ t: 0, life: 1, c: [0, 0, 0] })); this.resize();
@@ -49,12 +49,6 @@ export class Gfx {
     const w = innerWidth, h = innerHeight; this.r.setPixelRatio(this.scale); this.r.setSize(w, h, false);
     this.cam.aspect = w / h; this.cam.updateProjectionMatrix();
   }
-  // Drops the resolution when a device cannot keep up.
-  pace(dt) {
-    this.slow = this.slow * 0.97 + (dt > 1 / 32 ? 0.03 : 0);
-    if (this.slow > 0.72 && this.scale > 0.8) { this.scale = Math.max(0.75, this.scale * 0.8); this.slow = 0; this.resize(); }
-  }
-
   // ---- shadows: one map of the building drawn once, one of everything that moves near the camera
   sunCam(r) { const c = new T.OrthographicCamera(-r, r, r, -r, 1, FAR); c.r = r; return c; }
   depthMat(vertexShader, uniforms = {}) { return new T.ShaderMaterial({ uniforms, vertexShader, fragmentShader: FLATD, side: T.DoubleSide }); }
@@ -309,7 +303,7 @@ export class Gfx {
   }
   // extra: [mesh, drawn?] pairs that also throw shadows this frame
   render(focus) {
-    const c = focus || this.cam.position; this.shadowPass(this.sun1, this.sh1, [...this.cast1].map(([m, d]) => [m, d, m.visible && m.count !== 0 && !m.far]), U.uM1, c.x, 0, c.z);
+    const c = focus || this.cam.position; this.shadowPass(this.sun1, this.sh1, [...this.cast1].map(([m, d]) => [m, d, m.visible && m.count !== 0]), U.uM1, c.x, 0, c.z);
     this.r.clear(); this.r.render(this.scene, this.cam);
   }
 }

@@ -4,7 +4,7 @@ import { MAPS, RESIST, M, W, D } from './map.js';
 import { World, gateBlocked, plankCount, boardBox, DT, R } from './world.js';
 import { Gfx, T, U } from './gfx.js';
 import { Char, MK, HAND_Z, paintPlayer, paintZombie, cleanLook } from './body.js';
-import { Doll, LEG, HOOKS, BAL } from './doll.js';
+import { Doll, LEG, HOOKS, BAL, MOVE } from './doll.js';
 import { DEF, GUNS, MELEE, FIST, KICK, HEAL, NAMES } from './items.js';
 import { input, readInput, endInput } from './input.js';
 import { play, ear } from './audio.js';
@@ -19,11 +19,14 @@ const fwd = (yaw, pitch = 0) => V(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pit
 const turned = (yaw, pitch) => new T.Quaternion().setFromEuler(new T.Euler(pitch, yaw, 0, 'YXZ'));
 // What can hold on: two hands, and a zombie's mouth.
 // The camera circles you at a distance you choose. Closer than NEAR it slips inside your head.
-const FAR_ = 8, NEAR = 0.9, CURVE = 0.5;
+const FAR_ = 8, NEAR = 0.9;
 // Friction of a dragged thing: heavy ones are tipped on an edge, so they slide about as easily as light ones.
 const grit = o => Math.min(BAL.fric, BAL.edge / (o.d.mass * 9.8));
 // Small light things are lifted and carried in front instead of dragged.
 const carry = o => o.d.mass < 6.5 && o.d.half[1] < 0.3;
+// How far the limb stick takes an arm, in radians: outward, across the chest (club: with something to swing), up, down;
+// and the furthest round from where the body faces, outward (wide) and across (far).
+const ARM = { out: 1.05, in: 1.25, club: 1.5, up: 1.45, down: 1.45, wide: 1.8, far: 1.7 };
 const HOLDS = [0, 1, 2], MOUTH = [0, -0.06, -0.135];
 const xyz = v => ({ x: v.x, y: v.y, z: v.z }), nums = (a, n) => Array.isArray(a) && a.length === n && a.every(Number.isFinite), alive = o => o.alive;
 const t0 = V(), t1 = V(), t2 = V(), t3 = V(), q0 = new T.Quaternion(), S1 = V(1, 1, 1);
@@ -396,7 +399,7 @@ export class Game {
     me.face ??= me.yaw; if (!me.doll.up || me.doll.fresh) me.face = body; let to = me.face; if (gs.length) to = Math.hypot(gx - me.x, gz - me.pz) < 0.2 ? me.face : Math.atan2(-(gx - me.x), -(gz - me.pz)); else if (this.first || me.aimT > 0) to = me.yaw; else if (mag > 0.05) to = going;
     me.face = wrapAngle(me.face + clamp(wrapAngle(to - me.face), -10 * dt, 10 * dt)); const f = fwd(me.face), off = wrapAngle(me.yaw - me.face); let dir = going, sp;
     // Changing direction it walks round in a curve, slowing down for sharp turns, instead of stepping sideways.
-    if (to === going) { const t = wrapAngle(going - body); dir = body + clamp(t, -CURVE, CURVE); sp = mag * lerp(0.5, 2.6, clamp(1.12 - Math.abs(t) * 0.8, 0, 1)); } else { const fr = Math.cos(wrapAngle(going - me.face)); sp = mag * (fr > 0 ? lerp(1.6, 2.6, fr) : lerp(1.6, 1.4, -fr)); }
+    if (to === going) { const t = wrapAngle(going - body); dir = body + clamp(t, -MOVE.curve, MOVE.curve); sp = mag * lerp(0.5, 2.6, clamp(1.12 - Math.abs(t) * MOVE.sharp, 0, 1)); } else { const fr = Math.cos(wrapAngle(going - me.face)); sp = mag * (fr > 0 ? lerp(1.6, 2.6, fr) : lerp(1.6, 1.4, -fr)); }
     c.yaw = me.face; c.look = me.pitch * 0.8; c.turn = lerp(c.turn || 0, Math.abs(off) < 2 ? clamp(off, -1, 1) * (mag > 0.05 ? 0.4 : 0.75) : 0, 1 - Math.exp(-dt * 10)); c.wx = -Math.sin(dir) * sp; c.wz = -Math.cos(dir) * sp;
     if (tight) { me.struggle += dt * (Math.abs(input.move) + Math.abs(input.strafe) + Math.min(2, Math.abs(input.lookX) * 12) + input.arm.filter(Boolean).length * 0.4); if (me.struggle > 1.7) { me.struggle = 0; this.act('loose', {}); } } else me.struggle = Math.max(0, me.struggle - dt);
     // what the camera points at
@@ -417,7 +420,12 @@ export class Game {
     const a = me.arms[i], st = input.arm[i], gun = held && GUNS[held.kind], weapon = held && (gun || MELEE[held.kind]), g = this.grip(me.key, i);
     a.cool = Math.max(0, a.cool - dt); a.reach = Math.max(0, a.reach - dt); a.kick *= Math.exp(-dt * 9); a.busy = false;
     const S = t0.copy(me.ch.world(2 + i, [0, 0, 0])), to = a.reach > 0 && a.target ? a.target : aim, d = t1.copy(to).sub(S), turn = wrapAngle(Math.atan2(-d.x, -d.z) - me.face), behind = !(a.reach > 0) && Math.abs(turn) > 1.9, ay = me.face + (behind ? 0 : clamp(turn, -1.5, 1.5)), ap = behind ? -0.25 : Math.atan2(d.y, Math.hypot(d.x, d.z)); let ty, tp, k = 240, dm = 15, max = 95, soft = 0;
-    if (st) { const r = held && MELEE[held.kind] ? 1.9 : 1.5; ty = ay - st.x * r; tp = ap + st.y * r; if (r > 1.5) { k = 480; dm = 18; max = 170; } }
+    if (st) {
+      // The stick takes an arm all the way up and down but not over the top, where it would flip and point backwards,
+      // and less far to the sides, so it is not wrung round the back.
+      const club = held && MELEE[held.kind], o = -st.x * a.side; ty = ay + a.side * o * (o < 0 ? ARM.out : club ? ARM.club : ARM.in); tp = clamp(ap + st.y * (club ? 1.9 : 1.5), -ARM.down, ARM.up); ty = me.face + a.side * clamp(wrapAngle(ty - me.face) * a.side, -ARM.wide, ARM.far);
+      if (club) { k = 480; dm = 18; max = 170; }
+    }
     else if (a.reach > 0 || a.sw) { ty = ay; tp = ap; }
     else if (gun) { ty = ay; tp = ap; k = 380; dm = 21; max = 130; } else if (held && MELEE[held.kind] && held.kind !== 'plank') { soft = 1; ty = me.face - a.side * 0.05; tp = -0.55 + (behind ? 0 : me.pitch * 0.4); } else if (held) { soft = 1; ty = me.face + a.side * 0.1; tp = -0.5; k = 130; }
     else if (g && (g.t === 'o' || g.t === 'c')) { ty = me.face; tp = clamp((g.t === 'o' ? BAL.po : BAL.pc) + me.pitch * 0.5, -1.2, 0.7); k = BAL.ak; if (g.t === 'o' && carry(this.mover(g.id))) { tp = -0.45 + me.pitch * 0.3; k = 130; } }
@@ -742,7 +750,7 @@ export class Game {
     }
     for (const a of this.world.gates) if (a.planks && seen(t0.set(a.x, 1.2, a.z), 1.6)) for (let i = 0; i < 4; i++) if (a.planks >> i & 1) { const b = boardBox(a, i), tilt = Math.sin(a.id * 7.1 + i * 3.3) * 0.045; solid.compose(t0.set(b[0], b[1], b[2]), q.setFromEuler(e.set(a.ax ? tilt : 0, 0, a.ax ? 0 : tilt)), t1.set(b[3] * 2, 0.2, b[5] * 2)); g.slab(solid, i % 2 ? 0xb9854f : 0xc6935c, gl === a.id && (gq < 0 || gq === i)); }
     g.endItems(); g.panes(this.world.gates);
-    for (const c of this.chars()) { const m = c.ch.mesh; if (!c.alive && !c.still && !c.doll) continue; const near = seen(c.ch.c, 1.2) && c.ch.c.distanceToSquared(cam.position) < 8100; m.layers.mask = near ? 1 : 0; m.far = c.ch.c.distanceToSquared((this.viewed || this.me).ch.c) > 600; c.ch.u.uHide.value = this.playing && c === this.viewed && (this.gap || 0) < 0.45 ? 1 : 0; c.ch.u.uGlow.value = hz.has(c) ? 0.14 : 0; if (near) { const p = c.ch.c; sh.push([p.x, p.z, 0.95, this.world.low(p.x, p.z)]); } }
+    for (const c of this.chars()) { const m = c.ch.mesh; if (!c.alive && !c.still && !c.doll) continue; const near = seen(c.ch.c, 1.2) && c.ch.c.distanceToSquared(cam.position) < 8100; m.layers.mask = near ? 1 : 0; c.ch.u.uHide.value = this.playing && c === this.viewed && (this.gap || 0) < 0.45 ? 1 : 0; c.ch.u.uGlow.value = hz.has(c) ? 0.14 : 0; if (near) { const p = c.ch.c; sh.push([p.x, p.z, 0.95, this.world.low(p.x, p.z)]); } }
     g.shadows(sh);
     this.dots.forEach((m, i) => { const o = this.playing && this.me.alive && this.heldBy(this.me.key, i); m.visible = false; if (!o || !GUNS[o.kind]) return; const d = this.bore(this.me, i), s = this.handPos(this.me, i, V(0, o.d.muzzle[1] - o.d.grip[1], -0.02)), w = this.world.ray(s.x, s.y, s.z, d.x, d.y, d.z, 45); let t = w ? w.t : 45; for (const z of this.zoms) if (z.alive) { const h = z.ch.ray(s, d, t); if (h) t = h.t; } if (t < 0.6) return; s.addScaledVector(d, t - 0.02); m.position.copy(s); m.scale.setScalar(0.0032 * s.distanceTo(cam.position) + 0.004); m.visible = true; });
     g.update(dt); g.render(this.viewed?.ch.c || this.me.ch.c);
