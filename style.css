@@ -45,21 +45,21 @@ fieldset .dye[aria-pressed=true] { box-shadow: 0 0 0 3px var(--dark), 0 0 0 6px 
 #server { left: 50%; transform: translateX(-50%); line-height: 32px; margin-top: 6px; padding: 0 12px; border-radius: 9px; background: #1b1214a6; font-size: 14px; white-space: nowrap; }
 .stick { position: absolute; width: var(--stick); height: var(--stick); bottom: max(18px, env(safe-area-inset-bottom)); pointer-events: auto; touch-action: none; border-radius: 50%; opacity: .82; cursor: pointer; }
 #body { left: max(18px, env(safe-area-inset-left)); }
-#arms { right: max(18px, env(safe-area-inset-right)); width: calc(var(--stick) * 1.42); height: calc(var(--stick) * 1.42); }
+#arms { right: max(18px, env(safe-area-inset-right)); width: calc(var(--stick) * 1.22); height: calc(var(--stick) * 1.22); }
 .stick svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .disc { fill: #1b121480; stroke: #fff4e266; stroke-width: 2; }
 .tick { fill: #fff4e299; } .zone { fill: #fff4e214; } .zone.on { fill: #f2b05e80; } .limb { fill: #fff4e2bb; stroke: #fff4e2bb; stroke-width: 7; stroke-linecap: round; }
-.ring { fill: none; stroke: #c8402ca6; stroke-width: 42; } .ring.on { stroke: var(--sun); }
+.ring { fill: none; stroke: #c8402ca6; stroke-width: 30; } .ring.on { stroke: var(--sun); }
 .stick text { fill: #fff4e2aa; font: 700 20px Rubik, sans-serif; text-anchor: middle; }
 .stick i { position: absolute; border-radius: 50%; background: var(--ink); pointer-events: none; box-shadow: 0 3px 10px #0006; }
-#bodyNub { width: 40%; height: 40%; left: 30%; top: 30%; } #armNub { width: 20.7%; height: 20.7%; left: 39.65%; top: 39.65%; opacity: .92; }
+#bodyNub { width: 40%; height: 40%; left: 30%; top: 30%; } #armNub { width: 24%; height: 24%; left: 38%; top: 38%; opacity: .92; }
 .stick.on { opacity: 1; }
-#drops { position: absolute; right: max(18px, env(safe-area-inset-right)); bottom: calc(max(18px, env(safe-area-inset-bottom)) + var(--stick) * 1.42 + 10px); display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; max-width: calc(100vw - 32px); }
+#drops { position: absolute; right: max(18px, env(safe-area-inset-right)); bottom: calc(max(18px, env(safe-area-inset-bottom)) + var(--stick) * 1.22 + 10px); display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; max-width: calc(100vw - 32px); }
 #drops button { font-variant-numeric: tabular-nums; }
-#grab { position: absolute; right: calc(max(18px, env(safe-area-inset-right)) + var(--stick) * 1.42 + 12px); bottom: calc(max(18px, env(safe-area-inset-bottom)) + 8px); width: 74px; height: 74px; border-radius: 50%; font-weight: 700; }
+#grab { position: absolute; right: calc(max(18px, env(safe-area-inset-right)) + var(--stick) * 1.22 + 12px); bottom: calc(max(18px, env(safe-area-inset-bottom)) + 8px); width: 74px; height: 74px; border-radius: 50%; font-weight: 700; }
 #cross { position: absolute; left: 50%; top: 50%; width: 5px; height: 5px; margin: -2.5px; border-radius: 50%; background: #fff4e2d0; box-shadow: 0 0 0 1.5px #0009; }
 .locked .stick { opacity: .4; pointer-events: none; }
-@media (max-width: 620px) and (orientation: portrait) { #grab { right: max(18px, env(safe-area-inset-right)); bottom: calc(max(18px, env(safe-area-inset-bottom)) + var(--stick) * 1.42 + 12px); } #drops { bottom: calc(max(18px, env(safe-area-inset-bottom)) + var(--stick) * 1.42 + 98px); } }
+@media (max-width: 620px) and (orientation: portrait) { #grab { right: max(18px, env(safe-area-inset-right)); bottom: calc(max(18px, env(safe-area-inset-bottom)) + var(--stick) * 1.22 + 12px); } #drops { bottom: calc(max(18px, env(safe-area-inset-bottom)) + var(--stick) * 1.22 + 98px); } }
 .dead .stick, .dead #cross, .dead #drops, .dead #grab, .locked #grab { display: none; }
 #fade { position: fixed; inset: 0; background: #0d0809; opacity: 0; pointer-events: none; transition: opacity 1.6s; } #fade.on { opacity: 1; }
 #win { position: fixed; inset: 0; display: grid; place-items: center; pointer-events: none; text-align: center; padding: 20px; font: 400 clamp(36px, 9vw, 96px)/1 "Bowlby One", Rubik, sans-serif; text-shadow: 0 4px 0 var(--red), 0 6px 30px #000; } #win strong { font-weight: 400; }

@@ -20,9 +20,9 @@ function bodyAt(e) {
   const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; }
   B.x = x; B.y = y;
 }
-const sides = x => (x < -0.17 ? [0] : x > 0.17 ? [1] : [0, 1]), INNER = 0.7, RIM = 100 / 116; // the ring sticks out past the round part the limbs are measured by
+const sides = x => (x < -0.17 ? [0] : x > 0.17 ? [1] : [0, 1]), INNER = 0.7;
 function padAt(p, e, first) {
-  const r = pad.getBoundingClientRect(), h = r.width / 2, k = h * RIM, x = (e.clientX - r.left - h) / k, y = (e.clientY - r.top - h) / k, l = Math.hypot(x, y);
+  const r = pad.getBoundingClientRect(), k = r.width / 2, x = (e.clientX - r.left - k) / k, y = (e.clientY - r.top - k) / k, l = Math.hypot(x, y);
   if (first) { p.ring = l > INNER; p.use = p.ring ? sides(x / Math.max(l, 0.01)) : []; p.limbs = p.ring ? [] : sides(x).map(i => i + (y > 0.04 ? 2 : 0)); p.x0 = x; p.y0 = y; }
   p.dx = clamp((x - p.x0) / 0.55, -1, 1); p.dy = clamp((y - p.y0) / 0.55, -1, 1); if (Math.hypot(p.dx, p.dy) > 0.14) p.moved = true;
   p.nx = clamp(x, -1, 1); p.ny = clamp(y, -1, 1); if (l > 1) { p.nx = x / l; p.ny = y / l; }
