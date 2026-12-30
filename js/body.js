@@ -303,7 +303,7 @@ export function paintPlayer(lk) {
   dress(S, R, lk.fit, DYES[lk.top], LEGDYES[lk.legs], tone, lk.shoe); shoes(S, R, lk.shoe, tone); S.both(c => hands(c, tone)); S.on(0, c => { eyes(c, 0.054, 0.042, 0.0205); mouth(c, css(mix(tone, -0.72))); }); weave(S.c, S.e, R, 7); return texOf(S.e);
 }
 export function paintZombie(seed) {
-  const R = rng(seed * 991 + 5), tone = R.pick([0xb7d79a, 0xa9d8b0, 0xc3dca0, 0x9fd2a8, 0xb0d6a4]), S = sheet(tone), { on, both } = S, dirt = css(mix(tone, -0.2)), dark = css(mix(tone, -0.38)), kind = [0, 9, 6, 3, 9, 5, 1, 4][(seed * 5 + 3) % 8];
+  const R = rng(seed * 991 + 5), tone = R.pick([0xb7d79a, 0xa9d8b0, 0xc3dca0, 0x9fd2a8, 0xb0d6a4]), S = sheet(tone), { on, both } = S, dirt = css(mix(tone, -0.2)), dark = css(mix(tone, -0.38)), kind = [9, 1, 1, 9, 0, 0, 9, 9][seed % 8] /* half go barefoot, the rest wear brown or black shoes */;
   dress(S, R, seed % 8, mix(R.pick([0xe4e0d6, 0x7d8791, 0x4a6584, 0x7a3f3a, 0x5d7458, 0xa08c62]), -0.14), mix(R.pick(LEGDYES), -0.1), tone, kind); shoes(S, R, kind, tone);
   both(c => {
     hands(c, tone);
