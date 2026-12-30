@@ -12,7 +12,7 @@ look = look ? cleanLook(look) : randomLook();
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(look)); } catch { /* private window */ } };
 
 let game; await R.init();
-try { game = new Game($('view')); } catch (e) { console.error(e); $('nogl').hidden = false; throw e; }
+try { game = new Game($('view')); } catch (e) { console.error(e); $('nogl').hidden = false; $('loading').remove(); throw e; }
 initInput($('view'));
 
 const css = h => '#' + h.toString(16).padStart(6, '0');
@@ -53,6 +53,8 @@ function step(now) {
 }
 const loop = () => { requestAnimationFrame(loop); step(performance.now()); };
 requestAnimationFrame(loop);
+// The menu is uncovered once it has been drawn, not before.
+requestAnimationFrame(() => requestAnimationFrame(() => { $('loading').classList.add('off'); setTimeout(() => $('loading').remove(), 500); }));
 // Browsers pause drawing in background tabs; a worker keeps a hosted game alive for the others.
 try { const w = new Worker(URL.createObjectURL(new Blob(['let t;onmessage=e=>{clearInterval(t);if(e.data)t=setInterval(()=>postMessage(0),33)}']))); document.addEventListener('visibilitychange', () => w.postMessage(document.hidden)); w.onmessage = () => { if (document.hidden && game.playing && game.net.mode !== 'solo') step(performance.now()); }; } catch { /* no workers: host tab must stay visible */ }
 if (new URLSearchParams(location.search).has('debug')) window.game = game;

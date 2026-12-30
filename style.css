@@ -32,7 +32,7 @@ fieldset .dye[aria-pressed=true] { box-shadow: 0 0 0 3px var(--dark), 0 0 0 6px 
   .go { grid-template-columns: 2fr 1fr 1fr; } #play { grid-column: auto; min-height: 52px; font-size: 16px; padding: 0 6px; } .go button { padding: 0 4px; }
 }
 @media (max-height: 480px) and (orientation: landscape) {
-  #menu { grid-template-columns: 1fr minmax(320px, 48%); } #menu header p { margin-top: 6px; font-size: 14px; }
+  #menu { grid-template-columns: 1fr minmax(320px, 48%); } #menu header p { margin-top: 6px; font-size: 14px; } #loading { font-size: 14px; }
   #wardrobe { padding-block: 8px max(8px, env(safe-area-inset-bottom)); gap: 6px; }
   .go { grid-template-columns: 2fr 1fr 1fr; } #play { grid-column: auto; min-height: 46px; font-size: 16px; }
 }
@@ -62,6 +62,8 @@ fieldset .dye[aria-pressed=true] { box-shadow: 0 0 0 3px var(--dark), 0 0 0 6px 
 @media (max-width: 620px) and (orientation: portrait) { #grab { right: max(18px, env(safe-area-inset-right)); bottom: calc(max(18px, env(safe-area-inset-bottom)) + var(--stick) * 1.22 + 12px); } #drops { bottom: calc(max(18px, env(safe-area-inset-bottom)) + var(--stick) * 1.22 + 98px); } }
 .dead .stick, .dead #cross, .dead #drops, .dead #grab, .locked #grab { display: none; }
 #fade { position: fixed; inset: 0; background: #0d0809; opacity: 0; pointer-events: none; transition: opacity 1.6s; } #fade.on { opacity: 1; }
+/* Covers everything until the menu has been drawn once. The text is that of the line under the title. */
+#loading { position: fixed; inset: 0; z-index: 50; display: grid; place-content: center; text-align: center; padding: 24px; background: #0d0809; font-weight: 500; text-shadow: 0 1px 6px #000c; transition: opacity .35s; } #loading.off { opacity: 0; pointer-events: none; }
 #win { position: fixed; inset: 0; display: grid; place-items: center; pointer-events: none; text-align: center; padding: 20px; font: 400 clamp(36px, 9vw, 96px)/1 "Bowlby One", Rubik, sans-serif; text-shadow: 0 4px 0 var(--red), 0 6px 30px #000; } #win strong { font-weight: 400; }
 /* The name of the map as you arrive: comes up out of a blur, holds, and drifts away. */
 #place { position: fixed; left: 0; right: 0; top: 30%; text-align: center; pointer-events: none; opacity: 0; font: 500 clamp(30px, 7vw, 72px)/1.1 Rubik, sans-serif; color: var(--ink); text-shadow: 0 1px 6px #000c, 0 4px 40px #000a; }
@@ -73,4 +75,4 @@ dialog { border: 0; border-radius: 16px; background: #3a282b; color: var(--ink);
 dialog h2 { margin: 0 0 6px; font: 400 26px/1.1 "Bowlby One", Rubik, sans-serif; } dialog h3 { margin: 12px 0 6px; color: var(--sun); font-size: 16px; }
 .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 4px 28px; } dl { margin: 0; } dt { font-weight: 700; } dd { margin: 0 0 8px; }
 #helpClose { background: var(--red); width: 100%; }
-@media (prefers-reduced-motion: reduce) { @keyframes arrive { 0%, 100% { opacity: 0; } 24%, 48% { opacity: 1; } } #fade, #toast { transition: none; } }
+@media (prefers-reduced-motion: reduce) { @keyframes arrive { 0%, 100% { opacity: 0; } 24%, 48% { opacity: 1; } } #fade, #toast, #loading { transition: none; } }
