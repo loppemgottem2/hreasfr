@@ -1,6 +1,6 @@
 # Irredeemable
 
-A 3D zombie survival game that runs in the browser. Up to 10 players per server hold a boarded-up gas station against 18 zombies. Everyone, living or dead, is a physics ragdoll that has to walk and get up with its own muscles.
+A 3D zombie survival game that runs in the browser. Up to 10 players per server hold a boarded-up gas station or suburban house against 18 zombies, plus 6 for every player after the first. Everyone, living or dead, is a physics ragdoll that has to walk and get up with its own muscles.
 
 ## Play it
 
@@ -21,11 +21,11 @@ then open http://localhost:8000.
 | Arms | Right stick, top left or top right (top middle for both) | Hold Q or E and move the mouse |
 | Legs | Right stick, bottom left or bottom right | Hold R or T and move the mouse |
 | Grab | Point an arm and let go, or press Grab | Let go of Q or E, or press F |
-| Fire, swing, use, throw | The ring around the right stick | Left and right mouse button |
+| Fire, swing, use, throw | Tap the red ring around the right stick (hold it for automatic guns) | Left and right mouse button |
 | Drop or let go | Buttons above the right stick | Z and X |
 | First or third person | View, or zoom all the way in | V, or zoom all the way in |
 
-You can grab doors, boards, crates, walls and zombies. Holding a loose board at a window or door and using it nails it up. Barrels and fuel cans explode.
+You can grab doors, boards, crates, walls and zombies. Holding a loose board at a window or door and using it nails it up. Barrels and fuel cans explode. Weapons and hands only hurt when someone swings or moves them, not when they are just held.
 
 Zombies claw with both hands, grab hold and rip pieces out, and clamp on with their teeth and chew. A hold ends when a piece comes off, when it is strained until it slips (pull away, move about, or hit the zombie), or when the zombie falls limp. Limbs never come off.
 
@@ -43,6 +43,10 @@ The Android app is `downloads/Irredeemable.apk`, built by `tools/android.sh` fro
 2. Give the newest entry in `versions.json` (the one with an empty `path`) the new number, date and description.
 3. Put the same number in `PREFIX` in `js/net.js`, with a dash instead of the dot (room names cannot contain dots, and online play fails with one).
 
+## Maps
+
+Every round picks one of the maps in `MAPS` at the end of `js/map.js` at random. To add one, write a function like `suburbia(seed)` there and add it to the list with its name. The menu then shows it too, with its name under the logo and the character standing at `menu`. A map is 96 by 79 metres and returns its boxes, openings, doors, lamps, loose things, starting places for 10 players and at least 28 zombies, the spot for the menu, and two sets of heights: `top` (above which lamps do not reach) and `porch` (a roof you can stand under and still count as outside).
+
 ## How it works
 
 - **Bodies** (`js/doll.js`) are six rigid parts on ball joints. Nothing holds them up or pushes them along: each muscle is a torque between the trunk and one limb, walking is placing the next foot where the fall is heading, and getting up is arms and legs shoving against the floor. For every step both legs work out where they could land, and the better placed one goes (`PLAN`, or `REPLAN` just after getting up). Limbs are solid to each other and to other bodies, and the neck has hard limits (`NECK`). The numbers in `TUNE`, `STEP`, `PLAN`, `RECOVER`, `REPLAN` and `RISE` were found by trial and error in simulation, so change them with care.
@@ -53,7 +57,7 @@ The Android app is `downloads/Irredeemable.apk`, built by `tools/android.sh` fro
 
 | File | What is in it |
 |---|---|
-| `js/map.js` | The gas station and what is lying around in it |
+| `js/map.js` | The maps and what is lying around in them |
 | `js/world.js` | Physics world, doors, boards, rays, zombie pathfinding, baked light |
 | `js/doll.js` | The active ragdoll |
 | `js/body.js` | Character shape, wounds, clothes textures |

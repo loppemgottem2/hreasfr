@@ -20,6 +20,10 @@ const turned = (yaw, pitch) => new T.Quaternion().setFromEuler(new T.Euler(pitch
 // What can hold on: two hands, and a zombie's mouth.
 // The camera circles you at a distance you choose. Closer than NEAR it slips inside your head.
 const FAR_ = 8, NEAR = 0.9, CURVE = 0.5;
+// Friction of a dragged thing: heavy ones are tipped on an edge, so they slide about as easily as light ones.
+const grit = o => Math.min(BAL.fric, BAL.edge / (o.d.mass * 9.8));
+// Small light things are lifted and carried in front instead of dragged.
+const carry = o => o.d.mass < 6.5 && o.d.half[1] < 0.3;
 const HOLDS = [0, 1, 2], MOUTH = [0, -0.06, -0.135];
 const xyz = v => ({ x: v.x, y: v.y, z: v.z }), nums = (a, n) => Array.isArray(a) && a.length === n && a.every(Number.isFinite), alive = o => o.alive;
 const t0 = V(), t1 = V(), t2 = V(), t3 = V(), q0 = new T.Quaternion(), S1 = V(1, 1, 1);
@@ -38,7 +42,7 @@ export class Game {
   crowd(n = this.players.size) { return ZOMBIES + EXTRA * (clamp(n, 1, 10) - 1); }
   build(seed, map, count = 0) {
     for (const c of [...this.players.values(), ...this.zoms]) c.ch?.dispose();
-    this.zoms = []; this.objs.clear(); this.bullets = []; this.grips.clear(); this.dead = []; this.over = 0; this.cleared = false; this.time = 0; this.acc = 0; this.seed = seed; this.world?.dispose();
+    this.zoms = []; this.objs.clear(); this.bullets = []; this.grips.clear(); this.links = new Map(); this.slick = null; this.dead = []; this.over = 0; this.cleared = false; this.time = 0; this.acc = 0; this.seed = seed; this.world?.dispose();
     this.mapNo = MAPS[map] ? map : 0; this.map = MAPS[this.mapNo].make(seed); this.world = new World(this.map); this.doors = this.world.doors; this.gfx.level(this.map, ...this.world.bake());
     this.map.objs.forEach((o, i) => { const flat = o.kind in GUNS || o.kind in MELEE, q = new T.Quaternion().setFromEuler(new T.Euler(o.kind in MELEE && o.kind !== 'plank' ? Math.PI / 2 : o.kind === 'plank' ? Math.PI / 2 : 0, o.yaw, o.kind in GUNS ? Math.PI / 2 : 0, 'YXZ')); this.addObj(i, o.kind, [o.x, flat ? o.y : Math.max(o.y, o.y - 0.05 + DEF[o.kind].half[1]), o.z], [q.x, q.y, q.z, q.w]); });
     this.nextObj = 1000; this.more(clamp(count | 0, 0, ZOMBIES + EXTRA * 9));
@@ -321,23 +325,38 @@ export class Game {
     for (const [key, g] of this.grips) {
       const c = this.who(g.k); if (!c?.doll || !c.alive) { this.grips.delete(key); continue; } const jaw = g.h === 2, arm = c.doll.bodies[jaw ? 0 : 2 + g.h], hl = jaw ? MOUTH.map(v => v * c.scale) : [0, 0, HAND_Z * c.scale], H = P(arm, hl).clone(), hv = arm.velocityAtPoint(xyz(H)); let b = null, Q, qv = { x: 0, y: 0, z: 0 };
       if (g.t === 'c') { const o = this.who(g.id); if (!o?.doll || !o.alive) { this.grips.delete(key); continue; } b = o.doll.bodies[g.part]; Q = P(b, g.l.map(v => v * o.scale)); } else if (g.t === 'o' || g.t === 'd') { b = this.mover(g.id)?.body; if (!b) { this.grips.delete(key); continue; } Q = P(b, g.l); } else Q = t3.set(...g.l);
-      if (b) qv = b.velocityAtPoint(xyz(Q)); g.T += DT; const z = c.z, haul = !z && (g.t === 'o' || g.t === 'c'), max = Math.min(1, 0.25 + g.T * 2.2) * (jaw ? 95 : z ? 130 : haul ? BAL.grab : 330), kp = haul ? BAL.gk : 700, kd = haul ? BAL.gd : 24, f = V(Q.x - H.x, Q.y - H.y, Q.z - H.z), l = f.length(); f.multiplyScalar(kp); f.x += (qv.x - hv.x) * kd; f.y += (qv.y - hv.y) * kd; f.z += (qv.z - hv.z) * kd;
-      // What is dragged comes along the ground more than it is lifted, and slides instead of digging in.
-      if (haul) { const y = clamp(f.y, -max * BAL.gv, max * BAL.gv); f.y = 0; f.clampLength(0, max); f.y = y; slick.add(g.t === 'c' ? this.who(g.id) : this.mover(g.id)); } else f.clampLength(0, max);
-      c.doll.load.add(f); if (g.t === 'c') { const o = this.who(g.id).doll; o.load.sub(f); if (haul) o.led = true; }
-      if (arm.isDynamic()) { arm.addForceAtPoint(xyz(f), xyz(H), true); F.add(arm); } if (b?.isDynamic()) { b.addForceAtPoint({ x: -f.x, y: -f.y, z: -f.z }, xyz(Q), true); F.add(b); } g.l_ = l; g.at = [Q.x, Q.y, Q.z];
+      if (b) qv = b.velocityAtPoint(xyz(Q)); g.T += DT; const z = c.z, haul = !z && (g.t === 'o' || g.t === 'c'), max = Math.min(1, 0.25 + g.T * 2.2) * (jaw ? 95 : z ? 130 : haul ? g.t === 'c' && !this.who(g.id).doll?.up ? BAL.low : BAL.grab : 330), kp = haul ? BAL.gk : 700, kd = haul ? BAL.gd : 24, f = V(Q.x - H.x, Q.y - H.y, Q.z - H.z), l = f.length(); f.multiplyScalar(kp); f.x += (qv.x - hv.x) * kd; f.y += (qv.y - hv.y) * kd; f.z += (qv.z - hv.z) * kd;
+      f.clampLength(0, max); if (haul) { const o = g.t === 'c' ? this.who(g.id) : this.mover(g.id); slick.add(o); this.link(g, c.doll, arm, hl, b, g.t === 'c' ? g.l.map(v => v * o.scale) : g.l, max, o.doll ? o.doll.up ? 200 * BAL.gv : max : carry(o) ? max : o.d.mass * 9.8 * BAL.gv); }
+      const o = !haul ? null : g.t === 'c' ? this.who(g.id) : this.mover(g.id), both = this.grips.get(g.k + ':' + (1 - g.h)), n = both && both.id === g.id ? 2 : 1;
+      if (!haul || !o.doll && carry(o)) c.doll.load.add(f); else if (o.doll?.up) c.doll.bear(f, c.ctl, BAL.bp, n, BAL.bi); else c.doll.bear(f, c.ctl, o.doll ? BAL.bd * BAL.slip * 490 : BAL.bo * grit(o) * o.d.mass * 9.8, n);
+      // Someone taken hold of feels the tug the way the other walks, and goes along with it.
+      if (g.t === 'c') { const d = this.who(g.id).doll; if (haul) { d.bear(f.clone().negate(), { wx: -c.ctl.wx, wz: -c.ctl.wz }, BAL.bp, n, BAL.bi); d.led = true; } else d.load.sub(f); }
+      if (!haul && arm.isDynamic()) { arm.addForceAtPoint(xyz(f), xyz(H), true); F.add(arm); } if (!haul && b?.isDynamic()) { b.addForceAtPoint({ x: -f.x, y: -f.y, z: -f.z }, xyz(Q), true); F.add(b); } g.l_ = l; g.at = [Q.x, Q.y, Q.z];
       const boss = z ? this.host : c === this.me; if (!boss) continue;
       g.far = l > (g.T < 0.6 ? 1.5 : z ? 0.42 : haul ? 0.75 : 0.6) ? g.far + DT : 0; if (g.far > 0.12) { this.act2(g); continue; }
       // A hold on a body slips: straining it wears it out, hard strain quickly, and a rest lets it firm up again.
       if (g.t === 'c' && g.T > 0.5 && !g.yank) { const load = l * kp / max * (haul ? 0.5 : 1); g.slip = Math.max(0, (g.slip || 0) + DT * (load > 0.8 ? Math.min(load - 0.6, 1.6) * (jaw ? 1.5 : 1.8) : -0.8)); if (g.slip > 0.45) { this.act2(g); this.slipped = (this.slipped || 0) + 1; if (z) { if (jaw) { c.biteT = rand(0.6, 1.1); c.chew = 0; } else if (c.hands) Object.assign(c.hands[g.h], { m: 0, t: 0, rake: 1 }); } continue; } }
       if (g.t === 'b' && g.T > 0.3) { const q = this.world.gates[g.id]; if (!(q.planks >> g.part & 1)) { this.act2(g); continue; } g.pull += DT * Math.max(0, f.length() - 40) / 240; if (g.pull > 0.55) { this.act2(g); this.act('gate', { g: g.id, op: 'pry', q: g.part, h: g.h }); } }
     }
+    for (const [g, k] of this.links) if (this.grips.get(g.k + ':' + g.h) !== g) { this.unlink(k); this.links.delete(g); }
     this.slide(slick);
   }
+  // A person dragging something holds it with a spring in the physics engine itself, which stays steady whatever it
+  // weighs. A force added from outside every step shook light things loose and threw both of them over.
+  // It lifts only part of the weight (lift, newtons), so things slide along instead of being hugged off the floor.
+  link(g, d, arm, hl, b, l, max, lift) {
+    let k = this.links.get(g); if (k && (k.arm !== arm || k.b !== b || !k.j.isValid())) { this.unlink(k); k = null; }
+    if (!arm.isDynamic() && !b.isDynamic()) return; const fresh = !k;
+    if (!k) { const j = this.world.w.createImpulseJoint(R.JointData.generic({ x: l[0], y: l[1], z: l[2] }, { x: hl[0], y: hl[1], z: hl[2] }, { x: 1, y: 0, z: 0 }, 0), b, arm, true); j.setContactsEnabled(true); k = { j, arm, b, max: -1, free: [] }; this.links.set(g, k);
+      // A wide thing dragged along would trip the feet that brace against it, so it lets its own carrier's legs by.
+      if (g.t === 'o' && !carry(this.mover(g.id))) for (const x of [4, 5]) { const n = this.world.w.createImpulseJoint(R.JointData.generic({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0 }, { x: 1, y: 0, z: 0 }, 0), b, d.bodies[x], true); n.setContactsEnabled(false); k.free.push(n); } }
+    if (Math.abs(max - k.max) > 1 || lift !== k.lift) { k.max = max; k.lift = lift; for (const x of [0, 1, 2]) { if (fresh) { k.j.rawSet.jointConfigureMotorModel(k.j.handle, x, 1); k.j.rawSet.jointConfigureMotorPosition(k.j.handle, x, 0, BAL.gk, BAL.gd); } k.j.rawSet.jointSetMotorMaxForce(k.j.handle, x, x === 1 ? Math.min(max, lift) : max); } }
+  }
   // Friction of whatever is being dragged, put back when it is let go.
+  unlink(k) { for (const j of [k.j, ...k.free]) if (j.isValid()) this.world.w.removeImpulseJoint(j, true); }
   slide(now) {
     const was = this.slick || new Set(), set = (o, k) => { if (!o) return; const cols = o.doll ? o.doll.up && k < 1 ? [] : o.doll.cols : o.body && !o.door ? [o.body.collider(0)] : []; for (const c of cols) if (c?.isValid()) c.setFriction(k); };
-    for (const o of now) if (!was.has(o) || o.doll && o.doll.up !== o.wasUp) { set(o, o.doll && o.doll.up ? 1 : BAL.fric); if (o.doll) o.wasUp = o.doll.up; } for (const o of was) if (!now.has(o) && (!o.doll || o.doll.bodies.length)) set(o, o.doll ? 1 : 0.9); this.slick = now;
+    for (const o of now) if (!was.has(o) || o.doll && o.doll.up !== o.wasUp) { set(o, o.doll ? o.doll.up ? 1 : BAL.slip : grit(o)); if (o.doll) o.wasUp = o.doll.up; } for (const o of was) if (!now.has(o) && (!o.doll || o.doll.bodies.length)) set(o, o.doll ? 1 : 0.9); this.slick = now;
   }
   act2(g) { if (g.gone) return; g.gone = true; if (g.k[0] === 'z') this.cast('let', { k: g.k, h: g.h }); else this.act('let', { h: g.h }); }
   // Bodies and thrown things that go through a window break it.
@@ -373,8 +392,8 @@ export class Game {
     // Which way is "forward" is settled when the stick is pushed. Circling the camera afterwards does not
     // steer: the body walks on, and takes a new heading once the stick itself goes another way.
     if (this.first || me.aimT > 0 || mag < 0.05 || me.steer === undefined || Math.abs(wrapAngle(sa - me.sa)) > 0.6) { me.steer = me.yaw; me.sa = sa; }
-    const going = wrapAngle(me.steer - sa), g = this.grip(me.key, 1) || this.grip(me.key, 0);
-    me.face ??= me.yaw; if (!me.doll.up || me.doll.fresh) me.face = body; let to = me.face; if (g?.at && Math.hypot(g.at[0] - me.x, g.at[2] - me.pz) > 0.15) to = Math.atan2(-(g.at[0] - me.x), -(g.at[2] - me.pz)); else if (this.first || me.aimT > 0) to = me.yaw; else if (mag > 0.05) to = going;
+    const going = wrapAngle(me.steer - sa), gs = [0, 1].map(h => this.grip(me.key, h)).filter(q => q?.at).map(q => { const o = q.t === 'o' ? this.mover(q.id)?.pos : q.t === 'c' ? this.who(q.id)?.doll?.com : null; return o ? [o.x, o.z] : [q.at[0], q.at[2]]; }), gx = gs.reduce((a, q) => a + q[0], 0) / gs.length, gz = gs.reduce((a, q) => a + q[1], 0) / gs.length; // face the middle of what the hands hold
+    me.face ??= me.yaw; if (!me.doll.up || me.doll.fresh) me.face = body; let to = me.face; if (gs.length) to = Math.hypot(gx - me.x, gz - me.pz) < 0.2 ? me.face : Math.atan2(-(gx - me.x), -(gz - me.pz)); else if (this.first || me.aimT > 0) to = me.yaw; else if (mag > 0.05) to = going;
     me.face = wrapAngle(me.face + clamp(wrapAngle(to - me.face), -10 * dt, 10 * dt)); const f = fwd(me.face), off = wrapAngle(me.yaw - me.face); let dir = going, sp;
     // Changing direction it walks round in a curve, slowing down for sharp turns, instead of stepping sideways.
     if (to === going) { const t = wrapAngle(going - body); dir = body + clamp(t, -CURVE, CURVE); sp = mag * lerp(0.5, 2.6, clamp(1.12 - Math.abs(t) * 0.8, 0, 1)); } else { const fr = Math.cos(wrapAngle(going - me.face)); sp = mag * (fr > 0 ? lerp(1.6, 2.6, fr) : lerp(1.6, 1.4, -fr)); }
@@ -401,7 +420,7 @@ export class Game {
     if (st) { const r = held && MELEE[held.kind] ? 1.9 : 1.5; ty = ay - st.x * r; tp = ap + st.y * r; if (r > 1.5) { k = 480; dm = 18; max = 170; } }
     else if (a.reach > 0 || a.sw) { ty = ay; tp = ap; }
     else if (gun) { ty = ay; tp = ap; k = 380; dm = 21; max = 130; } else if (held && MELEE[held.kind] && held.kind !== 'plank') { soft = 1; ty = me.face - a.side * 0.05; tp = -0.55 + (behind ? 0 : me.pitch * 0.4); } else if (held) { soft = 1; ty = me.face + a.side * 0.1; tp = -0.5; k = 130; }
-    else if (g && (g.t === 'o' || g.t === 'c')) { ty = me.face; tp = clamp((g.t === 'o' ? BAL.po : BAL.pc) + me.pitch * 0.5, -1.2, 0.7); k = BAL.ak; }
+    else if (g && (g.t === 'o' || g.t === 'c')) { ty = me.face; tp = clamp((g.t === 'o' ? BAL.po : BAL.pc) + me.pitch * 0.5, -1.2, 0.7); k = BAL.ak; if (g.t === 'o' && carry(this.mover(g.id))) { tp = -0.45 + me.pitch * 0.3; k = 130; } }
     else if (g) { ty = me.face; tp = clamp(ap, -0.9, 0.7); k = 150; }
     else return null; // an empty, idle arm just hangs
     if (a.sw) {
@@ -567,21 +586,23 @@ export class Game {
 
   // ---- other people
   readPose(p, m) {
-    if (!unpackDoll(m.d, p.net) || !Number.isFinite(m.y) || !Number.isFinite(m.x)) return; p.tyaw = m.y; p.tpitch = m.x; if (p.net.got === 1 && p.doll) this.snapTo(p);
+    if (!unpackDoll(m.d, p.net) || !Number.isFinite(m.y) || !Number.isFinite(m.x)) return; p.tyaw = m.y; p.tpitch = m.x; { const w = nums(m.w, 2) ? m.w : [0, 0]; p.ctl.wx = clamp(w[0], -3, 3); p.ctl.wz = clamp(w[1], -3, 3); } if (p.net.got === 1 && p.doll) this.snapTo(p);
     if (this.host && Array.isArray(m.B)) for (const [k, s] of m.B.slice(0, 40)) { const o = this.mover(k); if (o?.body && o.owner === p.pid) unpackBody(s, o.tp, o.tq); }
   }
   remote(p, dt) { if (p.ghost) { p.ghost -= dt; if (p.ghost <= 0) return this.cast('leave', { pid: p.pid }); } const k = 1 - Math.exp(-dt * 13); p.yaw = lerpAngle(p.yaw, p.tyaw, k); p.pitch = lerp(p.pitch, p.tpitch, k); }
   jump(o, s) { if (!unpackBody(s, o.tp, o.tq)) return; o.pos.copy(o.tp); o.quat.copy(o.tq); o.p0.copy(o.tp); o.q0.copy(o.tq); o.body.setTranslation(xyz(o.tp), true); o.body.setRotation(o.tq, true); }
   readSnap(m) {
-    for (const [pid, d, y, x] of m.P) { const p = this.players.get(pid); if (p && p !== this.me) this.readPose(p, { d, y, x }); }
+    for (const [pid, d, y, x, w] of m.P) { const p = this.players.get(pid); if (p && p !== this.me) this.readPose(p, { d, y, x, w }); }
     for (const [id, st, s] of m.Z) { const q = this.zoms[id]; if (q?.alive) { q.st = st; unpackDoll(s, q.net); if (q.net.got === 1) this.snapTo(q); } }
     for (const [k, owner, s] of m.B) { const o = this.mover(k); if (!o?.body) continue; if (o.owner !== owner) this.own(o, owner); if (o.kin) unpackBody(s, o.tp, o.tq); }
   }
+  // Which way someone holding a person means to walk: whoever simulates that person needs it to be pulled along.
+  tug(p) { return [0, 1].some(h => this.grip(p.key, h)?.t === 'c') ? [r2(p.ctl.wx), r2(p.ctl.wz)] : 0; }
   sync(dt) {
     if (this.host) this.share(dt); this.sendT += dt; if (this.sendT < 1 / 15 || this.net.mode === 'solo') return; this.sendT = 0; const me = this.me, mv = [...this.objs.values(), ...this.doors].filter(o => o.body);
-    if (this.net.mode === 'client') { if (me.alive && me.doll) this.net.send({ t: 'p', d: packDoll(me.doll), y: r2(me.yaw), x: r2(me.pitch), B: mv.filter(o => !o.kin && !o.body.isSleeping()).map(o => [o.key, packBody(o.pos, o.quat)]) }); return; }
+    if (this.net.mode === 'client') { if (me.alive && me.doll) this.net.send({ t: 'p', d: packDoll(me.doll), y: r2(me.yaw), x: r2(me.pitch), w: this.tug(me), B: mv.filter(o => !o.kin && !o.body.isSleeping()).map(o => [o.key, packBody(o.pos, o.quat)]) }); return; }
     this.tick15 = (this.tick15 || 0) + 1; const all = this.tick15 % 45 === 0;
-    this.net.send({ t: 's', P: [...this.players.values()].filter(p => p.alive && p.doll).map(p => [p.pid, packDoll(p.doll), r2(p.yaw), r2(p.pitch)]), Z: this.zoms.filter(z => z.alive && z.doll).map(z => [z.id, z.st, packDoll(z.doll)]), B: mv.filter(o => all || o.moved || (o.kin ? o.pos.distanceToSquared(o.tp) > 1e-5 || Math.abs(o.quat.dot(o.tq)) < 0.9999 : !o.body.isSleeping())).map(o => { o.moved = false; return [o.key, o.owner, packBody(o.kin ? o.tp : o.pos, o.kin ? o.tq : o.quat)]; }) });
+    this.net.send({ t: 's', P: [...this.players.values()].filter(p => p.alive && p.doll).map(p => [p.pid, packDoll(p.doll), r2(p.yaw), r2(p.pitch), this.tug(p)]), Z: this.zoms.filter(z => z.alive && z.doll).map(z => [z.id, z.st, packDoll(z.doll)]), B: mv.filter(o => all || o.moved || (o.kin ? o.pos.distanceToSquared(o.tp) > 1e-5 || Math.abs(o.quat.dot(o.tq)) < 0.9999 : !o.body.isSleeping())).map(o => { o.moved = false; return [o.key, o.owner, packBody(o.kin ? o.tp : o.pos, o.kin ? o.tq : o.quat)]; }) });
   }
   // Host: hand each loose thing and door to the closest player.
   share(dt) {
