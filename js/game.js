@@ -5,7 +5,7 @@ import { World, gateBlocked, plankCount, boardBox, DT, R } from './world.js';
 import { Gfx, T, U } from './gfx.js';
 import { Char, MK, HAND_Z, paintPlayer, paintZombie, cleanLook } from './body.js';
 import { Doll, LEG, HOOKS, BAL, MOVE } from './doll.js';
-import { DEF, GUNS, MELEE, BLUNT, FIST, KICK, HEAL, NAMES } from './items.js';
+import { DEF, GUNS, MELEE, BLUNT, MARKS, FIST, KICK, HEAL, NAMES } from './items.js';
 import { input, readInput, endInput } from './input.js';
 import { play, ear } from './audio.js';
 import { Net } from './net.js';
@@ -27,7 +27,8 @@ const carry = o => o.d.mass < 6.5 && o.d.half[1] < 0.3;
 // How far the limb stick takes an arm, in radians: outward, across the chest (club: with something to swing), up, down;
 // and the furthest round from where the body faces, outward (wide) and across (far).
 const ARM = { out: 1.05, in: 1.25, club: 1.5, up: 1.45, down: 1.45, wide: 1.8, far: 1.7 };
-const HOLDS = [0, 1, 2], MOUTH = [0, -0.06, -0.135];
+// How much a window pane takes before it falls out: about two pistol shots.
+const GLASS = 30, HOLDS = [0, 1, 2], MOUTH = [0, -0.06, -0.135];
 const xyz = v => ({ x: v.x, y: v.y, z: v.z }), nums = (a, n) => Array.isArray(a) && a.length === n && a.every(Number.isFinite), alive = o => o.alive;
 const t0 = V(), t1 = V(), t2 = V(), t3 = V(), q0 = new T.Quaternion(), S1 = V(1, 1, 1);
 
@@ -129,14 +130,14 @@ export class Game {
     if (p) { p.ghost = 0; } else p = this.addPlayer(pid, m.look);
     if (this.zoms.length < this.crowd() && !this.over && this.zoms.some(alive)) this.cast('more', { n: this.crowd() });
     this.keyPid.set(key, pid); const pose = c => (c.doll ? packDoll(c.doll) : '');
-    const w = { t: 'wel', pid, hp: this.me.pid, seed: this.seed, map: this.mapNo, time: this.time, G: this.world.gates.map(g => [g.id, g.planks, g.glass]), D: this.doors.map(d => [d.id, Math.round(d.hp), d.off, packBody(d.pos, d.quat)]), O: [...this.objs.values()].map(o => [o.id, o.kind, packBody(o.pos, o.quat), o.held ? o.held.k : 0, o.held ? o.held.h : 0, o.mag | 0, o.res | 0]), Z: this.zoms.map(z => [z.id, pose(z), r2(z.x), r2(z.pz), Math.round(z.hp), z.alive ? 1 : 0, z.ch.marks]), P: [...this.players.values()].map(q => [q.pid, q.look, q.alive ? 1 : 0, q.ch.marks, r2(q.x), r2(q.pz), r2(q.yaw), pose(q)]) };
+    const w = { t: 'wel', pid, hp: this.me.pid, seed: this.seed, map: this.mapNo, time: this.time, G: this.world.gates.map(g => [g.id, g.planks, g.glass, g.marks || []]), D: this.doors.map(d => [d.id, r2(d.hp), d.off, packBody(d.pos, d.quat)]), O: [...this.objs.values()].map(o => [o.id, o.kind, packBody(o.pos, o.quat), o.held ? o.held.k : 0, o.held ? o.held.h : 0, o.mag | 0, o.res | 0]), Z: this.zoms.map(z => [z.id, pose(z), r2(z.x), r2(z.pz), Math.round(z.hp), z.alive ? 1 : 0, z.ch.marks]), P: [...this.players.values()].map(q => [q.pid, q.look, q.alive ? 1 : 0, q.ch.marks, r2(q.x), r2(q.pz), r2(q.yaw), pose(q)]) };
     this.net.send(w, key);
     for (const k of this.keyPid.keys()) if (k !== key) this.net.send({ t: 'c', k: 'join', d: { pid, look: p.look, marks: p.ch.marks, alive: p.alive ? 1 : 0, x: p.x, z: p.pz } }, k);
     this.ui();
   }
   enter(m) {
     this.host = false; this.keyPid.clear(); this.me = null; this.build(m.seed, m.map, m.Z.length); this.players.clear(); this.hostPid = m.hp; this.time = m.time;
-    for (const [id, planks, glass] of m.G) { const g = this.world.gates[id]; Object.assign(g, { planks, glass }); this.world.refresh(g); }
+    for (const [id, planks, glass, marks] of m.G) { const g = this.world.gates[id]; Object.assign(g, { planks, glass, marks }); this.world.refresh(g); }
     for (const [id, hp, off, s] of m.D) { const d = this.doors[id]; d.hp = hp; if (off) this.world.unhinge(d); this.jump(d, s); this.own(d, 0); }
     for (const o of [...this.objs.values()]) this.delObj(o);
     for (const [id, kind, s, k, h, mag, res] of m.O) { if (!DEF[kind]) continue; const p = V(), q = new T.Quaternion(); if (!unpackBody(s, p, q)) continue; const o = this.addObj(id, kind, p.toArray(), q.toArray()); if (k) { o.held = { k, h }; this.disembody(o); } o.mag = mag; o.res = res; }
@@ -201,17 +202,22 @@ export class Game {
     const g = this.world.gates[d.g]; if (!g) return; let fx = d.op; const s = g.ax ? Math.sign(who.x - g.x) || 1 : Math.sign(who.pz - g.z) || 1, side = g.ax ? [s, 0] : [0, s];
     const board = (q, v) => { const b = boardBox(g, q); return this.spawn('plank', [b[0] + v[0] * 0.12, b[1], b[2] + v[1] * 0.12], g.ax ? [0.5, 0.5, 0.5, 0.5] : [0, 0, 0.7071, 0.7071], [v[0] * 1.8, 0.8, v[1] * 1.8]); };
     const top = () => { if (d.q >= 0 && g.planks >> d.q & 1) return d.q; for (let q = 3; q >= 0; q--) if (g.planks >> q & 1) return q; return -1; }; // the board asked for, or else the highest
-    if (d.op === 'pry') { const q = top(); if (q < 0) return; g.planks &= ~(1 << q); const o = board(q, side); this.cast('gate', { a: [g.id, g.planks, g.glass], fx }); if (d.h !== undefined && !this.heldBy(who.key, d.h)) this.cast('held', { o: o.id, k: who.key, h: d.h ? 1 : 0 }); return; }
+    if (d.op === 'pry') { const q = top(); if (q < 0) return; g.planks &= ~(1 << q); const o = board(q, side); this.cast('gate', { a: [g.id, g.planks, g.glass, g.marks || []], fx }); if (d.h !== undefined && !this.heldBy(who.key, d.h)) this.cast('held', { o: o.id, k: who.key, h: d.h ? 1 : 0 }); return; }
     if (d.op === 'put') { const o = this.heldBy(who.key, d.h); if (!o || o.kind !== 'plank') return; let q = 0; while (q < 4 && g.planks >> q & 1) q++; if (q > 3) return; g.planks |= 1 << q; g.ph = 0; this.cast('gone', { o: o.id }); }
     else if (d.op === 'dmg') {
       const n = clamp(+d.n || 0, 0, 300);
       if (g.planks && !d.gl) { g.ph = (g.ph || 0) + n; fx = 'knock'; if (g.ph >= 45) { g.ph = 0; const q = top(); g.planks &= ~(1 << q); board(q, [-side[0], -side[1]]); fx = 'break'; } }
-      else if (g.glass) { g.glass = n >= 18 || g.glass === 1 ? 0 : 1; fx = g.glass ? 'crack' : 'shatter'; if (!g.glass) this.noise(g.x, g.z, 14); }
+      else if (g.glass) {
+        g.gd = (g.gd ?? (g.glass === 1 ? GLASS / 2 : 0)) + n; g.glass = g.gd >= GLASS ? 0 : 1; fx = g.glass ? 'crack' : 'shatter'; if (!g.glass) { this.noise(g.x, g.z, 14); g.marks = []; }
+        else { const m = nums(d.m, 3) ? d.m : [0, 0, 0], w = g.w / 2 - 0.03, h = g.h / 2 - 0.05; g.marks = [...(g.marks || []), [r3(clamp(m[0], -w, w)), r3(clamp(m[1], -h, h)), clamp(m[2], 0, 0.06), r2(Math.random())]].slice(-MARKS); }
+      }
       else return;
     } else return;
-    this.cast('gate', { a: [g.id, g.planks, g.glass], fx, v: [-side[0], 0, -side[1]] });
+    this.cast('gate', { a: [g.id, g.planks, g.glass, g.marks || []], fx, v: [-side[0], 0, -side[1]] });
   }
-  doorHit(d) { const o = this.doors[d.d]; if (!o || o.off) return; o.hp -= clamp(+d.n || 0, 0, 300); this.cast('door', { d: o.id, hp: Math.round(o.hp), off: o.hp <= 0 ? 1 : 0, i: nums(d.i, 3) ? d.i.map(v => clamp(v, -80, 80)) : [0, 0, 0] }); }
+  // Where on a pane something hit: along it and up from its middle, and how big a hole it left.
+  onPane(g, p, hole = 0) { return [r3(g.ax ? p.z - g.z : p.x - g.x), r3(p.y - 0.025 - g.h / 2), r3(hole)]; }
+  doorHit(d) { const o = this.doors[d.d]; if (!o || o.off) return; o.hp -= clamp(+d.n || 0, 0, 300); this.cast('door', { d: o.id, hp: r2(o.hp), off: o.hp <= 0 ? 1 : 0, i: nums(d.i, 3) ? d.i.map(v => clamp(v, -80, 80)) : [0, 0, 0] }); }
   boom(o) {
     const p = o.pos.clone(), P = p.toArray(); this.cast('gone', { o: o.id }); this.cast('boom', { p: P.map(r2) }); this.noise(p.x, p.z, 45);
     for (const c of this.chars()) if (c.alive) { const h = c.ch.near(p); const d = Math.hypot(c.x - p.x, c.y - p.y, c.pz - p.z); if (d > 5.5 || !this.world.sees(p.x, p.y + 0.4, p.z, c.x, c.y, c.pz)) continue; const k = (1 - d / 5.5), part = h ? h.part : 1, l = h ? h.lp.map(r3) : [0, 0, -0.15]; this.hurt({ k: c.key, m: [[part, MK.BRUISE, ...l, 0.2, 0, 0, 0], [part, c.z ? MK.BLOOD : MK.BITE, ...l, r3(0.05 + k * 0.07), 0, 0, 0]], d: 190 * k * k, i: [(c.x - p.x) / d * 60 * k, 40 * k, (c.pz - p.z) / d * 60 * k], pt: part, fx: 'rip' }); }
@@ -252,9 +258,9 @@ export class Game {
     else if (t === 'grip') { this.grips.set(d.k + ':' + d.h, { ...d, T: 0, far: 0, pull: 0 }); const c = this.who(d.k); if (c) play('grab', c.x, c.pz); if (d.t === 'o' || d.t === 'd') this.own(this.mover(d.id), d.k[0] === 'p' ? +d.k.slice(1) : 0); }
     else if (t === 'let') this.grips.delete(d.k + ':' + d.h);
     else if (t === 'gate') {
-      const q = this.world.gates[d.a[0]]; [, q.planks, q.glass] = d.a; this.world.refresh(q); for (const o of this.objs.values()) if (o.body && !o.kin && Math.hypot(o.pos.x - q.x, o.pos.z - q.z) < 2) o.body.wakeUp();
+      const q = this.world.gates[d.a[0]]; [, q.planks, q.glass, q.marks] = d.a; this.world.refresh(q); for (const o of this.objs.values()) if (o.body && !o.kin && Math.hypot(o.pos.x - q.x, o.pos.z - q.z) < 2) o.body.wakeUp();
       play({ put: 'wood', knock: 'wood', break: 'crack', pry: 'crack', crack: 'glass1', shatter: 'glass' }[d.fx] || 'wood', q.x, q.z);
-      if (d.fx === 'shatter') g.shatter(q, d.v); else if (d.fx !== 'crack') g.spray('wood', q.x, 1.2, q.z, [0, 0.2, 0], d.fx === 'break' ? 16 : 6);
+      if (d.fx === 'shatter') g.shatter(q, d.v); else if (d.fx === 'crack') { const m = d.a[3].at(-1); if (m) g.spray('dust', q.x + (q.ax ? 0 : m[0]), 0.025 + q.h / 2 + m[1], q.z + (q.ax ? m[0] : 0), d.v, 7); } else g.spray('wood', q.x, 1.2, q.z, [0, 0.2, 0], d.fx === 'break' ? 16 : 6);
     } else if (t === 'door') { const o = this.doors[d.d]; o.hp = d.hp; play(d.off ? 'crack' : 'wood', o.pos.x, o.pos.z); g.spray('wood', o.pos.x, o.pos.y, o.pos.z, [0, 0.2, 0], d.off ? 20 : 6); if (d.off) this.world.unhinge(o); if (!o.kin) o.body.applyImpulse({ x: d.i[0], y: d.i[1], z: d.i[2] }, true); }
     else if (t === 'boom') {
       const p = V(...d.p); play('boom', p.x, p.z); g.flash(p.x, p.y + 0.6, p.z, [4.5, 2.6, 1], 13, 0.45); g.spray('fire', p.x, p.y + 0.3, p.z, [0, 0.7, 0], 90); g.spray('dust', p.x, p.y, p.z, [0, 0.4, 0], 50); g.decal(3, p.x, this.world.low(p.x, p.z), p.z, [0, 1, 0], 4.6); this.shake = Math.max(0, 1 - this.eye.distanceTo(p) / 18);
@@ -368,8 +374,8 @@ export class Game {
   panes(live) {
     for (const g of this.world.gates) if (g.glass && !(g.gt > this.time)) {
       const near = (p, r) => Math.abs((g.ax ? p.x - g.x : p.z - g.z)) < r && Math.abs(g.ax ? p.z - g.z : p.x - g.x) < g.w / 2 + 0.1 && p.y < g.h;
-      for (const c of live) if (c.alive && this.mine(c) && Math.hypot(c.x - g.x, c.pz - g.z) < 2) { let v = 0, i = -1; c.doll.bodies.forEach((b, n) => { if (near(c.doll.pos[n], n === 1 ? 0.36 : n < 2 ? 0.3 : 0.62)) { const l = b.linvel(), s = Math.abs(g.ax ? l.x : l.z); if (s > v) { v = s; i = n; } } }); const sp = Math.abs(g.ax ? c.pvx || 0 : c.pvz || 0); if (Math.max(v * 0.55, sp) > 2.3) { g.gt = this.time + 0.35; if (c.z) this.gate(c, { g: g.id, op: 'dmg', gl: 1, n: 12 }); else { this.act('gate', { g: g.id, op: 'dmg', gl: 1, n: sp > 2.8 ? 40 : 12 }); } } }
-      if (this.host) for (const o of this.objs.values()) if (o.body && !o.kin && near(o.pos, 0.2 + o.d.rad)) { const l = o.body.linvel(), s = Math.abs(g.ax ? l.x : l.z), was = o.sp || 0; if (Math.max(s, was) * Math.sqrt(o.d.mass) > 4.6) { g.gt = this.time + 0.3; this.gate({ x: g.ax ? g.x - Math.sign(l.x || 1) : g.x, pz: g.ax ? g.z : g.z - Math.sign(l.z || 1) }, { g: g.id, op: 'dmg', gl: 1, n: o.d.mass > 2 ? 40 : 14 }); } }
+      for (const c of live) if (c.alive && this.mine(c) && Math.hypot(c.x - g.x, c.pz - g.z) < 2) { let v = 0, i = -1; c.doll.bodies.forEach((b, n) => { if (near(c.doll.pos[n], n === 1 ? 0.36 : n < 2 ? 0.3 : 0.62)) { const l = b.linvel(), s = Math.abs(g.ax ? l.x : l.z); if (s > v) { v = s; i = n; } } }); const sp = Math.abs(g.ax ? c.pvx || 0 : c.pvz || 0); if (Math.max(v * 0.55, sp) > 2.3) { g.gt = this.time + 0.35; if (c.z) this.gate(c, { g: g.id, op: 'dmg', gl: 1, n: 16, m: this.onPane(g, c.doll.pos[i < 0 ? 1 : i]) }); else { this.act('gate', { g: g.id, op: 'dmg', gl: 1, n: sp > 2.8 ? 40 : 16, m: this.onPane(g, c.doll.pos[i < 0 ? 1 : i]) }); } } }
+      if (this.host) for (const o of this.objs.values()) if (o.body && !o.kin && near(o.pos, 0.2 + o.d.rad)) { const l = o.body.linvel(), s = Math.abs(g.ax ? l.x : l.z), was = o.sp || 0; if (Math.max(s, was) * Math.sqrt(o.d.mass) > 4.6) { g.gt = this.time + 0.3; this.gate({ x: g.ax ? g.x - Math.sign(l.x || 1) : g.x, pz: g.ax ? g.z : g.z - Math.sign(l.z || 1) }, { g: g.id, op: 'dmg', gl: 1, n: o.d.mass > 2 ? 40 : 16, m: this.onPane(g, o.pos) }); } }
     }
     for (const c of live) { c.pvx = lerp(c.pvx || 0, c.vx, 0.25); c.pvz = lerp(c.pvz || 0, c.vz, 0.25); }
   }
@@ -444,7 +450,7 @@ export class Game {
   armDir(p, i) { const e = p.ch.mats[2 + i].elements; return V(-e[8], -e[9], -e[10]).normalize(); }
 
   // Where a gun really shoots: along the barrel, steadied towards what you look at once it is nearly there.
-  bore(p, i) { const d = this.armDir(p, i); if (!p.aim || input.arm[i]) return d; const t = p.aim.clone().sub(this.handPos(p, i)), l = t.length(), k = d.dot(t.divideScalar(l || 1)); return l > 1 && k > 0.985 ? d.lerp(t, 0.75).normalize() : d; }
+  bore(p, i) { const d = this.armDir(p, i); if (!p.aim || input.arm[i]) return d; const o = this.heldBy(p.key, i)?.d, t = p.aim.clone().sub(this.handPos(p, i, V(0, o?.muzzle ? o.muzzle[1] - o.grip[1] : 0, HAND_Z))), l = t.length(), k = d.dot(t.divideScalar(l || 1)); return l > 1 && k > 0.985 ? d.lerp(t, 0.75).normalize() : d; }
 
   // What an empty hand would take hold of right now.
   reach(me, i) {
@@ -547,7 +553,7 @@ export class Game {
       }
       if (!w) break;
       const metal = w.mat === M.METAL, wood = w.mat === M.WOOD; g.spray(metal ? 'spark' : wood ? 'wood' : 'dust', P.x, P.y, P.z, w.n, w.glass ? 3 : metal ? 10 : 6); if (!w.glass) play(metal ? 'metal' : wood ? 'wood' : 'wall', P.x, P.z, 0.8);
-      if (!w.gate && !w.door) g.decal(0, P.x, P.y, P.z, w.n, b.G.hole * rand(2.4, 3.2)); if (b.auth) { if (w.door) { this.act('door', { d: w.door.id, n: b.G.dmg * 0.22, i: push(mom * 6) }); } else if (w.gate) this.act('gate', { g: w.gate.id, op: 'dmg', q: w.plank, gl: w.glass ? 1 : 0, n: w.glass ? b.G.dmg * 0.5 : b.G.dmg * 0.3 }); }
+      if (!w.gate && !w.door) g.decal(0, P.x, P.y, P.z, w.n, b.G.hole * rand(2.4, 3.2)); if (b.auth) { if (w.door) { this.act('door', { d: w.door.id, n: b.G.dmg * 0.22, i: push(mom * 6) }); } else if (w.gate) this.act('gate', { g: w.gate.id, op: 'dmg', q: w.plank, gl: w.glass ? 1 : 0, n: w.glass ? b.G.dmg * 0.5 : b.G.dmg * 0.3, m: w.glass ? this.onPane(w.gate, P, b.G.hole) : undefined }); }
       if (metal && this.bounce(b, w.n)) continue;
       if (lose(RESIST[w.mat], w.th)) return false;
       b.p.addScaledVector(b.d, w.th + 0.004); left -= w.th; b.last = null; if (!w.gate && !w.door) g.decal(0, b.p.x, b.p.y, b.p.z, [b.d.x, b.d.y, b.d.z].map((v, i) => (Math.abs(w.n[i]) > 0.5 ? Math.sign(v) : 0)), b.G.hole * rand(2.8, 3.8)); if (!w.glass) g.spray(wood ? 'wood' : 'dust', b.p.x, b.p.y, b.p.z, [b.d.x, b.d.y, b.d.z], 5);
@@ -580,11 +586,13 @@ export class Game {
       if (e === me || !e.ch.mesh.visible || (a.hit.get(e) || 0) > this.time || Math.hypot(e.x - me.x, e.pz - me.pz) > 3) continue;
       let h = null; for (const s of [tip, old.clone().lerp(tip, 0.5), mid]) if (s) { const n = e.ch.near(s); if (n && n.d < (o ? wide : 0.1) && (!h || n.d < h.d)) h = n; } if (!h) continue; a.hit.set(e, this.time + 0.45); this.wound(me, e, h, w, vel, dir, force, o);
     }
-    if (a.wall || !active) return; const S = me.ch.world(2 + i, [0, 0, 0]), r = tip.clone().sub(S), l = r.length(); r.divideScalar(l); const h = this.world.ray(S.x, S.y, S.z, r.x, r.y, r.z, l + 0.08);
+    // Boards, doors and glass take it from a swing of the stick as well, but not from something merely pushed against them.
+    if (active ? a.wall : a.wallT > this.time) return; const S = me.ch.world(2 + i, [0, 0, 0]), r = tip.clone().sub(S), l = r.length(); r.divideScalar(l); const h = this.world.ray(S.x, S.y, S.z, r.x, r.y, r.z, l + 0.08);
+    if (!active && !(h && (h.gate || h.door))) return;
     if (h && !h.floor) {
-      a.wall = true; const P = S.addScaledVector(r, h.t); if (h.gate) this.act('gate', { g: h.gate.id, op: 'dmg', q: h.plank, gl: h.glass ? 1 : 0, n: h.glass ? (o ? 40 : 12) : w.gate * force }); if (h.door) this.act('door', { d: h.door.id, n: w.gate * force, i: [r2(dir.x * 26), 0, r2(dir.z * 26)] });
+      a.wall = true; a.wallT = this.time + 0.35; const P = S.addScaledVector(r, h.t); if (h.gate) this.act('gate', { g: h.gate.id, op: 'dmg', q: h.plank, gl: h.glass ? 1 : 0, n: h.glass ? (o && o.d.mass > 0.7 && o.d.mat !== M.CLOTH ? 40 : 16) : w.gate * force, m: h.glass ? this.onPane(h.gate, P) : undefined }); if (h.door) this.act('door', { d: h.door.id, n: w.gate * force, i: [r2(dir.x * 26), 0, r2(dir.z * 26)] });
       const wood = h.mat === M.WOOD; if (w.metal && h.mat === M.METAL) { this.gfx.spray('spark', P.x, P.y, P.z, h.n, 22); this.gfx.flash(P.x, P.y, P.z, [1.6, 1.1, 0.4], 3.5, 0.1); play('metal', P.x, P.z); } else if (!h.glass) { this.gfx.spray(wood ? 'wood' : 'dust', P.x, P.y, P.z, h.n, 8); play(wood ? 'wood' : 'thud', P.x, P.z); }
-      if (w.kind === 3 && !h.gate && !h.door) this.gfx.decal(2, P.x, P.y, P.z, h.n, 0.3); if (o) { a.sw.t = Math.max(a.sw.t, a.sw.T * 0.85); me.doll.hit(2 + i, [-dir.x * 5, 1, -dir.z * 5]); } return;
+      if (w.kind === 3 && !h.gate && !h.door) this.gfx.decal(2, P.x, P.y, P.z, h.n, 0.3); if (o && active) { a.sw.t = Math.max(a.sw.t, a.sw.T * 0.85); me.doll.hit(2 + i, [-dir.x * 5, 1, -dir.z * 5]); } return;
     }
     for (const ob of this.objs.values()) if (ob.body && ob.pos.distanceTo(tip) < ob.d.rad + 0.08 && ob.d.mass > 1.2) { a.wall = true; this.act('oi', { o: ob.id, i: [r2(dir.x * 26), 8, r2(dir.z * 26)], p: tip.toArray().map(r2) }); const me_ = ob.d.mat === M.METAL; if (me_ && w.metal) this.gfx.spray('spark', tip.x, tip.y, tip.z, [-dir.x, 0.4, -dir.z], 18); play(me_ ? 'metal' : 'wood', tip.x, tip.z); break; }
   }
@@ -593,6 +601,7 @@ export class Game {
     const a = me.arms[i], o = g.t === 'o' && this.mover(g.id); a.tipP = null; if (!o || !input.arm[i] || o.door) { a.hv = null; return; }
     const old = a.hv; a.hv = o.pos.clone(); if (!old || dt <= 0) return; const vel = o.pos.clone().sub(old).divideScalar(dt).sub(V(me.vx, 0, me.vz)), sp = vel.length(); if (sp < 2.4 || sp > 40) return;
     const w = { dmg: clamp(12 + o.d.mass * 1.8, 14, 34), kind: 4, r: 0.12 }, force = clamp(sp / 5, 0.5, 1.15), dir = vel.clone().normalize();
+    if (!(a.wallT > this.time)) { const p = o.pos, b = this.world.ray(p.x, p.y, p.z, dir.x, dir.y, dir.z, o.d.rad + 0.12), n = clamp(o.d.mass * 0.8, 1, 12) * force; if (b && (b.gate || b.door)) { for (const q of me.arms) q.wallT = this.time + 0.4; if (b.gate) this.act('gate', { g: b.gate.id, op: 'dmg', q: b.plank, gl: b.glass ? 1 : 0, n: b.glass ? 40 : n }); if (b.door) this.act('door', { d: b.door.id, n, i: [r2(dir.x * 30), 0, r2(dir.z * 30)] }); } }
     for (const e of this.chars()) { if (e === me || !e.ch.mesh.visible || (a.hit.get(e) || 0) > this.time || Math.hypot(e.x - o.pos.x, e.pz - o.pos.z) > 1.6) continue; const h = e.ch.near(o.pos); if (!h || h.d > (o.d.half[0] + o.d.half[2]) / 2 + 0.1) continue; for (const q of me.arms) q.hit.set(e, this.time + 0.45); this.wound(me, e, h, w, vel, dir, force, o); }
   }
   kicks(me, dt) {
@@ -600,7 +609,7 @@ export class Game {
       const tip = me.ch.world(4 + i, [0, -LEG + 0.05, 0]), old = me['tip' + i]; me['tip' + i] = tip; if (!input.leg[i] || !old) continue; const vel = tip.clone().sub(old).divideScalar(dt || 1).sub(V(me.vx, 0, me.vz)), sp = vel.length(); if (sp < 3 || sp > 40) continue; const force = clamp(sp / 6, 0.5, 1.4), dir = vel.clone().normalize();
       for (const e of this.chars()) if (e !== me && e.ch.mesh.visible && !((me.legHit.get(e) || 0) > this.time) && Math.hypot(e.x - me.x, e.pz - me.pz) < 1.8) { let h = null; for (const q of [tip, old.clone().lerp(tip, 0.5), me.ch.world(4 + i, [0, -LEG * 0.7, 0])]) { const n = e.ch.near(q); if (n && n.d < 0.16 && (!h || n.d < h.d)) h = n; } if (h) { me.legHit.set(e, this.time + 0.4); this.wound(me, e, h, KICK, vel, dir, force, null); } }
       if (me.legWall > this.time) continue; const S = me.ch.world(4 + i, [0, 0, 0]), r = tip.clone().sub(S), l = r.length(); r.divideScalar(l); const h = this.world.ray(S.x, S.y, S.z, r.x, r.y, r.z, l + 0.1); if (!h || h.floor) continue; me.legWall = this.time + 0.4; play('thud', tip.x, tip.z);
-      if (h.gate) this.act('gate', { g: h.gate.id, op: 'dmg', q: h.plank, gl: h.glass ? 1 : 0, n: h.glass ? 40 : KICK.gate * force }); if (h.door) this.act('door', { d: h.door.id, n: KICK.gate * force, i: [r2(dir.x * 40), 0, r2(dir.z * 40)] });
+      if (h.gate) this.act('gate', { g: h.gate.id, op: 'dmg', q: h.plank, gl: h.glass ? 1 : 0, n: h.glass ? 40 : KICK.gate * force, m: h.glass ? this.onPane(h.gate, tip) : undefined }); if (h.door) this.act('door', { d: h.door.id, n: KICK.gate * force, i: [r2(dir.x * 40), 0, r2(dir.z * 40)] });
     }
   }
 
@@ -699,7 +708,7 @@ export class Game {
         go(n.x, n.z, z.spd); if (z.moved < 0.25) z.jam = (z.jam || 0) + dt; else z.jam = Math.max(0, (z.jam || 0) - dt * 2); const shut = g && (gateBlocked(g) || g.doors.some(i => !this.doors[i].off));
         if (shut && Math.abs(g.ax ? z.x - g.x : z.pz - g.z) < 1.15 && (gateBlocked(g) || z.jam > 0.7)) { // pound on whatever is in the way
           const yaw = g.ax ? (z.x > g.x ? Math.PI / 2 : -Math.PI / 2) : (z.pz > g.z ? 0 : Math.PI); go(n.x, n.z, 0.9, yaw); z.st = 2; for (const h of [0, 1]) A(h, yaw, 0.35 + Math.sin(this.time * 8 + h * 2.6 + z.id) * 0.95, 190); z.gateT += dt;
-          if (z.gateT > 1.25) { z.gateT = 0; if (gateBlocked(g)) this.gate(z, { g: g.id, op: 'dmg', n: 22, gl: g.planks ? 0 : 1 }); else { const o = g.doors.map(i => this.doors[i]).filter(o => !o.off)[0]; if (o) this.doorHit({ d: o.id, n: 22, i: [-Math.sin(yaw) * 22, 0, -Math.cos(yaw) * 22] }); } } return;
+          if (z.gateT > 1.25) { z.gateT = 0; if (gateBlocked(g)) this.gate(z, { g: g.id, op: 'dmg', n: g.planks ? 22 : 40, gl: g.planks ? 0 : 1 }); else { const o = g.doors.map(i => this.doors[i]).filter(o => !o.off)[0]; if (o) this.doorHit({ d: o.id, n: 22, i: [-Math.sin(yaw) * 22, 0, -Math.cos(yaw) * 22] }); } } return;
         }
         if (z.jam > 1.4) { z.jam = 0; z.stuck = rand(0.5, 1.1); z.sa = rand(0, 6.28); }
       }

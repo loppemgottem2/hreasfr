@@ -32,7 +32,7 @@ function kit(seed) {
       put(p, f, 0, h); const top = kind === 'win' ? 2.75 : kind === 'bay' ? 3.1 : GATE_H; put(f, t, top, h); p = t; if (kind === 'open') { continue; }
       const F = th + 0.08, m = (f + t) / 2; put(f - 0.09, f, 0, top + 0.09, F, M.METAL, FR); put(t, t + 0.09, 0, top + 0.09, F, M.METAL, FR); put(f, t, top, top + 0.09, F, M.METAL, FR); if (kind === 'win') put(f, t, 0, 0.05, F, M.METAL, FR);
       const g = { id: gates.length, ax, x: ax ? c : m, z: ax ? m : c, w: t - f, h: top, th, out, kind, planks: boards | 0, glass: kind === 'win' ? 2 : 0, ghp: 30, ph: 0, doors: [] }; if (kind === 'bay') { put(f, t, 2.5, 3.1, 0.12, M.METAL, W3); continue; } gates.push(g);
-      const leaf = (hinge, dir, w) => { const d = { id: doors.length, g: g.id, ax, x: ax ? c : hinge, z: ax ? hinge : c, dir, w, h: top - 0.05, hp: 130, off: 0, col: kind === 'double' ? 0x2f7f86 : [0x2f7f86, 0xc78a3a, 0x4a7a56][doors.length % 3] }; doors.push(d); g.doors.push(d.id); };
+      const leaf = (hinge, dir, w) => { const d = { id: doors.length, g: g.id, ax, x: ax ? c : hinge, z: ax ? hinge : c, dir, w, h: top - 0.05, hp: 75, off: 0, col: kind === 'double' ? 0x2f7f86 : [0x2f7f86, 0xc78a3a, 0x4a7a56][doors.length % 3] }; doors.push(d); g.doors.push(d.id); };
       if (kind === 'door') leaf(f + 0.02, 1, t - f - 0.04); if (kind === 'double') { leaf(f + 0.015, 1, (t - f) / 2 - 0.025); leaf(t - 0.015, -1, (t - f) / 2 - 0.025); }
     }
     put(p, b, 0, h);

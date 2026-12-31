@@ -1,7 +1,7 @@
 // Renderer: sunlight with shadow maps, baked lamp light, the level mesh, glass, decals, particles and items.
 import * as T from '../vendor/three.min.js';
 import { W, D, M } from './map.js';
-import { DEF, KINDS } from './items.js';
+import { DEF, KINDS, MARKS } from './items.js';
 import { clamp, hex, rand } from './util.js';
 
 T.ColorManagement.enabled = false;
@@ -211,19 +211,21 @@ export class Gfx {
   // ---- window glass and the pieces it breaks into
   initGlass() {
     const g = new T.InstancedBufferGeometry(), b = new T.BoxGeometry(1, 1, 1); g.index = b.index; g.setAttribute('position', b.attributes.position); g.setAttribute('normal', b.attributes.normal); g.setAttribute('uv', b.attributes.uv);
-    this.gP = new T.InstancedBufferAttribute(new Float32Array(64 * 4), 4); this.gS = new T.InstancedBufferAttribute(new Float32Array(64 * 4), 4); this.gP.setUsage(T.DynamicDrawUsage); this.gS.setUsage(T.DynamicDrawUsage); g.setAttribute('iP', this.gP); g.setAttribute('iS', this.gS); g.instanceCount = 0; this.gg = g;
+    this.gP = new T.InstancedBufferAttribute(new Float32Array(64 * 4), 4); this.gS = new T.InstancedBufferAttribute(new Float32Array(64 * 4), 4); this.gP.setUsage(T.DynamicDrawUsage); this.gS.setUsage(T.DynamicDrawUsage); g.setAttribute('iP', this.gP); g.setAttribute('iS', this.gS); this.gK = []; this.gM = Array.from({ length: MARKS }, (_, i) => { const a = new T.InstancedBufferAttribute(new Float32Array(64 * 4), 4); a.setUsage(T.DynamicDrawUsage); g.setAttribute('m' + i, a); return a; }); g.instanceCount = 0; this.gg = g;
     const m = new T.Mesh(g, new T.ShaderMaterial({
       uniforms: { ...U }, transparent: true, depthWrite: false, side: T.DoubleSide,
-      vertexShader: `attribute vec4 iP, iS; varying vec3 vW, vN; varying vec2 vQ; varying float vK, vI; void main(){ vW = iP.xyz + position * iS.xyz; vN = normal; vQ = iS.x > iS.z ? position.xy * iS.xy : position.zy * iS.zy; vK = iS.w; vI = iP.w; gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.); }`,
-      fragmentShader: LIT + /* glsl */`varying vec3 vW, vN; varying vec2 vQ; varying float vK, vI;
+      vertexShader: `attribute vec4 iP, iS, m0, m1, m2, m3, m4, m5; varying vec4 vM[6]; varying vec3 vW, vN; varying vec2 vQ; varying float vK, vI; void main(){ vW = iP.xyz + position * iS.xyz; vN = normal; vQ = iS.x > iS.z ? position.xy * iS.xy : position.zy * iS.zy; vK = iS.w; vI = iP.w; vM[0] = m0; vM[1] = m1; vM[2] = m2; vM[3] = m3; vM[4] = m4; vM[5] = m5; gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.); }`,
+      fragmentShader: LIT + /* glsl */`varying vec4 vM[6]; varying vec3 vW, vN; varying vec2 vQ; varying float vK, vI;
         void main(){ vec3 n = normalize(vN), v = normalize(cameraPosition - vW); float f = pow(1. - abs(dot(n, v)), 3.); float st = smoothstep(.42, .46, fract((vQ.x + vQ.y) * .38 + vI * .3)) * (1. - smoothstep(.62, .66, fract((vQ.x + vQ.y) * .38 + vI * .3)));
           vec3 c = mix(vec3(.5,.72,.82), vec3(.88,.95,1.), f); float o = .2 + .5 * f + .09 * st;
-          if (vK < 1.5) { vec2 p = vQ - vec2(sin(vI * 7.) * .3, .15 + cos(vI * 5.) * .4); float r = length(p), a = atan(p.y, p.x) * 11. / 6.28318, w = abs(fract(a + .25 * sin(r * 9. + vI)) - .5) * r; float k = 1. - smoothstep(.002, .006, .5 * r - w > 0. ? w : 1.); float ring = 1. - smoothstep(.004, .012, abs(fract(r * 4.5 + .13 * floor(a)) - .5) / 4.5); k = max(k, ring * step(r, .75)); k = max(k, 1. - smoothstep(.03, .07, r)); o = mix(o, .9, k * .8); c = mix(c, vec3(.97), k); }
+          // Every hit cracks the pane from exactly where it landed: m = place, size of the hole (0: a blow), and a number of its own.
+          if (vK < 1.5) { float k = 0., gone = 0.; for (int i = 0; i < 6; i++) { vec4 m = vM[i]; if (m.w <= 0.) continue; vec2 p = vQ - m.xy; float r = length(p), a = atan(p.y, p.x) * 11. / 6.28318 + m.w * 7., w = abs(fract(a + .25 * sin(r * 9. + m.w * 40.)) - .5) * r; float q = 1. - smoothstep(.002, .006, .5 * r - w > 0. ? w : 1.); q *= 1. - smoothstep(.45, .95, r); float ring = 1. - smoothstep(.004, .012, abs(fract(r * 4.5 + .13 * floor(a)) - .5) / 4.5); q = max(q, ring * step(r, .55)); q = max(q, 1. - smoothstep(.03, .07, r)); k = max(k, q); if (m.z > 0.) gone = max(gone, 1. - smoothstep(m.z * .7, m.z * .85, r)); }
+            o = mix(o, .9, k * .8) * (1. - gone); c = mix(c, vec3(.97), k); }
           gl_FragColor = vec4(c * (lightAt(vW, n) * .55 + .5), o); }` })); m.frustumCulled = false; m.renderOrder = 3; this.scene.add(m);
     const s = new T.BufferGeometry(); s.setAttribute('position', new T.BufferAttribute(new Float32Array([-0.5, -0.5, 0, 0.5, -0.32, 0, -0.1, 0.6, 0, -0.5, -0.5, 0, -0.1, 0.6, 0, 0.5, -0.32, 0]), 3)); s.setAttribute('normal', new T.BufferAttribute(new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, -1, 0, 0, -1, 0, 0, -1]), 3));
     this.sm = new T.InstancedMesh(s, new T.ShaderMaterial({ uniforms: { ...U }, transparent: true, depthWrite: false, vertexShader: `varying vec3 vW, vN; void main(){ mat4 m = instanceMatrix; vec4 w = m * vec4(position, 1.); vW = w.xyz; vN = normalize(mat3(m) * normal); gl_Position = projectionMatrix * viewMatrix * w; }`, fragmentShader: LIT + `varying vec3 vW, vN; void main(){ vec3 n = normalize(vN), v = normalize(cameraPosition - vW); float s = pow(max(dot(reflect(-uSun, n), v), 0.), 12.); gl_FragColor = vec4(vec3(.68,.86,.94) * (lightAt(vW, n) * .7 + .25) + s, .6 + .4 * s); }` }), 420); this.sm.count = 0; this.sm.frustumCulled = false; this.sm.renderOrder = 2; this.scene.add(this.sm); this.shards = []; this.sI = 0;
   }
-  panes(gates) { let n = 0; for (const g of gates) if (g.glass) { this.gP.array.set([g.x, 0.05 + (g.h - 0.05) / 2, g.z, g.id], n * 4); this.gS.array.set(g.ax ? [0.03, g.h - 0.05, g.w, g.glass] : [g.w, g.h - 0.05, 0.03, g.glass], n * 4); n++; } this.gg.instanceCount = n; this.gP.needsUpdate = this.gS.needsUpdate = true; }
+  panes(gates) { let n = 0; for (const g of gates) if (g.glass) { this.gP.array.set([g.x, 0.05 + (g.h - 0.05) / 2, g.z, g.id], n * 4); this.gS.array.set(g.ax ? [0.03, g.h - 0.05, g.w, g.glass] : [g.w, g.h - 0.05, 0.03, g.glass], n * 4); if (this.gK[n] !== (g.marks || g)) { this.gK[n] = g.marks || g; this.gM.forEach((a, i) => { const m = g.marks?.[i]; a.array.set(m ? [m[0], m[1], m[2], m[3] + 0.01] : [0, 0, 0, 0], n * 4); a.needsUpdate = true; }); } n++; } this.gg.instanceCount = n; this.gP.needsUpdate = this.gS.needsUpdate = true; }
   shatter(g, dir) {
     for (let i = 0; i < 64; i++) { const u = rand(-0.5, 0.5) * g.w, y = rand(0.1, g.h), s = { p: v3(g.x + (g.ax ? 0 : u), y, g.z + (g.ax ? u : 0)), v: v3(dir[0] * rand(0.5, 4) + rand(-0.8, 0.8), rand(-0.5, 1.8), dir[2] * rand(0.5, 4) + rand(-0.8, 0.8)), q: new T.Quaternion().setFromEuler(new T.Euler(rand(-0.4, 0.4), g.ax ? Math.PI / 2 : 0, rand(-3, 3))), a: v3(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize(), w: rand(2, 11), k: rand(0.07, 0.24), down: 0 }; this.shards[this.sI++ % 420] = s; }
   }
