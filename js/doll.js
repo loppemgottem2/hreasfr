@@ -64,7 +64,7 @@ export const GAIT = { kn: 0.4957, kk: 264.9, kd: 49.15, km: 400, sk: 393.8, sd: 
 // Standing still on both feet, or on one while the other leg is held up. kn: as above, kp, kd, max: hips, ak, ad, am:
 // ankles, af, as: pressing back against tipping, in: how soon the weight is brought over the middle; on and off: how far
 // towards the edge of the soles the balance may be to begin and to go on, fast: how slow it must be to begin.
-export const PLANT = { kn: 0, kp: 1099, kd: 110.6, max: 260, kk: 1100, kq: 120, km: 220, ak: 1136, ad: 153.2, am: 200, af: 287.6, as: 128.3, in: 0.5, on: 0.8198, off: 2.004, fast: 0.793, len: 0.086, wid: 0.05, tilt: 0.15, near: 0.03, pace: 2, over: 0.8, quick: 5, clear: 0.9, solo: 800, waist: 0, nerve: 10, save: 15, see: 0.3 };
+export const PLANT = { kn: 0.09628, kp: 1336, kd: 255.9, max: 381.9, kk: 530.9, kq: 91.41, km: 254.5, ak: 1957, ad: 123.5, am: 97.98, af: 269.7, as: 105.1, in: 0.4988, on: 0.2485, off: 2.447, fast: 0.6691, len: 0.1687, wid: 0.04335, tilt: -0.3045, near: 0.0375, pace: 3.024, over: 1.157, quick: 3.298, clear: 1.053, solo: 1052, waist: 0.005998, nerve: 7.192, save: 17.85, see: 0.3572 };
 // Changing direction. The intended speed drops by acc. The body turns at turn rad/s, less the faster it goes (slow),
 // leading by at most curve and slowing for sharp turns (sharp), down to least.
 export const MOVE = { least: 0.3736, acc: 6.866, turn: 4.264, slow: 2.353, curve: 0.3452, sharp: 0.9874 };
@@ -77,7 +77,7 @@ export const MOVE = { least: 0.3736, acc: 6.866, turn: 4.264, slow: 2.353, curve
 // strength in newtons, the same on someone lying down, springiness, damping and how much
 // of a thing's weight it may take (grab, low, gk, gd, gv); how the arms are
 // held while dragging things or people (ak, po, pc); friction of a dragged thing and of someone lying down (fric, slip), at most edge newtons.
-export const BAL = { brace: 1.265, hold: 0.1585, back: 0.02806, tire: -0.5177, tired: 0.199, one: 1.679, fast: 0.8406, lb: -0.6025, lk: 391.8, ab: 0.04536, ao: 0.0337, ll: 0.0005, lo: 0.8, lw: 0.5635, bo: 2.2, bp: 80, bi: 0.3, bd: 1, give: 0.0763, sway: 0.4384, hang: 0.3, ease: 0.4867, gd: 91.3763, low: 124.3043, ak: 5, po: -0.3986, pc: 0.0476, gv: 0.4097, grab: 135.2079, gk: 400, fric: 0.4113, slip: 0.15, edge: 24 };
+export const BAL = { brace: 1.265, hold: 0.1585, back: 0.02806, tire: -0.5177, tired: 0.199, one: 1.679, fast: 0.8406, lb: -0.6025, lk: 505.4, ab: 0.04536, ao: 0.0337, ll: 0.0005, lo: 0.8, lw: 0.5635, bo: 2.2, bp: 80, bi: 0.3, bd: 1, give: 0.0763, sway: 0.4384, hang: 0.3, ease: 0.4867, gd: 91.3763, low: 124.3043, ak: 5, po: -0.3986, pc: 0.0476, gv: 0.4097, grab: 135.2079, gk: 400, fric: 0.4113, slip: 0.15, edge: 24 };
 // Shoulders sit inside the chest, so an upper arm ignores its own trunk. Everything else on a body is solid
 // to everything else, on that body or another.
 const own = new Map(), trunkOf = new Map();
