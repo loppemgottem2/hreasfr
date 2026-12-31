@@ -580,14 +580,16 @@ export class Game {
   strike(me, i, w, o, dt) {
     const a = me.arms[i]; if (!w) { a.tipP = null; return; }
     const at = w.at, tip = this.handPos(me, i, at ? V(at[0], at[1], HAND_Z + at[2]) : o ? V(0, w.tip, HAND_Z) : V(0, 0, HAND_Z - 0.06)), mid = at ? this.handPos(me, i, V(at[0], at[1], HAND_Z + at[2] * 0.4)) : o ? this.handPos(me, i, V(0, w.tip * 0.55, HAND_Z)) : null, wide = 0.08 + (w.wide || 0.05), old = a.tipP; a.tipP = tip.clone(); if (!old || dt <= 0) return;
-    const vel = tip.clone().sub(old).divideScalar(dt).sub(V(me.vx, 0, me.vz)), sp = vel.length(), q = a.sw ? a.sw.t / a.sw.T : 0, active = a.sw && q > (o ? 0.42 : 0.34) && sp > 1.6; if (sp > 60 || (!active && (!input.arm[i] || sp < (o ? 5.2 : 4.6)))) return; // only held, not swung or moved by the player: it just touches
-    const force = active ? clamp(sp / 7, 0.55, 1.15) : clamp(sp / 11, 0.3, 1), dir = active ? fwd(me.face, -0.1).lerp(vel.clone().normalize(), 0.4).normalize() : vel.clone().normalize();
-    for (const e of this.chars()) {
+    const vel = tip.clone().sub(old).divideScalar(dt).sub(V(me.vx, 0, me.vz)), sp = vel.length(), q = a.sw ? a.sw.t / a.sw.T : 0, active = a.sw && q > (o ? 0.42 : 0.34) && sp > 1.6, need = o ? 5.2 : 4.6, was = a.spd || 0; a.spd = sp;
+    // Only held, not swung or moved by the player: it just touches. A hand that was flying and is stopped by a pane or a door has hit it.
+    const hard = active || input.arm[i] && sp >= need, knock = hard || input.arm[i] && was >= need && was < 60; if (sp > 60 || !knock) return;
+    const force = active ? clamp(sp / 7, 0.55, 1.15) : clamp(Math.max(sp, hard ? 0 : was) / 11, 0.3, 1), dir = active ? fwd(me.face, -0.1).lerp(vel.clone().normalize(), 0.4).normalize() : vel.clone().normalize();
+    if (hard) for (const e of this.chars()) {
       if (e === me || !e.ch.mesh.visible || (a.hit.get(e) || 0) > this.time || Math.hypot(e.x - me.x, e.pz - me.pz) > 3) continue;
       let h = null; for (const s of [tip, old.clone().lerp(tip, 0.5), mid]) if (s) { const n = e.ch.near(s); if (n && n.d < (o ? wide : 0.1) && (!h || n.d < h.d)) h = n; } if (!h) continue; a.hit.set(e, this.time + 0.45); this.wound(me, e, h, w, vel, dir, force, o);
     }
     // Boards, doors and glass take it from a swing of the stick as well, but not from something merely pushed against them.
-    if (active ? a.wall : a.wallT > this.time) return; const S = me.ch.world(2 + i, [0, 0, 0]), r = tip.clone().sub(S), l = r.length(); r.divideScalar(l); const h = this.world.ray(S.x, S.y, S.z, r.x, r.y, r.z, l + 0.08);
+    if (active ? a.wall : a.wallT > this.time) return; const S = me.ch.world(2 + i, [0, 0, 0]), r = tip.clone().sub(S), l = r.length(); r.divideScalar(l); const h = this.world.ray(S.x, S.y, S.z, r.x, r.y, r.z, l + (active ? 0.08 : 0.15));
     if (!active && !(h && (h.gate || h.door))) return;
     if (h && !h.floor) {
       a.wall = true; a.wallT = this.time + 0.35; const P = S.addScaledVector(r, h.t); if (h.gate) this.act('gate', { g: h.gate.id, op: 'dmg', q: h.plank, gl: h.glass ? 1 : 0, n: h.glass ? (o && o.d.mass > 0.7 && o.d.mat !== M.CLOTH ? 40 : 16) : w.gate * force, m: h.glass ? this.onPane(h.gate, P) : undefined }); if (h.door) this.act('door', { d: h.door.id, n: w.gate * force, i: [r2(dir.x * 26), 0, r2(dir.z * 26)] });
