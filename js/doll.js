@@ -77,7 +77,7 @@ export const MOVE = { berth: 0.26, shyly: 3.5, dig: 0.04662, reach: 0.02013, lea
 // strength in newtons, the same on someone lying down, springiness, damping and how much
 // of a thing's weight it may take (grab, low, gk, gd, gv); how the arms are
 // held while dragging things or people (ak, po, pc); friction of a dragged thing and of someone lying down (fric, slip), at most edge newtons.
-export const BAL = { brace: 1.072, hold: 0.05934, back: -0.01401, tire: -0.3861, tired: 0.243, one: 1.464, fast: 1.015, lb: -0.4195, lk: 672.3, ab: 0.1003, ao: -0.03963, ll: 0.003031, lo: 0.8, lw: 0.5635, bo: 1.586, bp: 14.72, bi: 0.2213, bd: 1, give: 0.0704, sway: 0.2578, hang: 0.3, ease: 0.5095, gd: 91.3763, low: 124.3043, ak: 6.707, po: -0.379, pc: -0.3034, gv: 0.4097, grab: 135.2079, gk: 406.5, fric: 0.4113, slip: 0.15, edge: 24 };
+export const BAL = { brace: 1.072, hold: 0.05934, back: -0.01401, tire: -0.3861, tired: 0.243, one: 1.464, fast: 1.015, lb: -0.4195, lk: 672.3, ab: 0.1003, ao: -0.03963, ll: 0.003031, lo: 0.3, lw: 0.5635, bo: 1.586, bp: 14.72, bi: 0.2213, bd: 1, give: 0.0704, sway: 0.2578, hang: 0.3, ease: 0.5095, gd: 91.3763, low: 124.3043, ak: 6.707, po: -0.379, pc: -0.3034, gv: 0.4097, grab: 135.2079, gk: 406.5, fric: 0.4113, slip: 0.15, edge: 24 };
 // Shoulders sit inside the chest, so an upper arm ignores its own trunk. Everything else on a body is solid
 // to everything else, on that body or another.
 const own = new Map(), trunkOf = new Map();
