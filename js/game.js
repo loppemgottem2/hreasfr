@@ -700,7 +700,17 @@ export class Game {
     let t = null, d = 1e9; for (const p of live) { const q = Math.hypot(p.x - z.x, p.pz - z.pz); if (q < d) { d = q; t = p; } } const up = d_.up && !d_.fresh; z.moved = lerp(z.moved, Math.hypot(z.vx, z.vz), 1 - Math.exp(-dt * 3));
     const A = (i, yaw, pitch, k = 70) => { c.arms[i] = { q: turned(yaw, pitch + 7 / k), k, d: k * 0.09 + 1, max: 60 }; }, out = (st, vx, vz, yaw) => { z.st = st; c.wx = vx; c.wz = vz; z.yaw = c.yaw = yaw; c.look = Math.sin(w * 0.6) * 0.16; };
     const go = (x, zz, sp, yaw) => { const a = Math.atan2(-(x - z.x), -(zz - z.pz)) + Math.sin(w * 0.9) * 0.3, s = sp * (0.85 + 0.25 * Math.sin(w * 1.3)); out(1, -Math.sin(a) * s, -Math.cos(a) * s, yaw ?? a); }; c.arms = [null, null];
-    const roam = () => { z.wt = (z.wt || 0) - dt; if (z.wt <= 0) { z.wt = rand(2, 6); z.wa = rand(-3.14, 3.14); z.ws = Math.random() < 0.5 ? 0.7 : 0.45; } z.ws ??= 0.7; if (z.moved < 0.12 && z.ws) z.wa += dt * 2.5; out(0, -Math.sin(z.wa || 0) * z.ws, -Math.cos(z.wa || 0) * z.ws, z.wa ?? z.yaw); };
+    // Nobody noticed: off to somewhere with room to walk, turning into it gradually, now and then standing about for a
+    // moment. The fast ones run some of the way.
+    const roam = () => {
+      z.wt = (z.wt || 0) - dt; z.wj = z.moved < 0.12 && z.ws ? (z.wj || 0) + dt : 0;
+      if (z.wt <= 0 || z.wj > 1.2) {
+        const rest = z.ws && z.wj < 1.2 && Math.random() < 0.18; z.wj = 0; z.ws = rest ? 0 : z.spd >= 2 && Math.random() < 0.4 ? z.spd * rand(0.75, 1) : rand(0.5, 0.85); let far = -1;
+        for (let n = 0; n < 6 && far < 3; n++) { const a = z.yaw + rand(-1, 1) * (n < 2 ? 1.6 : 3.14), h = W_.ray(z.x, z.y - 0.3, z.pz, -Math.sin(a), 0, -Math.cos(a), 9), k = h ? h.t : 9; if (k > far) { far = k; z.wa = a; } }
+        z.wt = rest ? rand(1, 3) : clamp((far - 0.5) / z.ws, 0.8, rand(3, 9));
+      }
+      z.wy = (z.wy ?? z.yaw) + clamp(wrapAngle(z.wa - (z.wy ?? z.yaw)), -2.2 * dt, 2.2 * dt); const a = z.wy + (z.ws ? Math.sin(w * 0.5) * 0.25 : Math.sin(w * 0.35) * 0.4); out(0, -Math.sin(a) * z.ws, -Math.cos(a) * z.ws, a);
+    };
     if (!t) return roam();
     // One that has noticed nobody, far off and where nobody can see any of it, waits where it is instead of wearing the
     // device out. What counts is what is on the screen, so from the camera, not from the player's head.
@@ -746,7 +756,7 @@ export class Game {
       this.jaws(z, t, dt); return;
     }
     if (z.aware > 0) {
-      const near = z.los && d < 6 && (!this.map.lay || Math.abs(t.y - z.y) < 1) ? { x: t.x, z: t.pz } : null; let n = W_.next(z.x, z.pz, z.y) || { x: t.x, z: t.pz }; const g = n.gate; z.chew = 0; for (const h of HOLDS) if (this.grip(z.key, h)) this.cast('let', { k: z.key, h });
+      z.wy = z.yaw; z.wt = 0; const near = z.los && d < 6 && (!this.map.lay || Math.abs(t.y - z.y) < 1) ? { x: t.x, z: t.pz } : null; let n = W_.next(z.x, z.pz, z.y) || { x: t.x, z: t.pz }; const g = n.gate; z.chew = 0; for (const h of HOLDS) if (this.grip(z.key, h)) this.cast('let', { k: z.key, h });
       if (near && !g) n = near; if (z.stuck > 0) { z.stuck -= dt; go(z.x + Math.cos(z.sa), z.pz + Math.sin(z.sa), 1.2); }
       else {
         go(n.x, n.z, z.spd); if (z.moved < 0.25) z.jam = (z.jam || 0) + dt; else z.jam = Math.max(0, (z.jam || 0) - dt * 2); const shut = g && (gateBlocked(g) || g.doors.some(i => !this.doors[i].off));
