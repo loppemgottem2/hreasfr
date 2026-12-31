@@ -687,16 +687,24 @@ export class Game {
     else if (!zl && live.length === 1) { this.over = 6; this.cast('win', { pid: live[0].pid }); }
     else if (!zl && !this.cleared) { this.cleared = true; this.cast('clear', {}); }
   }
+  // Could this player have a far-off zombie on the screen? Only this device's own camera is known; for the others it is
+  // taken to be a bit above the head.
+  inView(z, p) {
+    const q = Math.hypot(p.x - z.x, p.pz - z.pz); if (q < 20) return true; if (q > 90) return false; const W_ = this.world, E = p === this.me ? this.gfx.cam.position : null, B = z.doll.pos;
+    for (const i of [0, 1, 4]) { const b = B[i]; if (W_.sees(b.x, b.y, b.z, p.x, p.y + 0.6, p.pz) || (E ? W_.sees(b.x, b.y, b.z, E.x, E.y, E.z) : W_.sees(b.x, b.y, b.z, p.x, p.y + 1.6, p.pz))) return true; }
+    return false;
+  }
   // Decides where a zombie wants to go and what its arms do. Its muscles have to manage the rest.
   think(z, live, dt) {
     const W_ = this.world, c = z.ctl, d_ = z.doll, w = this.time * 2.1 + z.id * 1.7; z.aware -= dt; z.think -= dt; z.noGrab = Math.max(0, (z.noGrab || 0) - dt); z.biteT = Math.max(0, z.biteT - dt); z.groan -= dt; if (z.groan <= 0) { z.groan = z.st ? rand(2.5, 7) : rand(6, 16); this.cast('groan', { z: z.id }); }
     let t = null, d = 1e9; for (const p of live) { const q = Math.hypot(p.x - z.x, p.pz - z.pz); if (q < d) { d = q; t = p; } } const up = d_.up && !d_.fresh; z.moved = lerp(z.moved, Math.hypot(z.vx, z.vz), 1 - Math.exp(-dt * 3));
     const A = (i, yaw, pitch, k = 70) => { c.arms[i] = { q: turned(yaw, pitch + 7 / k), k, d: k * 0.09 + 1, max: 60 }; }, out = (st, vx, vz, yaw) => { z.st = st; c.wx = vx; c.wz = vz; z.yaw = c.yaw = yaw; c.look = Math.sin(w * 0.6) * 0.16; };
     const go = (x, zz, sp, yaw) => { const a = Math.atan2(-(x - z.x), -(zz - z.pz)) + Math.sin(w * 0.9) * 0.3, s = sp * (0.85 + 0.25 * Math.sin(w * 1.3)); out(1, -Math.sin(a) * s, -Math.cos(a) * s, yaw ?? a); }; c.arms = [null, null];
-    const roam = () => { z.wt = (z.wt || 0) - dt; if (z.wt <= 0) { z.wt = rand(2, 6); z.wa = rand(-3.14, 3.14); z.ws = Math.random() < 0.5 ? 0.7 : 0; } z.ws ??= 0; if (z.moved < 0.12 && z.ws) z.wa += dt * 2.5; out(0, -Math.sin(z.wa || 0) * z.ws, -Math.cos(z.wa || 0) * z.ws, z.wa ?? z.yaw); };
+    const roam = () => { z.wt = (z.wt || 0) - dt; if (z.wt <= 0) { z.wt = rand(2, 6); z.wa = rand(-3.14, 3.14); z.ws = Math.random() < 0.5 ? 0.7 : 0.45; } z.ws ??= 0.7; if (z.moved < 0.12 && z.ws) z.wa += dt * 2.5; out(0, -Math.sin(z.wa || 0) * z.ws, -Math.cos(z.wa || 0) * z.ws, z.wa ?? z.yaw); };
     if (!t) return roam();
-    // One that has noticed nobody, far off and out of everyone's sight, waits where it is instead of wearing the device out.
-    z.napT = (z.napT || rand(0, 0.3)) - dt; if (z.aware > 0 || d < 20) d_.nap(false); else if (z.napT <= 0) { z.napT = 0.3; d_.nap((up || z.drunk && !d_.up) && live.every(p => { const q = Math.hypot(p.x - z.x, p.pz - z.pz); return q > 20 && !(q < 90 && W_.sees(z.x, z.y + 0.6, z.pz, p.x, p.y + 0.6, p.pz)); })); } if (d_.off) return;
+    // One that has noticed nobody, far off and where nobody can see any of it, waits where it is instead of wearing the
+    // device out. What counts is what is on the screen, so from the camera, not from the player's head.
+    z.napT = (z.napT || rand(0, 0.3)) - dt; if (z.aware > 0 || d < 20) d_.nap(false); else if (z.napT <= 0) { z.napT = 0.3; if (live.some(p => this.inView(z, p))) z.seenT = this.time + 2; d_.nap((up || z.drunk && !d_.up) && !(z.seenT > this.time)); } if (d_.off) return;
     if (z.think <= 0) {
       z.think = rand(0.25, 0.4); z.los = d < 28 && W_.sees(z.x, z.y + 0.5, z.pz, t.x, t.y + 0.35, t.pz); const ahead = Math.cos(wrapAngle(Math.atan2(-(t.x - z.x), -(t.pz - z.pz)) - z.yaw)); if ((z.los && d < (ahead > 0.1 ? 20 : 6)) || d < 3) z.aware = Math.max(z.aware, 9);
       z.wep = this.heldBy(z.key, 1); if (!z.wep && z.aware > 0 && up) for (const o of this.objs.values()) if (o.body && o.d.weapon && Math.hypot(o.pos.x - z.x, o.pos.z - z.pz) < 1 && Math.random() < 0.25 && this.clear(z, o.pos)) { this.cast('held', { o: o.id, k: z.key, h: 1 }); z.wep = o; break; }

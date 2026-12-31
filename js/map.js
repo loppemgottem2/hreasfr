@@ -13,6 +13,29 @@ export const GATE_H = 2.3, SLOTS = [0.42, 0.92, 1.42, 1.92];
 
 const WH = 0xf3f2ee, W2 = 0xe7e6e1, W3 = 0xd9d8d3, RED = 0xc9312b, DK = 0x3a3f45, FR = 0x33566e, YL = 0xe5b53a, STEEL = 0xb9bec2;
 
+// Two surfaces in exactly the same place flicker, because it is up to rounding which of them is in front. So, for
+// drawing only, one of the two comes forward by a few millimetres: a frame before its wall, a small thing before a big one.
+export function apart(boxes) {
+  const L = boxes.map(b => ({ ...b })), flat = L.filter(b => !b.cyl && b.solid !== 'body'), n = flat.length, P = new Float64Array(n * 6), rank = new Float64Array(n);
+  flat.forEach((b, i) => { P.set([b.x0, b.y0, b.z0, b.x1, b.y1, b.z1], i * 6); rank[i] = (b.top ? 1e6 : 0) - (b.x1 - b.x0) * (b.y1 - b.y0) * (b.z1 - b.z0); });
+  // back to front, so that whatever something has to come out from has its place already
+  const order = Array.from(flat.keys()).sort((p, q) => rank[p] - rank[q]), pos = new Int32Array(n); order.forEach((b, i) => { pos[b] = i; });
+  for (const [f, name] of ['x0', 'y0', 'z0', 'x1', 'y1', 'z1'].entries()) {
+    const u = (f + 1) % 3, v = (f + 2) % 3, s = f < 3 ? -1 : 1, by = Array.from(flat.keys()).sort((p, q) => P[p * 6 + f] - P[q * 6 + f]), step = new Int32Array(n);
+    for (let i = 0, j; i < n; i = j) {
+      j = i + 1; while (j < n && P[by[j] * 6 + f] - P[by[j - 1] * 6 + f] < 0.003) j++;
+      const at = P[by[s < 0 ? i : j - 1] * 6 + f]; if (j - i < 2 || s < 0 && f === 1 && at < 0.02) continue; // nobody sees the ground from below
+      const g = by.slice(i, j).sort((p, q) => pos[p] - pos[q]);
+      for (let k = 1; k < g.length; k++) {
+        const b = g[k], B = b * 6, b0 = P[B + u] + 0.002, b1 = P[B + u + 3] - 0.002, c0 = P[B + v] + 0.002, c1 = P[B + v + 3] - 0.002, F = flat[b]; let m = 0;
+        for (let q = 0; q < k; q++) { const o = g[q], O = o * 6; if (P[O + u] < b1 && P[O + u + 3] > b0 && P[O + v] < c1 && P[O + v + 3] > c0 && step[o] >= m && (flat[o].col !== F.col || flat[o].look !== F.look)) m = step[o] + 1; }
+        if (m) { step[b] = m; F[name] = at + s * m * 0.004; }
+      }
+    }
+  }
+  return L;
+}
+
 // The parts maps are built from. shift moves everything placed from then on: the gas station's yard uses it.
 // Shapes of a box: 0 box, 1 upright post, 2 and 3 lying rollers, 4 and 5 gable roofs (ridge along x or z), 6 ball.
 function kit(seed) {
@@ -31,7 +54,7 @@ function kit(seed) {
   const paint = (x0, z0, x1, z1, col, mat = M.PAINT) => box(x0, 0, z0, x1, 0.008, z1, mat, col, false);
   // ---- walls with openings. o: [from, to, kind, boards]
   const wall = (ax, c, a, b, h, th, out, open, mat = M.PLASTER, col = WH) => {
-    const put = (p, q, y0, y1, t = th, m = mat, cc = col) => { if (q - p > 0.01 && y1 > y0) (ax ? box(c - t / 2, y0, p, c + t / 2, y1, q, m, cc) : box(p, y0, c - t / 2, q, y1, c + t / 2, m, cc)); };
+    const put = (p, q, y0, y1, t = th, m = mat, cc = col) => { if (q - p > 0.01 && y1 > y0) boxes[ax ? box(c - t / 2, y0, p, c + t / 2, y1, q, m, cc) : box(p, y0, c - t / 2, q, y1, c + t / 2, m, cc)].top = +(cc === FR); };
     let p = a;
     for (const [f, t, kind, boards] of open) {
       put(p, f, 0, h); if (kind === 'sash') { const lo = 0.85, hi = 2.25, F = th + 0.08, m = (f + t) / 2; put(f, t, 0, lo); put(f, t, hi, h); p = t; put(f - 0.09, f, lo - 0.09, hi + 0.09, F, M.METAL, FR); put(t, t + 0.09, lo - 0.09, hi + 0.09, F, M.METAL, FR); put(f, t, hi, hi + 0.09, F, M.METAL, FR); put(f, t, lo - 0.09, lo, F, M.METAL, FR); gates.push({ id: gates.length, ax, x: ax ? c : m, z: ax ? m : c, y: K.up + lo - 0.05, w: t - f, h: hi - lo + 0.05, th, out, kind, planks: 0, glass: 2, ghp: 30, ph: 0, doors: [] }); continue; } const top = kind === 'win' ? 2.75 : kind === 'bay' ? 3.1 : GATE_H; put(f, t, top, h); p = t; if (kind === 'open') { continue; }

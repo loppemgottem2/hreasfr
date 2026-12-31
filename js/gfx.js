@@ -1,6 +1,6 @@
 // Renderer: sunlight with shadow maps, baked lamp light, the level mesh, glass, decals, particles and items.
 import * as T from '../vendor/three.min.js';
-import { W, D, M } from './map.js';
+import { W, D, M, apart } from './map.js';
 import { DEF, KINDS, MARKS } from './items.js';
 import { clamp, hex, rand } from './util.js';
 
@@ -119,7 +119,7 @@ export class Gfx {
     const tex = new T.DataTexture(light, LW, LD); tex.magFilter = tex.minFilter = T.LinearFilter; tex.needsUpdate = true; if (U.uLM.value !== white) U.uLM.value.dispose(); U.uLM.value = tex;
     const pipe = new T.BufferGeometry(), n = 20, P = [], N = [], I = []; for (let i = 0; i <= n; i++) { const a = i / n * 6.28319, c = Math.cos(a), s = Math.sin(a); P.push(c, -1, s, c, 1, s, c, -1, s, c, 1, s); N.push(c, 0, s, c, 0, s, 0, -1, 0, 0, 1, 0); } P.push(0, -1, 0, 0, 1, 0); N.push(0, -1, 0, 0, 1, 0); for (let i = 0; i < n; i++) { const b = i * 4; I.push(b, b + 1, b + 5, b, b + 5, b + 4, b + 2, b + 6, n * 4 + 4, b + 3, n * 4 + 5, b + 7); }
     pipe.setAttribute('position', new T.BufferAttribute(new Float32Array(P), 3)); pipe.setAttribute('normal', new T.BufferAttribute(new Float32Array(N), 3)); pipe.setIndex(I);
-    U.uTop.value.set(...map.top); U.uUp.value = map.lay ? map.lay.y - 0.07 : 0; const kind = f => map.boxes.filter(b => b.solid !== 'body' && f(b.cyl)); this.addBoxes(kind(c => !c || c >= 7), this.soft(), false); this.addBoxes(kind(c => c > 0 && c < 4), pipe, true); this.addBoxes(kind(c => c === 4 || c === 5), this.gable(), true); this.addBoxes(kind(c => c === 6), new T.SphereGeometry(1, 18, 12), true);
+    U.uTop.value.set(...map.top); U.uUp.value = map.lay ? map.lay.y - 0.07 : 0; const all = apart(map.boxes), kind = f => all.filter(b => b.solid !== 'body' && f(b.cyl)); this.addBoxes(kind(c => !c || c >= 7), this.soft(), false); this.addBoxes(kind(c => c > 0 && c < 4), pipe, true); this.addBoxes(kind(c => c === 4 || c === 5), this.gable(), true); this.addBoxes(kind(c => c === 6), new T.SphereGeometry(1, 18, 12), true);
     this.shadowPass(this.sun0, this.sh0, this.cast0.map(([m, d]) => [m, d, true]), U.uM0, W / 2, 0, D / 2); this.clearFx();
   }
   // A roof with two slopes, filling the unit cube, its ridge along x.
