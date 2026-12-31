@@ -3,7 +3,7 @@
 // Libraries are kept once in versions/lib/, named by their contents, and shared by every version that used them.
 import { execFileSync } from 'child_process';
 import fs from 'fs';
-const [,, commit, v, name] = process.argv; if (!name || !/^\d+\.\d+$/.test(v)) { console.error('usage: node tools/freeze.mjs <commit> <number like 3.2> "<what was new>"'); process.exit(1); }
+const [,, commit, v, name] = process.argv; if (!name || !/^\d+\.\d+(\.\d+)?$/.test(v)) { console.error('usage: node tools/freeze.mjs <commit> <number like 3.2> "<what was new>"'); process.exit(1); }
 process.chdir(new URL('..', import.meta.url).pathname);
 const git = (...a) => execFileSync('git', a, { maxBuffer: 1 << 26 }), out = `versions/${v}`; fs.rmSync(out, { recursive: true, force: true }); fs.mkdirSync(out + '/js', { recursive: true }); fs.mkdirSync('versions/lib', { recursive: true });
 const lib = {}, files = git('ls-tree', '-r', commit).toString().trim().split('\n').map(l => l.match(/^\d+ blob (\w+)\t(.+)$/)).map(m => [m[2], m[1]]);

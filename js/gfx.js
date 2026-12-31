@@ -12,25 +12,27 @@ const target = n => { const t = new T.WebGLRenderTarget(n, n, { depthTexture: ne
 
 // Uniforms every lit material shares by reference.
 export const U = {
-  uLM: { value: white }, uMap: { value: new T.Vector2(W, D) }, uTop: { value: v3(38, 4.82, 4) }, // above these heights (behind and in front of a line) the lamps do not reach
+  uLM: { value: white }, uMap: { value: new T.Vector2(W, D) }, uTop: { value: v3(38, 4.82, 4) }, uUp: { value: 0 }, // above these heights (behind and in front of a line) the lamps do not reach
   uDP: { value: [0, 1, 2, 3].map(() => new T.Vector4(0, -99, 0, 1)) }, uDC: { value: [0, 1, 2, 3].map(() => v3(0, 0, 0)) },
   uDN: { value: 0 }, uFog: { value: v3(0.83, 0.88, 0.93) }, uTime: { value: 0 }, uSun: { value: SUN },
   uS0: { value: null }, uS1: { value: null }, uM0: { value: new T.Matrix4() }, uM1: { value: new T.Matrix4() },
 };
 export const LIT = /* glsl */`
-uniform sampler2D uLM; uniform vec2 uMap; uniform vec3 uTop; uniform vec4 uDP[4]; uniform vec3 uDC[4]; uniform vec3 uFog, uSun; uniform float uTime, uDN; float gSun = 0.; uniform highp sampler2D uS0, uS1; uniform mat4 uM0, uM1;
+uniform sampler2D uLM; uniform vec2 uMap; uniform vec3 uTop; uniform float uUp; uniform vec4 uDP[4]; uniform vec3 uDC[4]; uniform vec3 uFog, uSun; uniform float uTime, uDN; float gSun = 0.; uniform highp sampler2D uS0, uS1; uniform mat4 uM0, uM1;
 float h21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
   return mix(mix(h21(i), h21(i + vec2(1,0)), f.x), mix(h21(i + vec2(0,1)), h21(i + vec2(1,1)), f.x), f.y); }
 float shad(highp sampler2D m, vec3 p, float px, float bias){ if (p.x < .002 || p.y < .002 || p.x > .998 || p.y > .998) return 1.; float s = 0.; for (int i = 0; i < 4; i++) { vec2 o = vec2(i < 2 ? -.6 : .6, i == 0 || i == 2 ? -.6 : .6); s += step(p.z - bias, texture2D(m, p.xy + o * px).r); } return s * .25; }
 float sunlight(vec3 wp, vec3 n){ float k = dot(n, uSun); if (k <= 0.) return 0.; vec3 q = wp + n * .05; float s = shad(uS0, (uM0 * vec4(q, 1.)).xyz, 1. / 2048., .0011); return s <= 0. ? 0. : k * min(s, shad(uS1, (uM1 * vec4(q, 1.)).xyz, 1. / 1024., .0009)); }
+// Lamps and open sky at a point. With an upstairs (uUp: where it starts) that has the second half of the picture.
+vec4 lamps(vec3 wp, vec2 p){ vec2 q = clamp(p / uMap, 0., 1.); if (uUp > 0.) q.y = clamp(q.y, .004, .996) * .5 + (wp.y > uUp ? .5 : 0.); return texture2D(uLM, q); }
 vec3 lightAt(vec3 wp, vec3 n){
-  vec4 l = texture2D(uLM, clamp((wp.xz + n.xz * .3) / uMap, 0., 1.)); if (wp.y > (wp.z < uTop.x ? uTop.y : uTop.z)) l = vec4(0., 0., 0., 1.);
+  vec4 l = lamps(wp, wp.xz + n.xz * .3); if (wp.y > (wp.z < uTop.x ? uTop.y : uTop.z)) l = vec4(0., 0., 0., 1.);
   vec3 c = mix(vec3(.27,.275,.29), mix(vec3(.5,.49,.48), vec3(.62,.67,.74), n.y * .5 + .5), l.a) + l.rgb * (.66 + .2 * n.y) + vec3(1.,.95,.86) * .52 * (gSun = sunlight(wp, n));
   if (uDN > .5) for (int i = 0; i < 4; i++) { vec3 d = uDP[i].xyz - wp; float q = length(d), f = max(0., 1. - q / uDP[i].w); c += uDC[i] * f * f * (.35 + .65 * max(0., dot(n, d / max(q, .01)))); }
   return c;
 }
-vec3 shade(vec3 col, vec3 wp, vec3 n, float walls){ return col * lightAt(wp, n) * (walls > .5 && abs(n.y) < .5 ? mix(.8, 1., smoothstep(0., .55, wp.y)) : 1.); }
+vec3 shade(vec3 col, vec3 wp, vec3 n, float walls){ return col * lightAt(wp, n) * (walls > .5 && abs(n.y) < .5 ? mix(.8, 1., smoothstep(0., .55, wp.y > uUp && uUp > 0. ? wp.y - uUp : wp.y)) : 1.); }
 vec3 fogged(vec3 c, vec3 wp){ return mix(c, uFog, smoothstep(34., 120., distance(wp, cameraPosition)) * .75); }
 `;
 const FLATD = 'void main(){ gl_FragColor = vec4(1.); }';
@@ -108,13 +110,14 @@ export class Gfx {
     const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(new Float32Array(P), 3)); g.setAttribute('normal', new T.BufferAttribute(new Float32Array(N), 3)); g.setIndex(I); return g;
   }
   level(map, light, LW, LD) {
+    this.map = map;
     for (const [m, d] of this.cast0) { this.scene.remove(m); m.geometry.dispose(); } this.cast0 = []; this.chunks = [];
     // blocks big enough to hide something, a hair smaller than they are for their rounded edges
-    this.hiders = map.boxes.filter(b => !b.cyl).map(b => [b.x0, b.y0, b.z0, b.x1, b.y1, b.z1].map((v, i) => v + (i < 3 ? 1 : -1) * Math.min(0.025, (i % 3 === 0 ? b.x1 - b.x0 : i % 3 === 1 ? b.y1 - b.y0 : b.z1 - b.z0) * 0.45))).filter(b => { const d = [b[3] - b[0], b[4] - b[1], b[5] - b[2]].sort((p, q) => q - p); return d[0] > 1.2 && d[1] > 1; });
+    this.hiders = map.boxes.filter(b => !b.cyl && b.solid !== 'body').map(b => [b.x0, b.y0, b.z0, b.x1, b.y1, b.z1].map((v, i) => v + (i < 3 ? 1 : -1) * Math.min(0.025, (i % 3 === 0 ? b.x1 - b.x0 : i % 3 === 1 ? b.y1 - b.y0 : b.z1 - b.z0) * 0.45))).filter(b => { const d = [b[3] - b[0], b[4] - b[1], b[5] - b[2]].sort((p, q) => q - p); return d[0] > 1.2 && d[1] > 1; });
     const tex = new T.DataTexture(light, LW, LD); tex.magFilter = tex.minFilter = T.LinearFilter; tex.needsUpdate = true; if (U.uLM.value !== white) U.uLM.value.dispose(); U.uLM.value = tex;
     const pipe = new T.BufferGeometry(), n = 20, P = [], N = [], I = []; for (let i = 0; i <= n; i++) { const a = i / n * 6.28319, c = Math.cos(a), s = Math.sin(a); P.push(c, -1, s, c, 1, s, c, -1, s, c, 1, s); N.push(c, 0, s, c, 0, s, 0, -1, 0, 0, 1, 0); } P.push(0, -1, 0, 0, 1, 0); N.push(0, -1, 0, 0, 1, 0); for (let i = 0; i < n; i++) { const b = i * 4; I.push(b, b + 1, b + 5, b, b + 5, b + 4, b + 2, b + 6, n * 4 + 4, b + 3, n * 4 + 5, b + 7); }
     pipe.setAttribute('position', new T.BufferAttribute(new Float32Array(P), 3)); pipe.setAttribute('normal', new T.BufferAttribute(new Float32Array(N), 3)); pipe.setIndex(I);
-    U.uTop.value.set(...map.top); const kind = f => map.boxes.filter(b => f(b.cyl)); this.addBoxes(kind(c => !c), this.soft(), false); this.addBoxes(kind(c => c > 0 && c < 4), pipe, true); this.addBoxes(kind(c => c === 4 || c === 5), this.gable(), true); this.addBoxes(kind(c => c === 6), new T.SphereGeometry(1, 18, 12), true);
+    U.uTop.value.set(...map.top); U.uUp.value = map.lay ? map.lay.y - 0.07 : 0; const kind = f => map.boxes.filter(b => b.solid !== 'body' && f(b.cyl)); this.addBoxes(kind(c => !c || c >= 7), this.soft(), false); this.addBoxes(kind(c => c > 0 && c < 4), pipe, true); this.addBoxes(kind(c => c === 4 || c === 5), this.gable(), true); this.addBoxes(kind(c => c === 6), new T.SphereGeometry(1, 18, 12), true);
     this.shadowPass(this.sun0, this.sh0, this.cast0.map(([m, d]) => [m, d, true]), U.uM0, W / 2, 0, D / 2); this.clearFx();
   }
   // A roof with two slopes, filling the unit cube, its ridge along x.
@@ -131,11 +134,11 @@ export class Gfx {
   addSquare(list, b, cyl, box) {
     const g = new T.InstancedBufferGeometry(), n = list.length, P = new Float32Array(n * 3), H = new Float32Array(n * 3), C = new Float32Array(n * 4), A = new Float32Array(n);
     g.index = b.index; g.setAttribute('position', b.attributes.position); g.setAttribute('normal', b.attributes.normal);
-    list.forEach((o, i) => { P.set([(o.x0 + o.x1) / 2, (o.y0 + o.y1) / 2, (o.z0 + o.z1) / 2], i * 3); H.set([(o.x1 - o.x0) / 2, (o.y1 - o.y0) / 2, (o.z1 - o.z0) / 2], i * 3); C.set([...hex(o.col), o.mat], i * 4); A[i] = o.cyl; });
+    list.forEach((o, i) => { P.set([(o.x0 + o.x1) / 2, (o.y0 + o.y1) / 2, (o.z0 + o.z1) / 2], i * 3); H.set([(o.x1 - o.x0) / 2, (o.y1 - o.y0) / 2, (o.z1 - o.z0) / 2], i * 3); C.set([...hex(o.col), o.look], i * 4); A[i] = o.cyl; });
     g.setAttribute('iP', new T.InstancedBufferAttribute(P, 3)); g.setAttribute('iH', new T.InstancedBufferAttribute(H, 3)); g.setAttribute('iC', new T.InstancedBufferAttribute(C, 4)); g.setAttribute('iA', new T.InstancedBufferAttribute(A, 1)); g.instanceCount = n;
     const VS = `attribute vec3 iP, iH; attribute vec4 iC; attribute float iA; varying vec3 vW, vN; varying vec4 vC;
       vec3 ax(vec3 p){ return iA > 5.5 ? p : iA > 4.5 ? p.zyx : iA > 3.5 ? p : iA > 2.5 ? p.xzy : iA > 1.5 ? p.yxz : p; }
-      void main(){ ${cyl ? 'vW = iP + ax(position) * iH; vN = iA > 3.5 ? normalize(ax(normal) / iH) : ax(normal);' : 'float r = min(.022, min(iH.x, min(iH.y, iH.z)) * .45); vW = iP + position * (iH - r) + normal * r; vN = normalize(normal);'} vC = iC; gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.); }`;
+      void main(){ ${cyl ? 'vW = iP + ax(position) * iH; vN = iA > 3.5 ? normalize(ax(normal) / iH) : ax(normal);' : 'float r = min(abs(iC.w - 15.) < .5 ? .002 : .022, min(iH.x, min(iH.y, iH.z)) * .45); vW = iP + position * (iH - r) + normal * r; vN = normalize(normal); if (iA > 6.5) { vW.y -= position.z * (iA - 7.) * .5; vN = normalize(vN + vec3(0., 0., vN.y * (iA - 7.) * .5 / iH.z)); }'} vC = iC; gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.); }`;
     const kept = (this.boxMats ||= [])[+cyl], m = kept ? kept[0] : new T.ShaderMaterial({
       uniforms: { ...U }, vertexShader: VS, side: cyl ? T.DoubleSide : T.FrontSide,
       fragmentShader: LIT + /* glsl */`
@@ -156,10 +159,17 @@ export class Gfx {
           else if (m == 10.) { c *= .9 + .2 * vn(q * 22.); }
           else if (m == 11.) { gl = .3; if (an.y > .5) c *= 1. - .13 * ln(q.x * 1.6, .02); else c *= 1. - .1 * smoothstep(.0, .06, abs(fract(q.y * 1.4) - .5) - .44); }
           else if (m == 12.) { gl = 1.; }
-          else if (m == 14.) { c *= .93 + .07 * vn(q * .9) + .08 * vn(q * vec2(34., 21.)) * near; }
+          else if (m == 14.) { float b_ = vn(q * vec2(60., 14.)) * .5 + vn(q.yx * vec2(47., 11.) + 9.) * .5; c *= .9 + .09 * vn(q * .35) + .07 * vn(q * 2.1); c *= 1. + (b_ - .5) * .34 * near; c = mix(c, c * vec3(1.08, 1.04, .8), .5 * vn(q * .6 + 4.)); }
+          // The look of the suburban house. 15 is paint: plain white and nothing on it.
+          else if (m == 16.) { gl = .22; float r_ = floor(q.x / .19), o = h21(vec2(r_, 3.)) * 1.9, b_ = floor((q.y + o) / 1.9), t = h21(vec2(r_, b_ + 11.)); c *= .86 + .22 * t; c = mix(c, c * vec3(1.05, .97, .88), h21(vec2(b_, r_ + 5.)) * .7); vec2 g = vec2(q.x * 26. + t * 40., (q.y + t * 7.) * 1.3); c *= .94 + .1 * vn(g + vn(g * .4) * 2.); c *= 1. - .42 * max(ln(q.x / .19, .009), ln((q.y + o) / 1.9, .0011)); }
+          else if (m == 17.) { float u = an.x > an.z ? vW.z : vW.x, y_ = length(vec2(vW.y, an.x > an.z ? 0. : 0.)) * 2.9, r_ = floor(y_), k = fract(y_), x_ = u / .34 + .5 * mod(r_, 2.), t = h21(vec2(floor(x_), r_)); if (an.y < .3) { c = mix(c, vec3(.95), .85); } else { c *= .84 + .26 * t; c *= 1. - .45 * smoothstep(.12, 0., k); c *= 1. - .3 * ln(x_, .03); c *= .95 + .1 * vn(q * 30.) * near; } }
+          else if (m == 18.) { vec2 p = q / vec2(.22, .075); float r_ = floor(p.y); p.x += .5 * mod(r_, 2.); float t = h21(vec2(floor(p.x), r_)); c *= .8 + .32 * t; c = mix(c, vec3(.82, .8, .76), max(ln(p.x, .03), ln(p.y, .08))); }
+          else if (m == 19.) { vec2 g = q * 90.; c *= 1. - .1 * clamp(1.4 - max(fwidth(g.x), fwidth(g.y)), 0., 1.) * abs(sin(g.x) * sin(g.y)); c *= .97 + .05 * vn(q * 5.); }
+          else if (m == 20.) { vec2 g = an.y > .5 ? q : q.yx; float w = vn(vec2(g.x * 2.2, g.y * .8)) * 5., bare = step(c.b, .75); c *= 1. - bare * .05 + bare * (.035 * sin(g.x * 34. + w * 2.6) + .05 * vn(vec2(g.x * 90., g.y * 3.)) * near); gl = .14; }
+          else if (m == 21.) { gl = .6; vec2 t = floor(q / .45), f = abs(fract(q / .45) - .5); c *= .96 + .05 * h21(t); c *= 1. - .1 * smoothstep(.47, .485, max(f.x, f.y)); c *= 1. - .2 * max(ln(q.x / .45, .006), ln(q.y / .45, .006)); c *= .985 + .03 * vn(q * 3.); }
           else if (m == 13.) { c *= .93 + .09 * vn(q * 14.); c = mix(c, vec3(.6), .25 * smoothstep(.55, .8, vn(q * 5.))); }
-          vec3 L = shade(c, vW, n, 1.);
-          if (gl > 0.) { vec3 h = normalize(v + uSun); float inside = texture2D(uLM, vW.xz / uMap).a, f = pow(1. - max(dot(n, v), 0.), 4.); L += gl * (vec3(.9,.86,.78) * pow(max(dot(n, h), 0.), 90.) * gSun * 1.4 + mix(vec3(.5), vec3(.8,.88,.96), inside) * f * .45); if (m == 12.) L += vec3(.6,.72,.82) * (.1 + .12 * smoothstep(.45, .55, fract((q.x + q.y) * .35))) * (.35 + inside); }
+          vec3 L = shade(c, vW, n, 1.); if (m == 15.) L = mix(L, c, .4);
+          if (gl > 0.) { vec3 h = normalize(v + uSun); float inside = lamps(vW, vW.xz).a, f = pow(1. - max(dot(n, v), 0.), 4.); L += gl * (vec3(.9,.86,.78) * pow(max(dot(n, h), 0.), 90.) * gSun * 1.4 + mix(vec3(.5), vec3(.8,.88,.96), inside) * f * .45); if (m == 12.) L += vec3(.6,.72,.82) * (.1 + .12 * smoothstep(.45, .55, fract((q.x + q.y) * .35))) * (.35 + inside); }
           gl_FragColor = vec4(fogged(L, vW), 1.);
         }`,
     });
@@ -225,12 +235,12 @@ export class Gfx {
     const s = new T.BufferGeometry(); s.setAttribute('position', new T.BufferAttribute(new Float32Array([-0.5, -0.5, 0, 0.5, -0.32, 0, -0.1, 0.6, 0, -0.5, -0.5, 0, -0.1, 0.6, 0, 0.5, -0.32, 0]), 3)); s.setAttribute('normal', new T.BufferAttribute(new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, -1, 0, 0, -1, 0, 0, -1]), 3));
     this.sm = new T.InstancedMesh(s, new T.ShaderMaterial({ uniforms: { ...U }, transparent: true, depthWrite: false, vertexShader: `varying vec3 vW, vN; void main(){ mat4 m = instanceMatrix; vec4 w = m * vec4(position, 1.); vW = w.xyz; vN = normalize(mat3(m) * normal); gl_Position = projectionMatrix * viewMatrix * w; }`, fragmentShader: LIT + `varying vec3 vW, vN; void main(){ vec3 n = normalize(vN), v = normalize(cameraPosition - vW); float s = pow(max(dot(reflect(-uSun, n), v), 0.), 12.); gl_FragColor = vec4(vec3(.68,.86,.94) * (lightAt(vW, n) * .7 + .25) + s, .6 + .4 * s); }` }), 420); this.sm.count = 0; this.sm.frustumCulled = false; this.sm.renderOrder = 2; this.scene.add(this.sm); this.shards = []; this.sI = 0;
   }
-  panes(gates) { let n = 0; for (const g of gates) if (g.glass) { this.gP.array.set([g.x, 0.05 + (g.h - 0.05) / 2, g.z, g.id], n * 4); this.gS.array.set(g.ax ? [0.03, g.h - 0.05, g.w, g.glass] : [g.w, g.h - 0.05, 0.03, g.glass], n * 4); if (this.gK[n] !== (g.marks || g)) { this.gK[n] = g.marks || g; this.gM.forEach((a, i) => { const m = g.marks?.[i]; a.array.set(m ? [m[0], m[1], m[2], m[3] + 0.01] : [0, 0, 0, 0], n * 4); a.needsUpdate = true; }); } n++; } this.gg.instanceCount = n; this.gP.needsUpdate = this.gS.needsUpdate = true; }
+  panes(gates) { let n = 0; for (const g of gates) if (g.glass) { this.gP.array.set([g.x, g.y + 0.05 + (g.h - 0.05) / 2, g.z, g.id], n * 4); this.gS.array.set(g.ax ? [0.03, g.h - 0.05, g.w, g.glass] : [g.w, g.h - 0.05, 0.03, g.glass], n * 4); if (this.gK[n] !== (g.marks || g)) { this.gK[n] = g.marks || g; this.gM.forEach((a, i) => { const m = g.marks?.[i]; a.array.set(m ? [m[0], m[1], m[2], m[3] + 0.01] : [0, 0, 0, 0], n * 4); a.needsUpdate = true; }); } n++; } this.gg.instanceCount = n; this.gP.needsUpdate = this.gS.needsUpdate = true; }
   shatter(g, dir) {
-    for (let i = 0; i < 64; i++) { const u = rand(-0.5, 0.5) * g.w, y = rand(0.1, g.h), s = { p: v3(g.x + (g.ax ? 0 : u), y, g.z + (g.ax ? u : 0)), v: v3(dir[0] * rand(0.5, 4) + rand(-0.8, 0.8), rand(-0.5, 1.8), dir[2] * rand(0.5, 4) + rand(-0.8, 0.8)), q: new T.Quaternion().setFromEuler(new T.Euler(rand(-0.4, 0.4), g.ax ? Math.PI / 2 : 0, rand(-3, 3))), a: v3(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize(), w: rand(2, 11), k: rand(0.07, 0.24), down: 0 }; this.shards[this.sI++ % 420] = s; }
+    for (let i = 0; i < 64; i++) { const u = rand(-0.5, 0.5) * g.w, y = g.y + rand(0.1, g.h), s = { ground: g.y > 1 ? g.y - 0.8 : 0, p: v3(g.x + (g.ax ? 0 : u), y, g.z + (g.ax ? u : 0)), v: v3(dir[0] * rand(0.5, 4) + rand(-0.8, 0.8), rand(-0.5, 1.8), dir[2] * rand(0.5, 4) + rand(-0.8, 0.8)), q: new T.Quaternion().setFromEuler(new T.Euler(rand(-0.4, 0.4), g.ax ? Math.PI / 2 : 0, rand(-3, 3))), a: v3(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize(), w: rand(2, 11), k: rand(0.07, 0.24), down: 0 }; this.shards[this.sI++ % 420] = s; }
   }
   stepShards(dt) {
-    const m = new T.Matrix4(), q = new T.Quaternion(), up = v3(0, 0, 1), k = v3(1, 1, 1); this.shards.forEach((s, i) => { if (!s.down) { s.v.y -= 10 * dt; s.p.addScaledVector(s.v, dt); s.q.premultiply(q.setFromAxisAngle(s.a, s.w * dt)); if (s.p.y < 0.02) { s.p.y = 0.014 + (i % 9) * 0.0012; s.down = 1; s.q.setFromUnitVectors(up, v3(rand(-0.06, 0.06), 1, rand(-0.06, 0.06)).normalize()).multiply(q.setFromAxisAngle(up, rand(6))); } s.fresh = 1; } if (s.fresh) { this.sm.setMatrixAt(i, m.compose(s.p, s.q, k.setScalar(s.k))); s.fresh = 0; this.sm.instanceMatrix.needsUpdate = true; } }); this.sm.count = this.shards.length;
+    const m = new T.Matrix4(), q = new T.Quaternion(), up = v3(0, 0, 1), k = v3(1, 1, 1); this.shards.forEach((s, i) => { if (!s.down) { s.v.y -= 10 * dt; s.p.addScaledVector(s.v, dt); s.q.premultiply(q.setFromAxisAngle(s.a, s.w * dt)); if (s.ground && this.map?.lay && !this.map.lay.decks.some(d => s.p.x > d.x0 && s.p.x < d.x1 && s.p.z > d.z0 && s.p.z < d.z1)) s.ground = 0; if (s.p.y < s.ground + 0.02) { s.p.y = s.ground + 0.014 + (i % 9) * 0.0012; s.down = 1; s.q.setFromUnitVectors(up, v3(rand(-0.06, 0.06), 1, rand(-0.06, 0.06)).normalize()).multiply(q.setFromAxisAngle(up, rand(6))); } s.fresh = 1; } if (s.fresh) { this.sm.setMatrixAt(i, m.compose(s.p, s.q, k.setScalar(s.k))); s.fresh = 0; this.sm.instanceMatrix.needsUpdate = true; } }); this.sm.count = this.shards.length;
   }
 
   // ---- pieces torn off people: raw on one side, tumbling, left lying about

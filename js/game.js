@@ -58,8 +58,8 @@ export class Game {
       this.body(z); z.ch = new Char(this.ztex[G.int(0, 7)], this.gfx.scene, false, this.gfx); this.zoms.push(z);
     }
   }
-  // How drunk zombie i is, 0 to 3. Of every five, two are sober, one has had a little, one more, and one can hardly stand.
-  sway(i) { const G = rng((this.seed ^ 0x2f6e2b1) + ((i / 5) | 0) * 977), a = [0, 0, 1, 2, 3]; for (let n = 4; n > 0; n--) { const k = G.int(0, n); [a[n], a[k]] = [a[k], a[n]]; } return a[i % 5]; }
+  // How drunk zombie i is, 0 to 3. Of every five one is sober, the others are one of each, and one more of any.
+  sway(i) { const G = rng((this.seed ^ 0x2f6e2b1) + ((i / 5) | 0) * 977), a = [0, 1, 2, 3, G.int(1, 3)]; for (let n = 4; n > 0; n--) { const k = G.int(0, n); [a[n], a[k]] = [a[k], a[n]]; } return a[i % 5]; }
   // Where zombie i comes from. Once every place is taken, others stand next to them.
   den(i) {
     const all = this.map.zspawns, n = all.length, s = all[i % n]; if (i < n) return s; const W_ = this.world, r = 1.3 * Math.ceil(i / n);
@@ -216,12 +216,12 @@ export class Game {
     this.cast('gate', { a: [g.id, g.planks, g.glass, g.marks || []], fx, v: [-side[0], 0, -side[1]] });
   }
   // Where on a pane something hit: along it and up from its middle, and how big a hole it left.
-  onPane(g, p, hole = 0) { return [r3(g.ax ? p.z - g.z : p.x - g.x), r3(p.y - 0.025 - g.h / 2), r3(hole)]; }
+  onPane(g, p, hole = 0) { return [r3(g.ax ? p.z - g.z : p.x - g.x), r3(p.y - g.y - 0.025 - g.h / 2), r3(hole)]; }
   doorHit(d) { const o = this.doors[d.d]; if (!o || o.off) return; o.hp -= clamp(+d.n || 0, 0, 300); this.cast('door', { d: o.id, hp: r2(o.hp), off: o.hp <= 0 ? 1 : 0, i: nums(d.i, 3) ? d.i.map(v => clamp(v, -80, 80)) : [0, 0, 0] }); }
   boom(o) {
     const p = o.pos.clone(), P = p.toArray(); this.cast('gone', { o: o.id }); this.cast('boom', { p: P.map(r2) }); this.noise(p.x, p.z, 45);
     for (const c of this.chars()) if (c.alive) { const h = c.ch.near(p); const d = Math.hypot(c.x - p.x, c.y - p.y, c.pz - p.z); if (d > 5.5 || !this.world.sees(p.x, p.y + 0.4, p.z, c.x, c.y, c.pz)) continue; const k = (1 - d / 5.5), part = h ? h.part : 1, l = h ? h.lp.map(r3) : [0, 0, -0.15]; this.hurt({ k: c.key, m: [[part, MK.BRUISE, ...l, 0.2, 0, 0, 0], [part, c.z ? MK.BLOOD : MK.BITE, ...l, r3(0.05 + k * 0.07), 0, 0, 0]], d: 190 * k * k, i: [(c.x - p.x) / d * 60 * k, 40 * k, (c.pz - p.z) / d * 60 * k], pt: part, fx: 'rip' }); }
-    for (const g of this.world.gates) { const d = Math.hypot(g.x - p.x, g.z - p.z); if (d < 6 && g.glass) { this.gate({ x: p.x, pz: p.z }, { g: g.id, op: 'dmg', gl: 1, n: 99 }); } if (d < 3.6) for (let i = 0; i < 4 && g.planks; i++) this.gate({ x: p.x, pz: p.z }, { g: g.id, op: 'dmg', n: 60 }); }
+    for (const g of this.world.gates) { const d = Math.hypot(g.x - p.x, g.z - p.z); if (Math.abs(g.y + 1 - p.y) > 2.6) continue; if (d < 6 && g.glass) { this.gate({ x: p.x, pz: p.z }, { g: g.id, op: 'dmg', gl: 1, n: 99 }); } if (d < 3.6) for (let i = 0; i < 4 && g.planks; i++) this.gate({ x: p.x, pz: p.z }, { g: g.id, op: 'dmg', n: 60 }); }
     for (const q of this.doors) { const d = q.pos.distanceTo(p); if (d < 3.6) this.doorHit({ d: q.id, n: 160 - d * 25 }); }
     for (const q of [...this.objs.values()]) if (q !== o && q.d.boom && !q.held && q.pos.distanceTo(p) < 3.4) setTimeout(() => { if (this.host && this.objs.get(q.id) === q) this.boom(q); }, rand(90, 300));
   }
@@ -243,7 +243,7 @@ export class Game {
     else if (t === 'mk') {
       const c = this.who(d.k); if (!c) return; c.hp = d.hp; const m0 = d.m[0], w = m0 ? c.ch.world(m0[0], m0.slice(2, 5)) : c.ch.c.clone(); for (const m of d.m) c.ch.mark(m);
       const n = V(...d.i).normalize();
-      if (d.fx !== 'dull') { g.spray('blood', w.x, w.y, w.z, [n.x, n.y, n.z], d.fx === 'rip' ? 16 : d.fx === 'tear' ? 24 : d.fx === 'chew' ? 5 : 11); if (d.fx === 'tear') g.chunk(w.x, w.y, w.z, d.i, m0?.[5] || 0.05); if (Math.random() < 0.75) { const a = rand(-0.5, 0.5), dx = n.x + a, dz = n.z - a, l = Math.hypot(dx, dz, 0.2) || 1, h = this.world.ray(w.x, w.y, w.z, dx / l, -0.2 / l, dz / l, 2.8, true); if (h && !h.gate) g.decal(1, w.x + dx / l * h.t, w.y - 0.2 / l * h.t, w.z + dz / l * h.t, h.n, rand(0.3, 0.8)); } if (Math.random() < 0.6) g.decal(1, w.x + rand(-0.4, 0.4), this.world.low(w.x, w.z), w.z + rand(-0.4, 0.4), [0, 1, 0], rand(0.25, 0.65)); }
+      if (d.fx !== 'dull') { g.spray('blood', w.x, w.y, w.z, [n.x, n.y, n.z], d.fx === 'rip' ? 16 : d.fx === 'tear' ? 24 : d.fx === 'chew' ? 5 : 11); if (d.fx === 'tear') g.chunk(w.x, w.y, w.z, d.i, m0?.[5] || 0.05); if (Math.random() < 0.75) { const a = rand(-0.5, 0.5), dx = n.x + a, dz = n.z - a, l = Math.hypot(dx, dz, 0.2) || 1, h = this.world.ray(w.x, w.y, w.z, dx / l, -0.2 / l, dz / l, 2.8, true); if (h && !h.gate) g.decal(1, w.x + dx / l * h.t, w.y - 0.2 / l * h.t, w.z + dz / l * h.t, h.n, rand(0.3, 0.8)); } if (Math.random() < 0.6) g.decal(1, w.x + rand(-0.4, 0.4), this.world.low(w.x, w.z, w.y), w.z + rand(-0.4, 0.4), [0, 1, 0], rand(0.25, 0.65)); }
       play({ rip: 'rip', tear: 'rip', chew: 'chew', claw: 'claw' }[d.fx] || 'flesh', w.x, w.z);
       // The blow lands on that very limb. A bad one makes the legs give way for a moment.
       if (c.doll && !c.doll.kin) { c.doll.hit(d.pt, d.i, xyz(w)); if (c.alive) c.doll.stun = Math.max(c.doll.stun, d.d > 16 ? Math.min(1.3, (c.z ? 0.12 : 0.02) + d.d * (c.z ? 0.007 : 0.004)) : 0); }
@@ -260,10 +260,10 @@ export class Game {
     else if (t === 'gate') {
       const q = this.world.gates[d.a[0]]; [, q.planks, q.glass, q.marks] = d.a; this.world.refresh(q); for (const o of this.objs.values()) if (o.body && !o.kin && Math.hypot(o.pos.x - q.x, o.pos.z - q.z) < 2) o.body.wakeUp();
       play({ put: 'wood', knock: 'wood', break: 'crack', pry: 'crack', crack: 'glass1', shatter: 'glass' }[d.fx] || 'wood', q.x, q.z);
-      if (d.fx === 'shatter') g.shatter(q, d.v); else if (d.fx === 'crack') { const m = d.a[3].at(-1); if (m) g.spray('dust', q.x + (q.ax ? 0 : m[0]), 0.025 + q.h / 2 + m[1], q.z + (q.ax ? m[0] : 0), d.v, 7); } else g.spray('wood', q.x, 1.2, q.z, [0, 0.2, 0], d.fx === 'break' ? 16 : 6);
+      if (d.fx === 'shatter') g.shatter(q, d.v); else if (d.fx === 'crack') { const m = d.a[3].at(-1); if (m) g.spray('dust', q.x + (q.ax ? 0 : m[0]), q.y + 0.025 + q.h / 2 + m[1], q.z + (q.ax ? m[0] : 0), d.v, 7); } else g.spray('wood', q.x, q.y + 1.2, q.z, [0, 0.2, 0], d.fx === 'break' ? 16 : 6);
     } else if (t === 'door') { const o = this.doors[d.d]; o.hp = d.hp; play(d.off ? 'crack' : 'wood', o.pos.x, o.pos.z); g.spray('wood', o.pos.x, o.pos.y, o.pos.z, [0, 0.2, 0], d.off ? 20 : 6); if (d.off) this.world.unhinge(o); if (!o.kin) o.body.applyImpulse({ x: d.i[0], y: d.i[1], z: d.i[2] }, true); }
     else if (t === 'boom') {
-      const p = V(...d.p); play('boom', p.x, p.z); g.flash(p.x, p.y + 0.6, p.z, [4.5, 2.6, 1], 13, 0.45); g.spray('fire', p.x, p.y + 0.3, p.z, [0, 0.7, 0], 90); g.spray('dust', p.x, p.y, p.z, [0, 0.4, 0], 50); g.decal(3, p.x, this.world.low(p.x, p.z), p.z, [0, 1, 0], 4.6); this.shake = Math.max(0, 1 - this.eye.distanceTo(p) / 18);
+      const p = V(...d.p); play('boom', p.x, p.z); g.flash(p.x, p.y + 0.6, p.z, [4.5, 2.6, 1], 13, 0.45); g.spray('fire', p.x, p.y + 0.3, p.z, [0, 0.7, 0], 90); g.spray('dust', p.x, p.y, p.z, [0, 0.4, 0], 50); g.decal(3, p.x, this.world.low(p.x, p.z, p.y), p.z, [0, 1, 0], 4.6); this.shake = Math.max(0, 1 - this.eye.distanceTo(p) / 18);
       for (const o of [...this.objs.values(), ...this.doors]) if (o.body && !o.kin) { const r = o.pos.clone().sub(p), l = r.length(); if (l > 6) continue; const k = (1 - l / 6) * 9 * o.body.mass(); r.divideScalar(l || 1); o.body.applyImpulse({ x: r.x * k, y: (r.y + 0.5) * k * 0.7, z: r.z * k }, true); }
       for (const c of this.dead) if (c.doll) { const r = c.doll.pos[1].clone().sub(p), l = r.length(); if (l < 5) c.doll.hit(1, [r.x / l * 90, 60, r.z / l * 90]); }
     } else if (t === 'join') { const p = this.addPlayer(d.pid, d.look, { x: d.x, z: d.z }); p.ch.marks = d.marks; p.ch.sync(); if (!d.alive) { p.alive = false; p.doll.dispose(); p.doll = null; p.ch.mesh.visible = false; } this.ui(); }
@@ -281,7 +281,7 @@ export class Game {
   }
   kill(c, imp, part) {
     if (!c || !c.alive) return; c.alive = false; c.hp = 0; for (const [k, g] of this.grips) if (g.k === c.key || g.id === c.key) this.grips.delete(k);
-    c.doll.limp(); c.doll.hit(part ?? 1, (imp || [0, 0, 0]).map(v => v * 0.6)); c.deadAt = this.time; this.dead.push(c); this.gfx.decal(1, c.x, this.world.low(c.x, c.pz), c.pz, [0, 1, 0], rand(0.8, 1.2)); play('thud', c.x, c.pz);
+    c.doll.limp(); c.doll.hit(part ?? 1, (imp || [0, 0, 0]).map(v => v * 0.6)); c.deadAt = this.time; this.dead.push(c); this.gfx.decal(1, c.x, this.world.low(c.x, c.pz, c.y), c.pz, [0, 1, 0], rand(0.8, 1.2)); play('thud', c.x, c.pz);
     if (c === this.me) { this.deadT = 0.01; this.spec = null; }
   }
 
@@ -320,15 +320,15 @@ export class Game {
   view(c, k, dt) {
     const d = c.doll, m = d.pos[1]; for (let i = 0; i < 6; i++) { c.vp[i].copy(d.p0[i]).lerp(d.pos[i], k); c.vr[i].copy(d.r0[i]).slerp(d.rot[i], k); }
     if (!(m.y > -3) && this.mine(c) && c.alive) { console.warn('lost body', c.key, m.toArray().map(r2).join(), d.p0[1].toArray().map(r2).join(), d.cv.length()); d.dispose(); const s = c.z ? this.den(c.id) : this.map.spawns[c.pid % 10]; this.body(c, s.x, s.z); return; }
-    c.x = d.com.x; c.y = d.com.y; c.pz = d.com.z; c.vx = d.cv.x; c.vz = d.cv.z; c.ch.pose(c.vp, c.vr, c.scale, this.world.low(c.x, c.pz));
+    c.x = d.com.x; c.y = d.com.y; c.pz = d.com.z; c.vx = d.cv.x; c.vz = d.cv.z; c.ch.pose(c.vp, c.vr, c.scale, this.world.low(c.x, c.pz, c.y));
     // footsteps and falls, heard from how the feet and trunk move
-    if (!c.alive) return; for (let i = 0; i < 2; i++) { const y = d.foot(i, t0).y, on = y < 0.09 + this.world.low(t0.x, t0.z) && !d.tuck[i]; c.air ||= [0, 0]; if (on && c.air[i] > 0.13 && this.playing) play('step', c.x, c.pz, c === this.me ? 0.6 : 0.9); c.air[i] = on ? 0 : c.air[i] + dt; }
-    const low = m.y < 0.5; if (low && !c.low && this.playing) play('thud', c.x, c.pz, 0.8); c.low = low;
+    if (!c.alive) return; for (let i = 0; i < 2; i++) { const y = d.foot(i, t0).y, on = y < 0.09 + this.world.low(t0.x, t0.z, c.y) && !d.tuck[i]; c.air ||= [0, 0]; if (on && c.air[i] > 0.13 && this.playing) play('step', c.x, c.pz, c === this.me ? 0.6 : 0.9); c.air[i] = on ? 0 : c.air[i] + dt; }
+    const low = m.y - this.world.low(c.x, c.pz, c.y) < 0.5; if (low && !c.low && this.playing) play('thud', c.x, c.pz, 0.8); c.low = low;
   }
-  snapTo(c) { const d = c.doll, n = c.net; for (let i = 0; i < 6; i++) { place(i, n.p, n.r, c.scale, t0); d.bodies[i].setTranslation(xyz(t0), true); d.bodies[i].setRotation(n.r[i], true); } d.read(); d.save(); }
+  snapTo(c) { const d = c.doll, n = c.net; for (let i = 0; i < 6; i++) { place(i, n.p, n.r, c.scale, t0, n.b); d.bodies[i].setTranslation(xyz(t0), true); d.bodies[i].setRotation(n.r[i], true); } d.read(); d.save(); }
   follow(c) {
-    const n = c.net, d = c.doll; if (!n.got) return; if (d.pos[1].distanceToSquared(n.p) > 9) return this.snapTo(c); const k = 1 - Math.exp(-DT * 14); c.fr ||= n.r.map(r => r.clone()); for (let i = 0; i < 6; i++) c.fr[i].copy(d.rot[i]).slerp(n.r[i], k); t1.copy(d.pos[1]).lerp(n.p, k);
-    for (let i = 0; i < 6; i++) { place(i, t1, c.fr, c.scale, t0); d.bodies[i].setNextKinematicTranslation(xyz(t0)); d.bodies[i].setNextKinematicRotation(c.fr[i]); }
+    const n = c.net, d = c.doll; if (!n.got) return; if (d.pos[1].distanceToSquared(n.p) > 9) return this.snapTo(c); const k = 1 - Math.exp(-DT * 14); c.fr ||= n.r.map(r => r.clone()); for (let i = 0; i < 6; i++) c.fr[i].copy(d.rot[i]).slerp(n.r[i], k); t1.copy(d.pos[1]).lerp(n.p, k); c.fb ||= [0, 0]; for (let i = 0; i < 2; i++) c.fb[i] += (n.b[i] - c.fb[i]) * k;
+    for (let i = 0; i < 6; i++) { place(i, t1, c.fr, c.scale, t0, c.fb); d.bodies[i].setNextKinematicTranslation(xyz(t0)); d.bodies[i].setNextKinematicRotation(c.fr[i]); }
   }
   // Hands that hold something pull on it with a spring, and it pulls back just as hard.
   pull(live, mv) {
@@ -373,7 +373,7 @@ export class Game {
   // Bodies and thrown things that go through a window break it.
   panes(live) {
     for (const g of this.world.gates) if (g.glass && !(g.gt > this.time)) {
-      const near = (p, r) => Math.abs((g.ax ? p.x - g.x : p.z - g.z)) < r && Math.abs(g.ax ? p.z - g.z : p.x - g.x) < g.w / 2 + 0.1 && p.y < g.h;
+      const near = (p, r) => Math.abs((g.ax ? p.x - g.x : p.z - g.z)) < r && Math.abs(g.ax ? p.z - g.z : p.x - g.x) < g.w / 2 + 0.1 && p.y < g.y + g.h && p.y > g.y;
       for (const c of live) if (c.alive && this.mine(c) && Math.hypot(c.x - g.x, c.pz - g.z) < 2) { let v = 0, i = -1; c.doll.bodies.forEach((b, n) => { if (near(c.doll.pos[n], n === 1 ? 0.36 : n < 2 ? 0.3 : 0.62)) { const l = b.linvel(), s = Math.abs(g.ax ? l.x : l.z); if (s > v) { v = s; i = n; } } }); const sp = Math.abs(g.ax ? c.pvx || 0 : c.pvz || 0); if (Math.max(v * 0.55, sp) > 2.3) { g.gt = this.time + 0.35; if (c.z) this.gate(c, { g: g.id, op: 'dmg', gl: 1, n: 16, m: this.onPane(g, c.doll.pos[i < 0 ? 1 : i]) }); else { this.act('gate', { g: g.id, op: 'dmg', gl: 1, n: sp > 2.8 ? 40 : 16, m: this.onPane(g, c.doll.pos[i < 0 ? 1 : i]) }); } } }
       if (this.host) for (const o of this.objs.values()) if (o.body && !o.kin && near(o.pos, 0.2 + o.d.rad)) { const l = o.body.linvel(), s = Math.abs(g.ax ? l.x : l.z), was = o.sp || 0; if (Math.max(s, was) * Math.sqrt(o.d.mass) > 4.6) { g.gt = this.time + 0.3; this.gate({ x: g.ax ? g.x - Math.sign(l.x || 1) : g.x, pz: g.ax ? g.z : g.z - Math.sign(l.z || 1) }, { g: g.id, op: 'dmg', gl: 1, n: o.d.mass > 2 ? 40 : 16, m: this.onPane(g, o.pos) }); } }
     }
@@ -489,7 +489,7 @@ export class Game {
       else this.gun(me, i, o, use && !a.lock && (GUNS[o.kind].auto || edge || a.held), edge, dt);
     }
     else if (o && MELEE[o.kind]) {
-      if (o.kind === 'plank') { const n = this.nearGate(me); if (n && plankCount(n) < 4) { a.hover = { kind: 'gate', ref: n }; if (edge) { a.lock = true; a.reach = 0.3; a.target = V(n.x, 1.2, n.z); this.act('gate', { g: n.id, op: 'put', h: i }); return; } } }
+      if (o.kind === 'plank') { const n = this.nearGate(me); if (n && plankCount(n) < 4) { a.hover = { kind: 'gate', ref: n }; if (edge) { a.lock = true; a.reach = 0.3; a.target = V(n.x, n.y + 1.2, n.z); this.act('gate', { g: n.id, op: 'put', h: i }); return; } } }
       if (use && !a.lock && !a.sw && a.cool <= 0) { a.sw = { t: 0, T: MELEE[o.kind].time }; a.cool = MELEE[o.kind].time * 1.15; a.hit.clear(); a.wall = false; }
     } else if (o && HEAL[o.kind]) { if (edge) { a.lock = true; a.reach = 0.3; a.target = me.ch.world(1, [0, 0.1, -0.2]); this.act('heal', { o: o.id }); } }
     else if (o) { if (edge) this.toss(me, i, o, 9); }
@@ -501,7 +501,7 @@ export class Game {
     // a box of rounds in one hand feeds the gun in the other
     if (o && o.kind === 'ammo') { const n = this.heldBy(me.key, 1 - i); if (n && GUNS[n.kind] && !a.loading) { a.loading = true; n.res += GUNS[n.kind].mag * 2; play('reload', me.x, me.pz); this.act('load', { o: o.id }); } } else a.loading = false;
   }
-  nearGate(me) { const f = fwd(me.face); let b = null, bd = 1.5; for (const g of this.world.gates) { const dx = g.x - me.x, dz = g.z - me.pz, d = Math.hypot(dx, dz); if (d < bd && (dx * f.x + dz * f.z) / (d || 1) > 0.4) { bd = d; b = g; } } return b; }
+  nearGate(me) { const f = fwd(me.face); let b = null, bd = 1.5; for (const g of this.world.gates) { const dx = g.x - me.x, dz = g.z - me.pz, d = Math.hypot(dx, dz); if (g.kind !== 'sash' && Math.abs(me.y - g.y - 0.8) < 1.6 && d < bd && (dx * f.x + dz * f.z) / (d || 1) > 0.4) { bd = d; b = g; } } return b; }
   toss(me, i, o, speed) {
     const p = this.handPos(me, i), d = speed > 4 ? fwd(me.yaw, me.pitch + 0.12) : fwd(me.face), k = speed > 4 ? speed * Math.min(1.35, 3.4 / Math.sqrt(o.d.mass + 1.5)) + 1.5 : speed, C = V(me.x, me.y + 0.2, me.pz), q = p.clone().sub(C), l = q.length() || 1; q.divideScalar(l);
     if (this.world.ray(C.x, C.y, C.z, q.x, q.y, q.z, l + 0.1)) p.copy(C).addScaledVector(d, 0.1); if (speed > 4) { me.arms[i].sw = { t: 0.1, T: FIST.time, fist: true }; me.arms[i].hit.clear(); }
@@ -645,7 +645,7 @@ export class Game {
   noise(x, z, r) { for (const q of this.zoms) if (q.alive && Math.hypot(q.x - x, q.pz - z) < r * 1.3) q.aware = Math.max(q.aware, 12); }
   hostTick(dt) {
     const live = [...this.players.values()].filter(alive), zl = this.zoms.filter(alive).length;
-    this.flowT = (this.flowT || 0) - dt; if (this.flowT <= 0 && live.length) { this.flowT = 0.5; this.world.flow(live.map(p => ({ x: p.x, z: p.pz }))); }
+    this.flowT = (this.flowT || 0) - dt; if (this.flowT <= 0 && live.length) { this.flowT = 0.5; this.world.flow(live.map(p => ({ x: p.x, z: p.pz, y: p.y }))); }
     this.wake = (this.wake ?? 12) - dt; if (this.wake <= 0) { this.wake = 8; const z = this.zoms.filter(q => q.alive && q.aware <= 0); if (z.length) z[(Math.random() * z.length) | 0].aware = 70; }
     for (const z of this.zoms) if (z.alive) this.think(z, live, dt);
     if (this.over) { this.over -= dt; if (this.over <= 0) { this.over = 0; this.newRound(); } return; }
@@ -672,7 +672,7 @@ export class Game {
     if (!up) { // even on the floor it scratches and bites whoever is close enough
       z.st = 4; c.wx = c.wz = 0; c.yaw = to;
       // The very drunk crawl after you, or just about, until they feel like standing again.
-      if (z.drunk > 1 && !d_.up && d > 0.55) { let a = to; if (z.aware > 0) { const n = !(z.los && d < 6) && W_.next(z.x, z.pz); if (n) a = Math.atan2(-(n.x - z.x), -(n.z - z.pz)); } else { z.wt = (z.wt || 0) - dt; if (z.wt <= 0) { z.wt = rand(3, 8); z.wa = rand(-3.14, 3.14); } a = z.wa; } c.wx = -Math.sin(a); c.wz = -Math.cos(a); }
+      if (z.drunk > 1 && !d_.up && d > 0.55) { let a = to; if (z.aware > 0) { const n = !(z.los && d < 6 && (!this.map.lay || Math.abs(t.y - z.y) < 1)) && W_.next(z.x, z.pz, z.y); if (n) a = Math.atan2(-(n.x - z.x), -(n.z - z.pz)); } else { z.wt = (z.wt || 0) - dt; if (z.wt <= 0) { z.wt = rand(3, 8); z.wa = rand(-3.14, 3.14); } a = z.wa; } c.wx = -Math.sin(a); c.wz = -Math.cos(a); }
       for (const h of HOLDS) if (this.grip(z.key, h) && d_.power < 0.5) this.cast('let', { k: z.key, h }); if (d < 1.2 && d_.power > 0.5) { this.jaws(z, t, dt); for (const h of [0, 1]) this.rake(z, t, h, dt); } return;
     }
     if (gun && z.los && d < 15 && z.aware > 0) {
@@ -704,7 +704,7 @@ export class Game {
       this.jaws(z, t, dt); return;
     }
     if (z.aware > 0) {
-      const near = z.los && d < 6 ? { x: t.x, z: t.pz } : null; let n = W_.next(z.x, z.pz) || { x: t.x, z: t.pz }; const g = n.gate; z.chew = 0; for (const h of HOLDS) if (this.grip(z.key, h)) this.cast('let', { k: z.key, h });
+      const near = z.los && d < 6 && (!this.map.lay || Math.abs(t.y - z.y) < 1) ? { x: t.x, z: t.pz } : null; let n = W_.next(z.x, z.pz, z.y) || { x: t.x, z: t.pz }; const g = n.gate; z.chew = 0; for (const h of HOLDS) if (this.grip(z.key, h)) this.cast('let', { k: z.key, h });
       if (near && !g) n = near; if (z.stuck > 0) { z.stuck -= dt; go(z.x + Math.cos(z.sa), z.pz + Math.sin(z.sa), 1.2); }
       else {
         go(n.x, n.z, z.spd); if (z.moved < 0.25) z.jam = (z.jam || 0) + dt; else z.jam = Math.max(0, (z.jam || 0) - dt * 2); const shut = g && (gateBlocked(g) || g.doors.some(i => !this.doors[i].off));
@@ -774,9 +774,9 @@ export class Game {
     for (const d of this.doors) if (seen(d.vp || d.pos, 1.5)) {
       const h = d.half, f = hot.has(d.key), X = (u, y, n, a, b, c, col) => (d.ax ? part(d.mat, n, y, u, c, b, a, col, f) : part(d.mat, u, y, n, a, b, c, col, f)), L = (d.ax ? h[2] : h[0]) * 2, H = h[1] * 2; X(0, 0, 0, L, H, 0.044, d.col); X(0, -H / 2 + 0.16, 0, L - 0.08, 0.22, 0.05, 0xc3c8cb); X(0, 0.42, 0, L * 0.5, 0.62, 0.05, 0xd7e6ec); X(0, 0.42, 0, L * 0.5 + 0.05, 0.02, 0.054, 0xf0efeb); for (const s of [-1, 1]) X(d.dir * L * 0.38, -0.08, s * 0.05, 0.03, 0.2, 0.05, 0x33383d);
     }
-    for (const a of this.world.gates) if (a.planks && seen(t0.set(a.x, 1.2, a.z), 1.6)) for (let i = 0; i < 4; i++) if (a.planks >> i & 1) { const b = boardBox(a, i), tilt = Math.sin(a.id * 7.1 + i * 3.3) * 0.045; solid.compose(t0.set(b[0], b[1], b[2]), q.setFromEuler(e.set(a.ax ? tilt : 0, 0, a.ax ? 0 : tilt)), t1.set(b[3] * 2, 0.2, b[5] * 2)); g.slab(solid, i % 2 ? 0xb9854f : 0xc6935c, gl === a.id && (gq < 0 || gq === i)); }
+    for (const a of this.world.gates) if (a.planks && seen(t0.set(a.x, a.y + 1.2, a.z), 1.6)) for (let i = 0; i < 4; i++) if (a.planks >> i & 1) { const b = boardBox(a, i), tilt = Math.sin(a.id * 7.1 + i * 3.3) * 0.045; solid.compose(t0.set(b[0], b[1], b[2]), q.setFromEuler(e.set(a.ax ? tilt : 0, 0, a.ax ? 0 : tilt)), t1.set(b[3] * 2, 0.2, b[5] * 2)); g.slab(solid, i % 2 ? 0xb9854f : 0xc6935c, gl === a.id && (gq < 0 || gq === i)); }
     g.endItems(); g.panes(this.world.gates);
-    for (const c of this.chars()) { const m = c.ch.mesh; if (!c.alive && !c.still && !c.doll) continue; const p = c.ch.c, b = c.ch.box(), near = p.distanceToSquared(cam.position) < 8100; m.layers.mask = (near && g.sees(b) ? 1 : 0) + (near && g.casts(b) ? 2 : 0); c.ch.u.uHide.value = this.playing && c === this.viewed && (this.gap || 0) < 0.45 ? 1 : 0; c.ch.u.uGlow.value = hz.has(c) ? 0.14 : 0; if (near && g.sees([p.x - 1, 0, p.z - 1, p.x + 1, 0.5, p.z + 1])) sh.push([p.x, p.z, 0.95, this.world.low(p.x, p.z)]); }
+    for (const c of this.chars()) { const m = c.ch.mesh; if (!c.alive && !c.still && !c.doll) continue; const p = c.ch.c, b = c.ch.box(), near = p.distanceToSquared(cam.position) < 8100; m.layers.mask = (near && g.sees(b) ? 1 : 0) + (near && g.casts(b) ? 2 : 0); c.ch.u.uHide.value = this.playing && c === this.viewed && (this.gap || 0) < 0.45 ? 1 : 0; c.ch.u.uGlow.value = hz.has(c) ? 0.14 : 0; if (near && g.sees([p.x - 1, 0, p.z - 1, p.x + 1, 0.5, p.z + 1])) sh.push([p.x, p.z, 0.95, this.world.low(p.x, p.z, p.y)]); }
     g.shadows(sh);
     this.dots.forEach((m, i) => { const o = this.playing && this.me.alive && this.heldBy(this.me.key, i); m.visible = false; if (!o || !GUNS[o.kind]) return; const d = this.bore(this.me, i), s = this.handPos(this.me, i, V(0, o.d.muzzle[1] - o.d.grip[1], -0.02)), w = this.world.ray(s.x, s.y, s.z, d.x, d.y, d.z, 45); let t = w ? w.t : 45; for (const z of this.zoms) if (z.alive) { const h = z.ch.ray(s, d, t); if (h) t = h.t; } if (t < 0.6) return; s.addScaledVector(d, t - 0.02); m.position.copy(s); m.scale.setScalar(0.0032 * s.distanceTo(cam.position) + 0.004); m.visible = true; });
     g.update(dt); g.render(this.viewed?.ch.c || this.me.ch.c);

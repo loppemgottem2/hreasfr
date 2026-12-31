@@ -102,8 +102,20 @@ const a = v(), e = v(), c_ = v(), X = v(), qa = q(), qb = q(), qc = q(), qn = q(
 // tries its feet again (time, seconds; 0: straight away, no crawling), strokes, and how hard.
 export const CRAWL = { time: 0, rate: 6.97, fore: -0.662, amp: 1.6, lift: 0.241, press: 0.706, down: 0.884, turns: 0.478, lag: -0.0891, wide: 0, leg: 0, spread: 0.685, push: 0.287, ka: 218, ma: 190, kl: 522, ml: 280,
   roll: -1, near: 1.02, hook: -1.5, over: 1.48, under: -0.317, ra: 80, rm: 130, rk: 513, rl: 171 };
+// On stairs a leg is drawn up, set down on the next step and pushes the body up from there, or lets it down: the muscle that
+// bends and straightens a leg. low: how far it stands with its legs bent, most: how short a leg gets, lift: how far a foot is
+// raised in mid-step, speed and push: how fast a leg moves up and down in the air, and with the body on it (m/s). u (going up) and d (down), per metre of rise: how much further
+// uphill the feet are set (f), the trunk leans into it (l) and the hip shoves (p).
+export const CLIMB = { K: { ...TUNE, T: 0.1373, fv: 0.724, lat: 0.06981, lerr: 0.1503, ki: 0.01954, co: 0.4169, push: 0.08289, fe: 0.04268 }, low: 0.09139, most: 0.32, lift: 0, stiff: 40000, damp: 2500, force: 1800, edge: 0.04908, more: 0.05328, climb: 1.024, go: 0.6, ease: 1.308, speed: 2.09, push: 3.425, fu: -0.012, fd: 0.1992, lu: -0.05061, ld: 0.1206, pu: 0.04541, pd: -0.01932 };
+// How high the floor of the storey, or the stairs, is under a point. w.lay: { y, decks: [rects], ramps: [rects climbing from y0 at z0 to y1 at z1] }.
+const onRamp = (r, x, z, m = 0) => x > r.x0 && x < r.x1 && z > r.z0 - m && z < r.z1 + m, plane = (r, z) => clamp(r.y0 + (r.y1 - r.y0) * (z - r.z0) / (r.z1 - r.z0), Math.min(r.y0, r.y1), Math.max(r.y0, r.y1));
+// The top of the step under a point; between the steps' edges the slope runs through the middle of each.
+const stepAt = (r, z) => { if (!r.n) return plane(r, z); const k = (z - r.z0) / (r.z1 - r.z0); return k <= 0 ? r.y0 : k >= 1 ? r.y1 : r.y0 + (r.y1 - r.y0) * (Math.floor(k * r.n) + 0.5) / r.n; };
+// It sees the stairs coming this far off, and its middle goes over the corner at either end in a curve.
+const SEES = 0.45, glide = (r, z) => (plane(r, z - SEES * 0.66) + plane(r, z) + plane(r, z + SEES * 0.66)) / 3;
+export const levelAt = (w, x, z, y) => { const L = w.lay; if (!L) return 0; for (const r of L.ramps) if (onRamp(r, x, z)) { const h = plane(r, z); return y > h - 0.35 ? h : 0; } if (y > L.y - 0.15) for (const r of L.decks) if (onRamp(r, x, z)) return L.y; return 0; };
 // The numbers a body moves by. Everyone has the same muscles; the drunk ones only learned less.
-const LEARNED = { TUNE, PLAN, RECOVER, REPLAN, RISE, STAND, STAY, BRAKE, SWERVE, STEP, BAL, MOVE, CALM, TUNE_T, PLAN_T, BRAKE_T, SWERVE_T, BAL_T, CRAWL };
+const LEARNED = { TUNE, PLAN, RECOVER, REPLAN, RISE, STAND, STAY, BRAKE, SWERVE, STEP, BAL, MOVE, CALM, TUNE_T, PLAN_T, BRAKE_T, SWERVE_T, BAL_T, CRAWL, CLIMB };
 // How drunk: not at all, small, medium, large. They walk the way version 3.4 had learned to, with less and less feel for the
 // leg they stand on, and once down it takes them longer to try again.
 const EARLIER = { ...LEARNED, PLAN: PLAN_T, BRAKE: BRAKE_T, SWERVE: SWERVE_T, BAL: BAL_T, CALM: { ...CALM, side: -9, wide: -9 },
@@ -117,7 +129,7 @@ export const SKILL = [LEARNED, drunk(430, 0), drunk(350, 2), drunk(280, 20)];
 export class Doll {
   constructor(world, x, z, yaw, scale = 1, drunk = 0) { this.k = SKILL[drunk]; this.base = 0;
     this.w = world; this.s = scale; this.bodies = []; this.joints = []; this.cols = []; this.feet = [];
-    this.power = 1; this.stun = 0; this.kin = false; this.st = 0; this.t = 0; this.stance = 0; this.up = 0; this.calm = 0; this.vel = v(); this.com = v(); this.cv = v(); this.tuck = [false, false]; this.walk = 0; this.cmd = Array.from({ length: 6 }, q); this.gt = 0; this.yaw = yaw; this.fresh = 0; this.eff = { f: 0, s: 0 }; this.load = v(); this.pullv = v(); this.brace = 0;
+    this.power = 1; this.stun = 0; this.lvl = 0; this.slope = null; this.kin = false; this.st = 0; this.t = 0; this.stance = 0; this.up = 0; this.calm = 0; this.vel = v(); this.com = v(); this.cv = v(); this.tuck = [false, false]; this.walk = 0; this.cmd = Array.from({ length: 6 }, q); this.gt = 0; this.yaw = yaw; this.fresh = 0; this.eff = { f: 0, s: 0 }; this.load = v(); this.pullv = v(); this.brace = 0;
     this.pos = Array.from({ length: 6 }, v); this.rot = Array.from({ length: 6 }, q); this.p0 = Array.from({ length: 6 }, v); this.r0 = Array.from({ length: 6 }, q);
     const Y = qa.setFromAxisAngle(UP, yaw).clone(), s = scale, me = ++dolls;
     for (let i = 0; i < 6; i++) {
@@ -158,7 +170,25 @@ export class Doll {
   rel(want, out = qc) { return out.copy(this.rot[BODY]).invert().multiply(want); }
   legTo(i, dir, Y, kp, kd, max) { qb.setFromUnitVectors(DOWN, dir).multiply(Y); this.muscle(LEGL + i, this.rel(qb), kp, kd, max); }
 
-  // How high is the thing it lies or stands on? Feels straight down from the middle, and round it when lying.
+  // The storey it is on, and how steep the stairs under it are: up per metre along x and z.
+  level() {
+    const w = this.w, x = this.com.x, z = this.com.z; this.lvl = levelAt(w, x, z, this.com.y); this.slope = null; this.near = 9; if (!w.lay) return;
+    for (const r of w.lay.ramps) if (x > r.x0 - 0.1 && x < r.x1 + 0.1 && Math.abs(this.com.y - plane(r, z) - 0.8) < 1) { this.near = Math.max(r.z0 - z, z - r.z1, 0); this.toward = z < r.z0 ? 1 : -1; }
+    for (const r of w.lay.ramps) if (x > r.x0 - 0.1 && x < r.x1 + 0.1 && z > r.z0 - SEES && z < r.z1 + SEES && this.com.y > plane(r, z) - 0.35 && this.com.y < plane(r, z) + 1.8) { const g = (plane(r, z + SEES) - plane(r, z - SEES)) / (2 * SEES); if (g) this.slope = { r, z: g }; }
+  }
+  under(o) { return this.slope && this.slope.r.x0 < o.x && this.slope.r.x1 > o.x ? stepAt(this.slope.r, o.z) : this.lvl; }
+  // Near stairs the legs can be drawn up and pushed out along their length by a muscle of their own, with a limit to its
+  // strength: what it lifts the body with, it presses on the step with. On flat ground they are straight and this is off.
+  limber(on) {
+    if (!!this.bent === on) return; this.bent = on ? [0, 0] : null; const s = this.s, B = this.bodies[BODY];
+    for (const i of [LEGL, LEGR]) { const p1 = { x: REST[i][0] * s, y: (HIP[1] - BODY_Y) * s, z: 0 }, o = { x: 0, y: 0, z: 0 }; this.w.removeImpulseJoint(this.joints[i], true); const j = this.joints[i] = this.w.createImpulseJoint(on ? R.JointData.generic(p1, o, { x: 1, y: 0, z: 0 }, 5) : R.JointData.spherical(p1, o), B, this.bodies[i], true); j.setContactsEnabled(false); for (const x of on ? [1, ...AX] : AX) j.rawSet.jointConfigureMotorModel(j.handle, x, 1); }
+  }
+  // Draws leg i up by `to`, no faster than v.
+  bend(i, to, dt, v = this.k.CLIMB.speed) {
+    if (!this.bent) return; const b = this.bent, C = this.k.CLIMB, d = clamp(clamp(to, 0, C.most * this.s) - b[i], -v * dt, v * dt), j = this.joints[LEGL + i], m = this.s ** 3; b[i] += d;
+    j.rawSet.jointConfigureMotor(j.handle, 1, b[i], d / dt, C.stiff * m, C.damp * m); j.rawSet.jointSetMotorMaxForce(j.handle, 1, C.force * m);
+  }
+  hip(i, o = v()) { return o.set(REST[LEGL + i][0] * this.s, (HIP[1] - BODY_Y) * this.s, 0).applyQuaternion(this.rot[BODY]).add(this.pos[BODY]); }
   feel() {
     if ((this.felt = (this.felt || 0) - 1) <= 0) {
       const lying = !this.up || this.fresh; this.felt = lying ? 3 : 6; const H = []; const ray = this.ray ||= new R.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: -1, z: 0 });
@@ -166,15 +196,15 @@ export class Doll {
       // On the thing, not beside it: most of the body has to be over it.
       // The open side: which way is there least of anything, a little further out?
       if (lying) { let x = 0, z = 0; ray.origin.y = this.com.y + 0.25; for (let i = 0; i < 8; i++) { const a_ = i * 0.7854, cx = Math.cos(a_), cz = Math.sin(a_); ray.origin.x = this.com.x + cx * 0.55; ray.origin.z = this.com.z + cz * 0.55; const h = this.w.castRay(ray, 2.4, true, undefined, FEEL), k = h ? h.timeOfImpact : 2.4; x += cx * k; z += cz * k; } const l = Math.hypot(x, z); this.open = l > 0.15 ? [x / l, z / l] : null; }
-      const m = H.sort((p, q) => p - q)[H.length >> 1]; this.base = m < 0.3 ? 0 : m; this.high = lying && this.com.y - H[H.length - 1] > 1.35 * this.s;
+      const m = H.sort((p, q) => p - q)[H.length >> 1] - this.lvl; this.base = m < 0.3 ? 0 : m; this.high = lying && this.com.y - H[H.length - 1] > 1.35 * this.s;
     }
-    return this.up && this.base ? Math.max(0, Math.min(this.base, this.foot(0, a).y, this.foot(1, a).y)) : this.base;
+    return this.lvl + (this.up && this.base ? Math.max(0, Math.min(this.base, this.foot(0, a).y - this.lvl, this.foot(1, a).y - this.lvl)) : this.base);
   }
 
   // c: { yaw, wx, wz (wished ground speed), arms:[{q,k,d,max}|null], legs:[dir|null], look }
   drive(dt, c) {
-    this.stun = Math.max(0, this.stun - dt); const goal = this.stun > 0 ? 0.03 : 1; this.power += clamp(goal - this.power, -dt * 9, dt * 2.5); this.t += dt;
-    const P = this.power, up = a.set(0, 1, 0).applyQuaternion(this.rot[BODY]).y, h = (this.pos[BODY].y - this.feel()) / this.s, Y = qa.setFromAxisAngle(UP, c.yaw).clone();
+    this.level(); if (this.slope) this.limber(true); else if (this.bent && !this.bent[0] && !this.bent[1] && (this.even = (this.even || 0) + dt) > 0.15) { this.even = 0; this.limber(false); } this.stun = Math.max(0, this.stun - dt); const goal = this.stun > 0 ? 0.03 : 1; this.power += clamp(goal - this.power, -dt * 9, dt * 2.5); this.t += dt;
+    const P = this.power, up = a.set(0, 1, 0).applyQuaternion(this.rot[BODY]).y, h = (this.pos[BODY].y - this.feel() + (this.bent ? (this.bent[0] + this.bent[1]) / 2 : 0)) / this.s, Y = qa.setFromAxisAngle(UP, c.yaw).clone();
     this.perch = P > 0.5 && !this.up ? (this.perch || 0) + dt : 0; const low = this.fresh ? (!this.base && h < 0.4) || up < -0.3 || this.high : h < 0.62 || up < 0.4;
     // A leg kept on the stick, not just a quick kick: the body stops stepping in to save itself, so it goes down if you
     // let it, and gives up getting up. Someone who is walking at the same time still wants to stay on their feet.
@@ -196,7 +226,7 @@ export class Doll {
       this.muscle(HEAD, this.rel(qb.setFromAxisAngle(a.set(Math.cos(y), 0, -Math.sin(y)), clamp(c.look || 0, -0.65, 0.65)).multiply(qn.setFromAxisAngle(UP, y))), 26 * P * k, 1.6 * P * k + 0.3, 14 * k);
     }
     else this.muscle(HEAD, qb.identity(), 20 * P, 1.6 * P + 0.3, 12); // on the floor the neck just follows the back
-    if (this.up) this.stand(dt, c, Y, P); else this.rise(dt, c, Y, P);
+    if (this.up) this.stand(dt, c, Y, P); else { for (const i of [0, 1]) this.bend(i, 0, dt); this.rise(dt, c, Y, P); }
     this.unpin(P);
   }
   // A limb squeezed right through a thin wall or shelf would pin the whole body there. If the line from its joint to its
@@ -233,20 +263,23 @@ export class Doll {
     // Just standing has its own footwork, and arms that hold things up; not while a leg is steered or a hand holds someone or something, nor right after.
     this.keepLine(dt, wx, wz); const go = this.go ||= { x: 0, z: 0 }, idle = Math.hypot(wx, wz) < 0.15, rest = idle && !this.fresh && !(this.busy = c.legs && (c.legs[0] || c.legs[1]) || this.load.lengthSq() > 100 ? 0.6 : Math.max(0, (this.busy || 0) - dt)) && (this.rests || Math.hypot(V.x, V.z) < 0.6), ab = rest ? 0 : B_.ab, ao = rest ? 0 : B_.ao; this.rests = rest; const hurry = 1 + this.k.MOVE.eager * Math.max(0, Math.hypot(wx, wz) - 1.6); let gx = wx * hurry + this.aside.x, gz = wz * hurry + this.aside.z;
     if (!idle || this.fresh) this.home = null; else if (this.home || Math.hypot(V.x, V.z) < 0.35) { this.home ||= this.com.clone(); const hx = this.home.x - this.com.x, hz = this.home.z - this.com.z, l = Math.hypot(hx, hz); if (l > 0.9) this.home = null; else { gx = clamp(hx * this.k.STAND.home, -this.k.STAND.near, this.k.STAND.near); gz = clamp(hz * this.k.STAND.home, -this.k.STAND.near, this.k.STAND.near); } }
+    if (this.near < 3 && (this.slope || gz * this.toward > 0)) { const l = Math.hypot(gx, gz), m = ((this.slope ? gz * this.slope.z < 0 : this.lvl > 0) ? this.k.CLIMB.go : this.k.CLIMB.climb) + Math.max(0, this.near - 0.5) * this.k.CLIMB.ease; // it takes the last steps before the stairs, and the stairs, slower
+      if (l > m) { gx *= m / l; gz *= m / l; } }
     const ax = gx - go.x, az = gz - go.z, al = Math.hypot(ax, az), acc = ax * V.x + az * V.z < 0 && !this.fresh ? this.k.MOVE.acc : this.k.STEP.acc, am = al > acc * dt ? acc * dt / al : 1; go.x += ax * am; go.z += az * am;
-    const vf = V.dot(fwd), vs = V.dot(side), wf = go.x * fwd.x + go.z * fwd.z, ws = go.x * side.x + go.z * side.z, want = Math.hypot(wf, ws), xl = Math.hypot(vf - wf, vs - ws), over = !this.fresh && !this.busy && !rest && xl > this.k.MOVE.dead && (gx * V.x + gz * V.z < this.k.MOVE.same * Math.hypot(gx, gz) * Math.hypot(V.x, V.z) || Math.hypot(gx, gz) < 0.5) && (vf - wf) * vf + (vs - ws) * vs > 0.3 * xl * Math.hypot(vf, vs), brk = this.brk = over ? this.k.MOVE.hold : this.fresh || rest || this.busy ? 0 : Math.max(0, (this.brk || 0) - dt), K = this.fresh ? this.k.RECOVER : rest ? this.k.STAND : tug ? brk ? this.k.BRAKE_T : this.k.TUNE_T : brk ? this.k.BRAKE : this.k.TUNE, far = brk ? this.k.MOVE.far : 0.42, w0 = Math.sqrt(9.8 / (0.95 * s));
+    const vf = V.dot(fwd), vs = V.dot(side), wf = go.x * fwd.x + go.z * fwd.z, ws = go.x * side.x + go.z * side.z, want = Math.hypot(wf, ws), xl = Math.hypot(vf - wf, vs - ws), over = !this.fresh && !this.busy && !rest && xl > this.k.MOVE.dead && (gx * V.x + gz * V.z < this.k.MOVE.same * Math.hypot(gx, gz) * Math.hypot(V.x, V.z) || Math.hypot(gx, gz) < 0.5) && (vf - wf) * vf + (vs - ws) * vs > 0.3 * xl * Math.hypot(vf, vs), rush = this.near > 0.2 && V.z * this.toward > 0 && this.near < 3 && !this.fresh && !this.busy && Math.hypot(V.x, V.z) > want + 0.15, brk = this.brk = over || rush ? this.k.MOVE.hold : this.fresh || rest || this.busy ? 0 : Math.max(0, (this.brk || 0) - dt), CL = this.slope ? this.k.CLIMB : null, gz_ = clamp(go.z, -1, 1), gw = CL ? this.slope.z * gz_ : 0, gs_ = Math.sign(gz_), slopes = (u, d) => CL ? gs_ * (CL[u] * Math.max(gw, 0) - CL[d] * Math.max(-gw, 0)) : 0, fz = slopes('fu', 'fd'), lz_ = slopes('lu', 'ld'), pz = slopes('pu', 'pd'), /* along the stairs, not along the chest */ K = this.fresh ? this.k.RECOVER : rest ? this.k.STAND : tug ? brk ? this.k.BRAKE_T : this.k.TUNE_T : brk ? this.k.BRAKE : CL ? CL.K : this.k.TUNE, far = brk ? this.k.MOVE.far : 0.42, w0 = Math.sqrt(9.8 / (0.95 * s));
     // Which way the arms reach and the load on them, along and across where the body faces. A load moves the balance
     // point: a pull by how high the hands are, a weight by how far out they are.
     const A_ = c_.set(0, 0, 0); for (let i = 2; i < 4; i++) A_.add(a.copy(FRONT).applyQuaternion(this.rot[i])); const af = A_.dot(fwd), as = A_.dot(side), pf = pull.x * fwd.x + pull.z * fwd.z, ps = pull.x * side.x + pull.z * side.z, lo = B_.lo, dn = Math.max(0, -pull.y) * 0.26 * B_.lw, lx = clamp((pull.x * lo + A_.x * dn) / 505, -0.35, 0.35), lz = clamp((pull.z * lo + A_.z * dn) / 505, -0.35, 0.35);
     // Where the fall is heading, compared with the middle of the feet.
-    const mx = (f0.x + f1.x) / 2 - this.com.x - V.x / w0, mz = (f0.z + f1.z) / 2 - this.com.z - V.z / w0, ox_ = lx * fwd.x + lz * fwd.z, os_ = lx * side.x + lz * side.z, ef = ox_ - (mx * fwd.x + mz * fwd.z), es = os_ - (mx * side.x + mz * side.z), split = Math.abs((f0.x - f1.x) * fwd.x + (f0.z - f1.z) * fwd.z), wide = (f1.x - f0.x) * side.x + (f1.z - f0.z) * side.z;
+    // On a slope a foot touches with its uphill rim, not its middle: that is where it carries.
+    const hill = CL ? Math.sign(this.slope.z) : 0, rim = CL ? hill * Math.min(1, Math.abs(this.slope.z) * 10) * (CL.edge + CL.more * Math.min(1, Math.abs(go.z))) * s : 0, mx = (f0.x + f1.x) / 2 - this.com.x - V.x / w0, mz = (f0.z + f1.z) / 2 + rim - this.com.z - V.z / w0, ox_ = lx * fwd.x + lz * fwd.z, os_ = lx * side.x + lz * side.z, ef = ox_ - (mx * fwd.x + mz * fwd.z), es = os_ - (mx * side.x + mz * side.z), split = Math.abs((f0.x - f1.x) * fwd.x + (f0.z - f1.z) * fwd.z), wide = (f1.x - f0.x) * side.x + (f1.z - f0.z) * side.z;
     // A steered leg goes where you want until the body is really tipping. Then it catches the fall and lifts again.
     const steer = !this.fresh && c.legs && (c.legs[0] || c.legs[1]), one = steer && !(c.legs[0] && c.legs[1]) ? B_.one : 0, so = c.legs?.[0] ? 1 : 0, sx_ = (so ? f1.x - f0.x : f0.x - f1.x) / 2 * one, sz_ = (so ? f1.z - f0.z : f0.z - f1.z) / 2 * one, tip = this.tip = Math.hypot(ef - sx_ * fwd.x - sz_ * fwd.z, es - sx_ * side.x - sz_ * side.z); this.brace = steer ? Math.max(0, this.brace - dt) : 0; this.out = steer && !this.brace ? (this.out || 0) + dt : 0; if (steer && (this.brace ? tip > B_.back : tip > (this.out > B_.tire ? B_.tired : B_.brace))) this.brace = Math.max(this.brace, this.brace ? 0.03 : B_.hold); if (this.lax) this.brace = 0;
-    const free = steer && !this.brace, C = this.k.CALM, was = this.calm, ok = !this.fresh && idle && Math.abs(ef) < (was ? C.out : C.in) * s + split / 2 && Math.abs(es) < (was ? C.wide : C.side) * s + (wide - 0.2 * s) / 2 && split < C.split * s && Math.abs(wide / s - 0.2) < C.near && (was || Math.abs(f0.y - f1.y) < 0.05);
+    const free = steer && !this.brace, C = this.k.CALM, was = this.calm, ok = !this.fresh && idle && Math.abs(ef) < (was ? C.out : C.in) * s + split / 2 && Math.abs(es) < (was ? C.wide : C.side) * s + (wide - 0.2 * s) / 2 && split < C.split * s && Math.abs(wide / s - 0.2) < C.near && (was || Math.abs(f0.y - f1.y) < 0.05) && !this.slope;
     this.calm = ok && !free ? 1 : 0; this.walk += clamp((this.calm ? 0 : 1) - this.walk, -dt * 6, dt * 6);
     // The trunk leans away from a leg that is held out.
     const lg = free ? c.legs[0] || c.legs[1] : null, gf = lg ? lg.dot(fwd) : 0, gs = lg ? lg.dot(side) : 0;
-    const tl = clamp(wf * K.lean + (wf - vf) * K.lerr - af * ab - pf * B_.ll - gf * B_.lb, -0.4, 0.45), ts = clamp(ws * K.lean + (ws - vs) * K.lerr - as * ab - ps * B_.ll - gs * B_.lb, -0.32, 0.32), trunk = X.copy(UP).addScaledVector(fwd, tl).addScaledVector(side, ts).normalize();
+    const tl = clamp(wf * K.lean + (wf - vf) * K.lerr - af * ab - pf * B_.ll - gf * B_.lb + lz_ * fwd.z, -0.4, CL ? 0.7 : 0.45), ts = clamp(ws * K.lean + (ws - vs) * K.lerr - as * ab - ps * B_.ll - gs * B_.lb + lz_ * side.z, -0.32, 0.32), trunk = X.copy(UP).addScaledVector(fwd, tl).addScaledVector(side, ts).normalize();
     const TW = q().setFromUnitVectors(UP, trunk).multiply(Y), TI = TW.clone().invert();
     if (this.calm) {
       const lx_ = f1.x - f0.x, lz_ = f1.z - f0.z, l_ = Math.hypot(lx_, lz_) || 1, nx = -lz_ / l_, nz = lx_ / l_, av = this.bodies[BODY].angvel(), tr = a.set(0, 1, 0).applyQuaternion(this.rot[BODY]);
@@ -259,18 +292,18 @@ export class Doll {
     // It is remembered as a direction in the world, so turning does not swing it round.
     const I = this.eff; { const da = wrapAngle(this.yaw - (I.yaw ?? this.yaw)), cc = Math.cos(da), ss = Math.sin(da), f = I.f, l = I.s; I.f = f * cc - l * ss; I.s = l * cc + f * ss; I.yaw = this.yaw; }
     I.f = want > 0.15 ? clamp(I.f + (wf - vf) * dt, -1.2, 1.2) : I.f * 0.95; I.s = want > 0.15 ? clamp(I.s + (ws - vs) * dt, -1.2, 1.2) : I.s * 0.95;
-    const Q = this.fresh ? this.k.REPLAN : rest ? this.k.STAY : tug ? brk ? this.k.SWERVE_T : this.k.PLAN_T : brk ? this.k.SWERVE : this.k.PLAN, off = Math.hypot(ef, es), T_ = (steer ? B_.fast : 1) * (K.T - K.Tv * want) * clamp(1 - Q.hurry * Math.max(0, off - 0.15), 0.55, 1), hs = 0.5 * T_, k = clamp(this.t / T_, 0, 1), feet = [f0, f1], ground = this.base ? Math.max(0, Math.min(this.base, f0.y, f1.y)) : 0;
+    const Q = this.fresh ? this.k.REPLAN : rest ? this.k.STAY : tug ? brk ? this.k.SWERVE_T : this.k.PLAN_T : brk ? this.k.SWERVE : this.k.PLAN, off = Math.hypot(ef, es), T_ = (steer ? B_.fast : 1) * (K.T - K.Tv * want) * clamp(1 - Q.hurry * Math.max(0, off - 0.15), 0.55, 1), hs = 0.5 * T_, k = clamp(this.t / T_, 0, 1), feet = [f0, f1], ground = this.base ? Math.max(0, Math.min(this.base, f0.y - this.lvl, f1.y - this.lvl)) : 0, up_ = o => o.y - this.under(o) - ground;
     // Each leg works out where it would have to land, measured from its own hip: under the fall, clear of the other
     // foot. A spot out of reach, a crossed leg, or having to lift the leg that carries the weight all count against it.
-    const ox = (this.com.x - (this.pos[4].x + this.pos[5].x) / 2) * K.co, oz = (this.com.z - (this.pos[4].z + this.pos[5].z) / 2) * K.co, bx = ox * fwd.x + oz * fwd.z + vf * hs * (1 + K.fv) + K.fe * (vf - wf) - K.fd * wf - K.ki * I.f + af * ao + ox_, bs = ox * side.x + oz * side.z + vs * hs * (1 + K.lv) + K.le * (vs - ws) - K.ld * ws - K.kl * I.s + as * ao + os_;
+    const hips = this.slope ? [this.hip(0), this.hip(1)] : [this.pos[4], this.pos[5]], ox = (this.com.x - (hips[0].x + hips[1].x) / 2) * K.co, oz = (this.com.z - (hips[0].z + hips[1].z) / 2) * K.co, bx = ox * fwd.x + oz * fwd.z + vf * hs * (1 + K.fv) + K.fe * (vf - wf) - K.fd * wf - K.ki * I.f + af * ao + ox_ - rim * fwd.z + fz * fwd.z, bs = ox * side.x + oz * side.z + vs * hs * (1 + K.lv) + K.le * (vs - ws) - K.ld * ws - K.kl * I.s + as * ao + os_ - rim * side.z + fz * side.z;
     const spot = i => {
-      const sn = i ? 1 : -1, o = feet[1 - i], me = feet[i], h = this.pos[LEGL + i], of = (o.x - h.x) * fwd.x + (o.z - h.z) * fwd.z, os = (o.x - h.x) * side.x + (o.z - h.z) * side.z; let f = bx, l = bs + sn * K.lat;
+      const sn = i ? 1 : -1, o = feet[1 - i], me = feet[i], h = hips[i], of = (o.x - h.x) * fwd.x + (o.z - h.z) * fwd.z, os = (o.x - h.x) * side.x + (o.z - h.z) * side.z; let f = bx, l = bs + sn * K.lat;
       const gap = Q.gap * s * clamp(1.6 - Math.abs(f - of) / 0.2, 0, 1), short = Math.max(0, gap - sn * (l - os)); l += sn * short;
-      const len = Math.hypot(f, l), dx = o.x - me.x, dz = o.z - me.z, on = clamp(((this.com.x + V.x * 0.1 - me.x) * dx + (this.com.z + V.z * 0.1 - me.z) * dz) / (dx * dx + dz * dz + 0.01), 0, 1), air = o.y - ground > 0.07 * s ? 1 : 0;
+      const len = Math.hypot(f, l), dx = o.x - me.x, dz = o.z - me.z, on = clamp(((this.com.x + V.x * 0.1 - me.x) * dx + (this.com.z + V.z * 0.1 - me.z) * dz) / (dx * dx + dz * dz + 0.01), 0, 1), air = up_(o) > 0.07 * s ? 1 : 0;
       return { f, l, cost: Q.reach * Math.max(0, len - 0.38) + Q.cross * short + Q.load * (1 - on) + air };
     };
     // The step ends when its time is up and the foot is down, sooner if the other leg is far better placed.
-    let W = 1 - this.stance, at = spot(W); const other = spot(1 - W), down = feet[W].y - ground < 0.045 * s || this.t > T_ + Q.wait;
+    let W = 1 - this.stance, at = spot(W); const other = spot(1 - W), down = up_(feet[W]) < 0.045 * s || this.t > T_ + Q.wait;
     if ((this.t > T_ && down) || (this.t > T_ * 0.6 && Math.abs(ef) > 0.4)) { if (free ? !c.legs[W] || c.legs[1 - W] : other.cost < at.cost + Q.keep) { this.stance = W; W = 1 - W; at = other; } this.t = 0; }
     else if (!free && k > Q.cut && other.cost + Q.late < at.cost) { this.stance = W; W = 1 - W; at = other; this.t = 0; }
     const S = this.stance;
@@ -279,11 +312,13 @@ export class Doll {
     if (free && c.legs[W]) { this.tucked(W, false); this.legTo(W, c.legs[W], Y, B_.lk * P, B_.lk * 0.062 * P, 200 * P); this.t = Math.min(this.t, T_ * 0.5); if (c.legs[S]) this.t = T_ + 1; }
     else {
       const g = Math.min(1, this.t / T_ * 1.7);
-      e.copy(DOWN).multiplyScalar(L).addScaledVector(fwd, clamp(at.f, -far, far) * g).addScaledVector(side, clamp(at.l, 0.02 - far, far - 0.02)).normalize();
+      e.copy(DOWN).multiplyScalar(CL ? L - (this.bent?.[W] || 0) : L).addScaledVector(fwd, clamp(at.f, -far, far) * g).addScaledVector(side, clamp(at.l, 0.02 - far, far - 0.02)).normalize();
       this.tucked(W, this.t / T_ < K.tuck); this.legTo(W, e, Y, K.sp * P, K.sp * K.sd * P, K.max * P);
     }
+    // On stairs: each leg as long as it takes to have the body the same height above the slope as on the flat, only a little lower.
+    if (CL) { const r = this.slope.r, low = CL.low * s * Math.min(1, Math.abs(this.slope.z) * 5), at_ = glide(r, this.com.z), h = hips[W], t = clamp(this.t / T_, 0, 1), to = a.set(h.x + fwd.x * at.f + side.x * at.l, 0, h.z + fwd.z * at.f + side.z * at.l), y = this.under(to); this.bend(S, low + this.under(feet[S]) - at_, dt, CL.push); this.bend(W, low + y - at_ + CL.lift * Math.sin(Math.PI * t), dt); } else for (const i of [0, 1]) this.bend(i, 0, dt, i === S ? this.k.CLIMB.push : undefined);
     // Planted leg: no target of its own. It turns the trunk upright and shoves the ground back.
-    this.tucked(S, false); const axis = X.copy(side).multiplyScalar(K.push * wf + K.kp2 * I.f - (brk ? this.k.MOVE.shove * (vf - wf) : 0)).addScaledVector(fwd, -K.pl * ws - K.kp2 * I.s + (brk ? this.k.MOVE.shove * (vs - ws) : 0)), pl = axis.length(); qb.copy(this.rot[LEGL + S]); if (pl > 1e-4) qb.premultiply(qc.setFromAxisAngle(axis.divideScalar(pl), clamp(-pl, -0.6, 0.6)));
+    this.tucked(S, false); const axis = X.copy(side).multiplyScalar(K.push * wf + pz * fwd.z + K.kp2 * I.f - (brk ? this.k.MOVE.shove * (vf - wf) : 0)).addScaledVector(fwd, -K.pl * ws - pz * side.z - K.kp2 * I.s + (brk ? this.k.MOVE.shove * (vs - ws) : 0)), pl = axis.length(); qb.copy(this.rot[LEGL + S]); if (pl > 1e-4) qb.premultiply(qc.setFromAxisAngle(axis.divideScalar(pl), clamp(-pl, -0.6, 0.6)));
     // Keep the leg's own twist following where the body faces.
     this.muscle(LEGL + S, qc.copy(TI).multiply(qb), K.kp * P, K.kp * K.kd * P, K.max * P);
     this.armsTo(c, P);
@@ -309,7 +344,9 @@ export class Doll {
     const j = this.jit || [0, 0], flat = Math.hypot(U_.x, U_.z);
     // Level heading from hips to shoulders, and the way across it.
     const hx = flat > 0.05 ? U_.x / flat : -Math.sin(c.yaw), hz = flat > 0.05 ? U_.z / flat : -Math.cos(c.yaw), sx = -hz, sz = hx, acr = X.set(1, 0, 0).applyQuaternion(r).clone(), sg = acr.x * sx + acr.z * sz < 0 ? -1 : 1;
-    const TI = q().copy(r).invert(), level = (this.base || this.pos[BODY].y > K.h * this.s) && Math.abs(U_.y) < K.u && this.cv.length() < 0.9; this.ready = level ? (this.ready || 0) + dt : 0;
+    // On stairs "down" is square to the slope it lies on, for the limbs that push and for how level the trunk is.
+    const TI = q().copy(r).invert(), sl = this.slope?.z || 0, uy = sl ? (U_.y - U_.z * sl) / Math.hypot(1, sl) : U_.y; if (sl) TI.multiply(qb.setFromUnitVectors(UP, a.set(0, 1, -sl).normalize()));
+    const level = (this.base || this.pos[BODY].y - this.lvl > K.h * this.s) && Math.abs(uy) < K.u && this.cv.length() < 0.9; this.ready = level ? (this.ready || 0) + dt : 0;
     // No room to get up here: the limbs reach out over the open side, their weight rolls the body off, and it gets up from
     // the floor. A trunk is round, and rolls far easier than it slides.
     this.lain = this.base ? (this.lain || 0) + dt : 0;
