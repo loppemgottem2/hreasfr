@@ -67,7 +67,7 @@ export const GAIT = { kn: 0.4776, kk: 255.6, kd: 44.37, km: 344, sk: 613.9, sd: 
 export const PLANT = { kn: 0.0941, kp: 1625, kd: 334.9, max: 356.6, kk: 617.7, kq: 83.76, km: 279.3, ak: 2250, ad: 158.6, am: 73.51, af: 249.4, as: 106.6, in: 0.3653, on: 0.2142, off: 2.77, fast: 0.7945, len: 0.1831, wid: 0.03143, tilt: -0.4935, near: 0.02591, pace: 2.544, over: 1.073, quick: 3.864, clear: 1.139, solo: 1109, waist: 0.04234, nerve: 9.485, save: 18.1, see: 0.371, snap: 0.4475, whip: 15.99, stride: -0.03585, heel: 0.07, dare: 0.16, shy: 0.09342 };
 // Changing direction. The intended speed drops by acc. The body turns at turn rad/s, less the faster it goes (slow),
 // leading by at most curve and slowing for sharp turns (sharp), down to least.
-export const MOVE = { berth: 0.26, shyly: 3.5, least: 0.3388, acc: 6.079, turn: 3.581, slow: 1.642, curve: 0.4098, sharp: 1.025 };
+export const MOVE = { berth: 0.26, shyly: 3.5, dig: 0.1, reach: 0.05, least: 0.3388, acc: 6.079, turn: 3.581, slow: 1.642, curve: 0.4098, sharp: 1.025 };
 // Keeping your feet while your limbs are busy. A leg you steer comes back to catch a fall once it tips past
 // brace, for at least hold seconds and until it is under back. Arms: how much the trunk leans and the next step
 // shifts against where they reach (ab, ao). Loads on the hands: leaning into them, stepping against them
@@ -247,6 +247,8 @@ export class Doll {
     } else this.wall = null;
     const ax = gx - go.x, az = gz - go.z, al = Math.hypot(ax, az), acc = ax * V.x + az * V.z < 0 && !this.fresh ? MOVE.acc : STEP.acc, am = al > acc * dt ? acc * dt / al : 1; go.x += ax * am; go.z += az * am;
     const vf = V.dot(fwd), vs = V.dot(side), wf = go.x * fwd.x + go.z * fwd.z, ws = go.x * side.x + go.z * side.z, want = Math.hypot(wf, ws), K = this.fresh ? RECOVER : TUNE, far = GAIT.far, w0 = Math.sqrt(9.8 / (0.95 * s));
+    // Told to stop: it digs in, and steps further ahead of itself, for just as long as that lasts.
+    const sp_ = Math.hypot(vf, vs), dig = this.dig = (this.dig || 0) + (clamp((sp_ - (vf * wf + vs * ws) / (sp_ + 0.01) - 0.35) / 0.5, 0, 1) * (this.fresh || Math.hypot(c.wx, c.wz) > 0.3 ? 0 : 1) - (this.dig || 0)) * (1 - Math.exp(-dt * 20)), kp2_ = K.kp2 + MOVE.dig * dig, fe_ = K.fe + MOVE.reach * dig;
     // What is under each sole, and how far.
     const ray = this.ray ||= new R.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: -1, z: 0 }), gap = this.gap ||= [0, 0]; for (let i = 0; i < 2; i++) { const o = i ? f1 : f0; ray.origin.x = o.x; ray.origin.y = o.y + 0.2; ray.origin.z = o.z; const h = this.w.castRay(ray, 1.2, false, undefined, FEEL); gap[i] = h ? h.timeOfImpact - 0.2 : 1; }
     // Which way the arms reach and the load on them, along and across where the body faces. A load moves the balance
@@ -278,7 +280,7 @@ export class Doll {
     const Q = this.fresh ? REPLAN : PLAN, off = Math.hypot(ef, es), T_ = (steer ? BAL.fast : 1) * (K.T - K.Tv * want) * clamp(1 - Q.hurry * Math.max(0, off - 0.15), 0.55, 1), hs = 0.5 * T_, k = clamp(this.t / T_, 0, 1), feet = [f0, f1];
     // Each leg works out where it would have to land, measured from its own hip: under the fall, clear of the other
     // foot. A spot out of reach, a crossed leg, or having to lift the leg that carries the weight all count against it.
-    const ox = (this.com.x - (this.pos[4].x + this.pos[5].x) / 2) * K.co, oz = (this.com.z - (this.pos[4].z + this.pos[5].z) / 2) * K.co, bx = ox * fwd.x + oz * fwd.z + vf * hs * (1 + K.fv) + K.fe * (vf - wf) - K.fd * wf - K.ki * I.f + af * ao + ox_, bs = ox * side.x + oz * side.z + vs * hs * (1 + K.lv) + K.le * (vs - ws) - K.ld * ws - K.kl * I.s + as * ao + os_;
+    const ox = (this.com.x - (this.pos[4].x + this.pos[5].x) / 2) * K.co, oz = (this.com.z - (this.pos[4].z + this.pos[5].z) / 2) * K.co, bx = ox * fwd.x + oz * fwd.z + vf * hs * (1 + K.fv) + fe_ * (vf - wf) - K.fd * wf - K.ki * I.f + af * ao + ox_, bs = ox * side.x + oz * side.z + vs * hs * (1 + K.lv) + K.le * (vs - ws) - K.ld * ws - K.kl * I.s + as * ao + os_;
     const spot = i => {
       const sn = i ? 1 : -1, o = feet[1 - i], me = feet[i], h = this.pos[LEGL + i], of = (o.x - h.x) * fwd.x + (o.z - h.z) * fwd.z, os = (o.x - h.x) * side.x + (o.z - h.z) * side.z; let f = bx, l = bs + sn * K.lat;
       const gap = Q.gap * s * clamp(1.6 - Math.abs(f - of) / 0.2, 0, 1), short = Math.max(0, gap - sn * (l - os)); l += sn * short;
@@ -304,7 +306,7 @@ export class Doll {
       const t = this.flat(W, Y, a); this.ankle(W, t.x, t.z, 60 * P, 3 * P, 30 * P);
     }
     // Planted leg: no target of its own. It turns the trunk upright and shoves the ground back.
-    this.tucked(S, false); const axis = X.copy(side).multiplyScalar(K.push * wf + K.kp2 * I.f).addScaledVector(fwd, -K.pl * ws - K.kp2 * I.s), pl = axis.length(); qb.copy(this.rot[LEGL + S]); if (pl > 1e-4) qb.premultiply(qc.setFromAxisAngle(axis.divideScalar(pl), clamp(-pl, -0.6, 0.6)));
+    this.tucked(S, false); const axis = X.copy(side).multiplyScalar(K.push * wf + kp2_ * I.f).addScaledVector(fwd, -K.pl * ws - kp2_ * I.s), pl = axis.length(); qb.copy(this.rot[LEGL + S]); if (pl > 1e-4) qb.premultiply(qc.setFromAxisAngle(axis.divideScalar(pl), clamp(-pl, -0.6, 0.6)));
     // Keep the leg's own twist following where the body faces.
     this.muscle(LEGL + S, qc.copy(TI).multiply(qb), K.kp * P, K.kp * K.kd * P, K.max * P);
     this.bend(SHIN + S, N.kn, N.kk * P, N.kd * P, N.km * P);
