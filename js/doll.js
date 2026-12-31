@@ -215,6 +215,7 @@ export class Doll {
 
   // c: { yaw, wx, wz (wished ground speed), arms:[{q,k,d,max}|null], legs:[dir|null], look }
   drive(dt, c) {
+    if (!Number.isFinite(c.wx + c.wz)) c.wx = c.wz = 0; // a body told to go nowhere sensible would be torn apart by it
     this.level(); if (this.slope) this.limber(true); else if (this.bent && !this.bent[0] && !this.bent[1] && (this.even = (this.even || 0) + dt) > 0.15) { this.even = 0; this.limber(false); } this.stun = Math.max(0, this.stun - dt); const goal = this.stun > 0 ? 0.03 : 1; this.power += clamp(goal - this.power, -dt * 9, dt * 2.5); this.t += dt;
     const P = this.power, up = a.set(0, 1, 0).applyQuaternion(this.rot[BODY]).y, h = (this.pos[BODY].y - this.feel() + (this.bent ? (this.bent[0] + this.bent[1]) / 2 : 0)) / this.s, Y = qa.setFromAxisAngle(UP, c.yaw).clone();
     this.perch = P > 0.5 && !this.up ? (this.perch || 0) + dt : 0; const low = this.fresh ? (!this.base && h < 0.4) || up < -0.3 || this.high : h < 0.62 || up < 0.4;

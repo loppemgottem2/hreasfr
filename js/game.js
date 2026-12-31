@@ -661,7 +661,7 @@ export class Game {
     let t = null, d = 1e9; for (const p of live) { const q = Math.hypot(p.x - z.x, p.pz - z.pz); if (q < d) { d = q; t = p; } } const up = d_.up && !d_.fresh; z.moved = lerp(z.moved, Math.hypot(z.vx, z.vz), 1 - Math.exp(-dt * 3));
     const A = (i, yaw, pitch, k = 70) => { c.arms[i] = { q: turned(yaw, pitch + 7 / k), k, d: k * 0.09 + 1, max: 60 }; }, out = (st, vx, vz, yaw) => { z.st = st; c.wx = vx; c.wz = vz; z.yaw = c.yaw = yaw; c.look = Math.sin(w * 0.6) * 0.16; };
     const go = (x, zz, sp, yaw) => { const a = Math.atan2(-(x - z.x), -(zz - z.pz)) + Math.sin(w * 0.9) * 0.3, s = sp * (0.85 + 0.25 * Math.sin(w * 1.3)); out(1, -Math.sin(a) * s, -Math.cos(a) * s, yaw ?? a); }; c.arms = [null, null];
-    const roam = () => { z.wt = (z.wt || 0) - dt; if (z.wt <= 0) { z.wt = rand(2, 6); z.wa = rand(-3.14, 3.14); z.ws = Math.random() < 0.5 ? 0.7 : 0; } if (z.moved < 0.12 && z.ws) z.wa += dt * 2.5; out(0, -Math.sin(z.wa || 0) * z.ws, -Math.cos(z.wa || 0) * z.ws, z.wa ?? z.yaw); };
+    const roam = () => { z.wt = (z.wt || 0) - dt; if (z.wt <= 0) { z.wt = rand(2, 6); z.wa = rand(-3.14, 3.14); z.ws = Math.random() < 0.5 ? 0.7 : 0; } z.ws ??= 0; if (z.moved < 0.12 && z.ws) z.wa += dt * 2.5; out(0, -Math.sin(z.wa || 0) * z.ws, -Math.cos(z.wa || 0) * z.ws, z.wa ?? z.yaw); };
     if (!t) return roam();
     // One that has noticed nobody, far off and out of everyone's sight, waits where it is instead of wearing the device out.
     z.napT = (z.napT || rand(0, 0.3)) - dt; if (z.aware > 0 || d < 20) d_.nap(false); else if (z.napT <= 0) { z.napT = 0.3; d_.nap((up || z.drunk && !d_.up) && live.every(p => { const q = Math.hypot(p.x - z.x, p.pz - z.pz); return q > 20 && !(q < 90 && W_.sees(z.x, z.y + 0.6, z.pz, p.x, p.y + 0.6, p.pz)); })); } if (d_.off) return;
@@ -674,7 +674,7 @@ export class Game {
     if (!up) { // even on the floor it scratches and bites whoever is close enough
       z.st = 4; c.wx = c.wz = 0; c.yaw = to;
       // The very drunk crawl after you, or just about, until they feel like standing again.
-      if (z.drunk > 1 && !d_.up && d > 0.55) { let a = to; if (z.aware > 0) { const n = !(z.los && d < 6 && (!this.map.lay || Math.abs(t.y - z.y) < 1)) && W_.next(z.x, z.pz, z.y); if (n) a = Math.atan2(-(n.x - z.x), -(n.z - z.pz)); } else { z.wt = (z.wt || 0) - dt; if (z.wt <= 0) { z.wt = rand(3, 8); z.wa = rand(-3.14, 3.14); } a = z.wa; } c.wx = -Math.sin(a); c.wz = -Math.cos(a); }
+      if (z.drunk > 1 && !d_.up && d > 0.55) { let a = to; if (z.aware > 0) { const n = !(z.los && d < 6 && (!this.map.lay || Math.abs(t.y - z.y) < 1)) && W_.next(z.x, z.pz, z.y); if (n) a = Math.atan2(-(n.x - z.x), -(n.z - z.pz)); } else { z.wt = (z.wt || 0) - dt; if (z.wt <= 0) { z.wt = rand(3, 8); z.wa = rand(-3.14, 3.14); z.ws = Math.random() < 0.5 ? 0.7 : 0; } a = z.wa; } c.wx = -Math.sin(a); c.wz = -Math.cos(a); }
       for (const h of HOLDS) if (this.grip(z.key, h) && d_.power < 0.5) this.cast('let', { k: z.key, h }); if (d < 1.2 && d_.power > 0.5) { this.jaws(z, t, dt); for (const h of [0, 1]) this.rake(z, t, h, dt); } return;
     }
     if (gun && z.los && d < 15 && z.aware > 0) {
