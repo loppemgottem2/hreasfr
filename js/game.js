@@ -450,7 +450,7 @@ export class Game {
   armDir(p, i) { const e = p.ch.mats[2 + i].elements; return V(-e[8], -e[9], -e[10]).normalize(); }
 
   // Where a gun really shoots: along the barrel, steadied towards what you look at once it is nearly there.
-  bore(p, i) { const d = this.armDir(p, i); if (!p.aim || input.arm[i]) return d; const o = this.heldBy(p.key, i)?.d, t = p.aim.clone().sub(this.handPos(p, i, V(0, o?.muzzle ? o.muzzle[1] - o.grip[1] : 0, HAND_Z))), l = t.length(), k = d.dot(t.divideScalar(l || 1)); return l > 1 && k > 0.985 ? d.lerp(t, 0.75).normalize() : d; }
+  bore(p, i) { const d = this.armDir(p, i); if (!p.aim || input.arm[i]) return d; const t = p.aim.clone().sub(this.handPos(p, i)), l = t.length(), k = d.dot(t.divideScalar(l || 1)); return l > 1 && k > 0.985 ? d.lerp(t, 0.75).normalize() : d; }
 
   // What an empty hand would take hold of right now.
   reach(me, i) {
