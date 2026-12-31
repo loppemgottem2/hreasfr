@@ -64,7 +64,7 @@ export const GAIT = { kn: 0.4957, kk: 264.9, kd: 49.15, km: 400, sk: 393.8, sd: 
 // Standing still on both feet, or on one while the other leg is held up. kn: as above, kp, kd, max: hips, ak, ad, am:
 // ankles, af, as: pressing back against tipping, in: how soon the weight is brought over the middle; on and off: how far
 // towards the edge of the soles the balance may be to begin and to go on, fast: how slow it must be to begin.
-export const PLANT = { kn: 0, kp: 1099, kd: 110.6, max: 260, kk: 1100, kq: 120, km: 220, ak: 1136, ad: 153.2, am: 200, af: 287.6, as: 128.3, in: 0.5, on: 0.8198, off: 2.004, fast: 0.793, len: 0.086, wid: 0.05, tilt: 0.15, near: 0.045, pace: 4, over: 0.8, quick: 5, clear: 0.9, solo: 800 };
+export const PLANT = { kn: 0, kp: 1099, kd: 110.6, max: 260, kk: 1100, kq: 120, km: 220, ak: 1136, ad: 153.2, am: 200, af: 287.6, as: 128.3, in: 0.5, on: 0.8198, off: 2.004, fast: 0.793, len: 0.086, wid: 0.05, tilt: 0.15, near: 0.03, pace: 4, over: 0.8, quick: 5, clear: 0.9, solo: 800, waist: 0, nerve: 10, save: 15, see: 0.3 };
 // Changing direction. The intended speed drops by acc. The body turns at turn rad/s, less the faster it goes (slow),
 // leading by at most curve and slowing for sharp turns (sharp), down to least.
 export const MOVE = { least: 0.3736, acc: 6.866, turn: 4.264, slow: 2.353, curve: 0.3452, sharp: 0.9874 };
@@ -128,8 +128,9 @@ export class Doll {
     this.read(); this.save();
   }
   read() {
-    const was = this.cv.y; this.com.set(0, 0, 0); this.cv.set(0, 0, 0);
-    for (let i = 0; i < PARTS; i++) { const o = this.bodies[i], t = o.translation(), r = o.rotation(), k = o.mass() / (this.mass || 1), m = o.worldCom(), l = o.linvel(); this.pos[i].set(t.x, t.y, t.z); this.rot[i].set(r.x, r.y, r.z, r.w); this.com.x += m.x * k; this.com.y += m.y * k; this.com.z += m.z * k; this.cv.x += l.x * k; this.cv.y += l.y * k; this.cv.z += l.z * k; if (i === BODY) this.vel.set(l.x, l.y, l.z); }
+    const was = this.cv.y; this.com.set(0, 0, 0); this.cv.set(0, 0, 0); let M = 0;
+    for (let i = 0; i < PARTS; i++) { const o = this.bodies[i], t = o.translation(), r = o.rotation(), k = o.mass(), m = o.worldCom(), l = o.linvel(); this.pos[i].set(t.x, t.y, t.z); this.rot[i].set(r.x, r.y, r.z, r.w); this.com.x += m.x * k; this.com.y += m.y * k; this.com.z += m.z * k; this.cv.x += l.x * k; this.cv.y += l.y * k; this.cv.z += l.z * k; if (i === BODY) this.vel.set(l.x, l.y, l.z); M += k; }
+    this.com.divideScalar(M || 1); this.cv.divideScalar(M || 1); // by what was really added up: a total that is off by a hair moves the balance point centimetres out at the far side of the map
     // A foot that lands a little inside the ground gets shoved out of it: do not let that launch the whole body.
     if (this.up && !this.kin && this.stun <= 0 && this.cv.y > 1.6 && this.cv.y - was > 1.6) { const k = this.cv.y - 1.6; this.cv.y = 1.6; this.vel.y -= k; for (const o of this.bodies) { const l = o.linvel(); o.setLinvel({ x: l.x, y: l.y - k, z: l.z }, true); } }
   }
@@ -248,8 +249,9 @@ export class Doll {
     const A_ = c_.set(0, 0, 0); for (let i = 2; i < 4; i++) A_.add(a.copy(FRONT).applyQuaternion(this.rot[i])); const af = A_.dot(fwd), as = A_.dot(side), pf = pull.x * fwd.x + pull.z * fwd.z, ps = pull.x * side.x + pull.z * side.z, lo = BAL.lo, dn = Math.max(0, -pull.y) * 0.26 * BAL.lw, lx = clamp((pull.x * lo + A_.x * dn) / 505, -0.35, 0.35), lz = clamp((pull.z * lo + A_.z * dn) / 505, -0.35, 0.35);
     // Where the fall is heading, compared with the middle of the feet.
     const mx = (f0.x + f1.x) / 2 - this.com.x - V.x / w0, mz = (f0.z + f1.z) / 2 - this.com.z - V.z / w0, ox_ = lx * fwd.x + lz * fwd.z, os_ = lx * side.x + lz * side.z, ef = ox_ - (mx * fwd.x + mz * fwd.z), es = os_ - (mx * side.x + mz * side.z), split = Math.abs((f0.x - f1.x) * fwd.x + (f0.z - f1.z) * fwd.z), wide = (f1.x - f0.x) * side.x + (f1.z - f0.z) * side.z;
-    // A steered leg goes where you want until the body is really tipping. Then it catches the fall and lifts again.
-    const steer = !this.fresh && c.legs && (c.legs[0] || c.legs[1]), one = steer && !(c.legs[0] && c.legs[1]) ? BAL.one : 0, so = c.legs?.[0] ? 1 : 0, sx_ = (so ? f1.x - f0.x : f0.x - f1.x) / 2 * one, sz_ = (so ? f1.z - f0.z : f0.z - f1.z) / 2 * one, tip = this.tip = Math.hypot(ef - sx_ * fwd.x - sz_ * fwd.z, es - sx_ * side.x - sz_ * side.z); this.brace = steer ? Math.max(0, this.brace - dt) : 0; this.out = steer && !this.brace ? (this.out || 0) + dt : 0; if (steer && (this.brace ? tip > BAL.back : tip > (this.out > BAL.tire ? BAL.tired : BAL.brace))) this.brace = Math.max(this.brace, this.brace ? 0.03 : BAL.hold);
+    // Standing still, a steered leg is up to `plant`: after a wobble both feet go down first, and then it lifts again.
+    // On the move, a steered leg goes where you want until the body is really tipping. Then it catches the fall and lifts again.
+    const steer = !this.fresh && c.legs && (c.legs[0] || c.legs[1]) && !(idle && !led && !(c.legs[0] && c.legs[1])), one = steer && !(c.legs[0] && c.legs[1]) ? BAL.one : 0, so = c.legs?.[0] ? 1 : 0, sx_ = (so ? f1.x - f0.x : f0.x - f1.x) / 2 * one, sz_ = (so ? f1.z - f0.z : f0.z - f1.z) / 2 * one, tip = this.tip = Math.hypot(ef - sx_ * fwd.x - sz_ * fwd.z, es - sx_ * side.x - sz_ * side.z); this.brace = steer ? Math.max(0, this.brace - dt) : 0; this.out = steer && !this.brace ? (this.out || 0) + dt : 0; if (steer && (this.brace ? tip > BAL.back : tip > (this.out > BAL.tire ? BAL.tired : BAL.brace))) this.brace = Math.max(this.brace, this.brace ? 0.03 : BAL.hold);
     const free = steer && !this.brace;
     // The trunk leans away from a leg that is held out.
     const lg = free ? c.legs[0] || c.legs[1] : null, gf = lg ? lg.dot(fwd) : 0, gs = lg ? lg.dot(side) : 0;
@@ -316,10 +318,11 @@ export class Doll {
     if (was ? edge > N.off || !(one ? low(st) : low(0) && low(1)) || !one && (turn(0) > 0.75 || turn(1) > 0.75) : edge > N.on || Math.hypot(V.x, V.z) > N.fast || !low(0) || !low(1) || wide < 0.13 * s || wide > 0.42 * s || Math.abs(dx * fwd.x + dz * fwd.z) > 0.2 * s || turn(0) > 0.45 || turn(1) > 0.45) { this.lifted = 0; return 0; }
     const hx = (this.pos[4].x + this.pos[5].x) / 2, hz = (this.pos[4].z + this.pos[5].z) / 2, F = this.set ||= { x: hx, z: hz, a: 0, b: 0 }; if (!was) { F.x = hx; F.z = hz; F.a = F.b = 0; }
     // Over the middle of the feet, or of the one it stands on.
-    const m = st >= 0 ? st : 0.5, mx = f0.x + dx * m, mz = f0.z + dz * m, k = 1 - Math.exp(-dt * N.pace); F.a = clamp(F.a - (this.com.x - mx) * dt * N.in, -0.16, 0.16); F.b = clamp(F.b - (this.com.z - mz) * dt * N.in, -0.16, 0.16); const ov = st >= 0 ? N.over : 0; F.x += (mx + F.a + (hx - this.com.x) * ov - F.x) * k; F.z += (mz + F.b + (hz - this.com.z) * ov - F.z) * k; // a leg held out is balanced by the hips going the other way
+    const m = st >= 0 ? st : 0.5, mx = f0.x + dx * m, mz = f0.z + dz * m, k = 1 - Math.exp(-dt * (one ? N.save : N.pace)), cx = this.com.x + V.x * N.see, cz = this.com.z + V.z * N.see; F.a = clamp(F.a - (this.com.x - mx) * dt * N.in, -0.16, 0.16); F.b = clamp(F.b - (this.com.z - mz) * dt * N.in, -0.16, 0.16); const ov = st >= 0 ? N.over : 0; F.x += (mx + F.a + (hx - cx) * ov - F.x) * k; F.z += (mz + F.b + (hz - cz) * ov - F.z) * k; // a leg held out is balanced by the hips going the other way
     if (st >= 0 && !up && Math.hypot(px - mx, pz - mz) < N.near * s) this.lifted = 1; if (st < 0) this.lifted = 0;
-    // The trunk stays upright while the weight moves over, then leans a little away from the leg that is out.
-    const out = st >= 0 && this.lifted ? c.legs[1 - st] : null, bk = this.bow ||= { f: 0, s: 0 }, kb = 1 - Math.exp(-dt * 10); if (!was) bk.f = bk.s = 0; bk.f += ((out ? -out.dot(fwd) * N.tilt : 0) - bk.f) * kb; bk.s += ((out ? -out.dot(side) * N.tilt : 0) - bk.s) * kb;
+    // The trunk stays upright while the weight moves over, then leans a little away from the leg that is out. On one narrow foot the
+    // ankle alone does not save a wobble: the waist bends towards the fall, which pushes the hips back under.
+    const out = st >= 0 && this.lifted ? c.legs[1 - st] : null, bk = this.bow ||= { f: 0, s: 0 }, kb = 1 - Math.exp(-dt * N.nerve); if (!was) bk.f = bk.s = 0; bk.f += ((out ? clamp(-out.dot(fwd) * N.tilt + of * N.waist, -0.5, 0.5) : 0) - bk.f) * kb; bk.s += ((out ? clamp(-out.dot(side) * N.tilt + os * N.waist, -0.5, 0.5) : 0) - bk.s) * kb;
     const TI = q().setFromUnitVectors(UP, a.copy(UP).addScaledVector(fwd, bk.f).addScaledVector(side, bk.s).normalize()).multiply(Y).invert();
     const gy = i => (i ? f1 : f0).y - G[i], high = ((one ? gy(st) : (gy(0) + gy(1)) / 2)) + (ANK + 2 * KNEE * Math.cos(N.kn / 2)) * s, n = one ? 1 : 2;
     for (let i = 0; i < 2; i++) {
