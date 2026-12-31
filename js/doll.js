@@ -64,7 +64,7 @@ export const GAIT = { kn: 0.4776, kk: 255.6, kd: 44.37, km: 344, sk: 613.9, sd: 
 // Standing still on both feet, or on one while the other leg is held up. kn: as above, kp, kd, max: hips, ak, ad, am:
 // ankles, af, as: pressing back against tipping, in: how soon the weight is brought over the middle; on and off: how far
 // towards the edge of the soles the balance may be to begin and to go on, fast: how slow it must be to begin.
-export const PLANT = { kn: 0.0941, kp: 1625, kd: 334.9, max: 356.6, kk: 617.7, kq: 83.76, km: 279.3, ak: 2250, ad: 158.6, am: 73.51, af: 249.4, as: 106.6, in: 0.3653, on: 0.2142, off: 2.77, fast: 0.7945, len: 0.1831, wid: 0.03143, tilt: -0.4935, near: 0.02591, pace: 2.544, over: 1.073, quick: 3.864, clear: 1.139, solo: 1109, waist: 0.04234, nerve: 9.485, save: 18.1, see: 0.371, snap: 0.4475, whip: 15.99, stride: -0.03585, heel: 0.07, dare: 0.16, shy: 0.09342 };
+export const PLANT = { kn: 0.0941, kp: 1625, kd: 334.9, max: 356.6, kk: 617.7, kq: 83.76, km: 279.3, ak: 2250, ad: 158.6, am: 73.51, af: 249.4, as: 106.6, in: 0.3653, on: 0.2142, off: 2.77, fast: 0.7945, len: 0.1831, wid: 0.03143, tilt: -0.4935, near: 0.02591, pace: 2.544, over: 1.073, quick: 3.864, clear: 1.139, solo: 1109, waist: 0.04234, nerve: 9.485, save: 18.1, see: 0.371, snap: 0.4475, whip: 15.99, stride: -0.03585, heel: 0.07, dare: 0.16, land: 0.025, rise: 0.1, shy: 0.09342 };
 // Changing direction. The intended speed drops by acc. The body turns at turn rad/s, less the faster it goes (slow),
 // leading by at most curve and slowing for sharp turns (sharp), down to least.
 export const MOVE = { berth: 0.26, shyly: 3.5, dig: 0.1, reach: 0.05, least: 0.3388, acc: 6.079, turn: 3.581, slow: 1.642, curve: 0.4098, sharp: 1.025 };
@@ -330,7 +330,7 @@ export class Doll {
     // Asked to kick while still finding its feet: it goes off the standing foot as soon as that one is down.
     const now = !was && st >= 0 && this.kicked && this.asked < 0.6 && !this.fresh && G[st] < 0.04 * s && Math.hypot(this.com.x + V.x / w0 - (st ? f1 : f0).x, this.com.z + V.z / w0 - (st ? f1 : f0).z) < N.dare * s; if (now) this.snap = N.snap;
     const snap = (was || now) && this.snap > 0; if (snap) up = this.lifted = 1;
-    const one = st >= 0 && up, px = this.com.x + V.x / w0, pz = this.com.z + V.z / w0, dx = f1.x - f0.x, dz = f1.z - f0.z, dd = dx * dx + dz * dz, t = one ? st : clamp(((px - f0.x) * dx + (pz - f0.z) * dz) / (dd || 1), 0, 1), ox = px - f0.x - dx * t, oz = pz - f0.z - dz * t, of = ox * fwd.x + oz * fwd.z, os = ox * side.x + oz * side.z, sh = (this.ledge || 0) * N.shy * s, edge = Math.hypot((of - sh) / ((sh ? N.len * 0.6 : N.len) * s), os / (N.wid * s)), low = i => G[i] < (was ? 0.05 : 0.025) * s;
+    const one = st >= 0 && up, px = this.com.x + V.x / w0, pz = this.com.z + V.z / w0, dx = f1.x - f0.x, dz = f1.z - f0.z, dd = dx * dx + dz * dz, t = one ? st : clamp(((px - f0.x) * dx + (pz - f0.z) * dz) / (dd || 1), 0, 1), ox = px - f0.x - dx * t, oz = pz - f0.z - dz * t, of = ox * fwd.x + oz * fwd.z, os = ox * side.x + oz * side.z, sh = (this.ledge || 0) * N.shy * s, edge = Math.hypot((of - sh) / ((sh ? N.len * 0.6 : N.len) * s), os / (N.wid * s)), low = i => G[i] < (was ? 0.05 : N.land) * s;
     // Half over an edge there is less foot to stand on: the weight goes over the part that has ground under it.
     if ((this.brink = (this.brink || 0) - 1) <= 0) { this.brink = 5; const ray = this.ray; let F = 0; for (let j = -1; j < 2; j += 2) { let n = 0; for (let i = 0; i < 2; i++) { if (one && i !== st) continue; const o = i ? f1 : f0; ray.origin.x = o.x + fwd.x * j * N.heel * s; ray.origin.y = o.y + 0.05; ray.origin.z = o.z + fwd.z * j * N.heel * s; const h = this.w.castRay(ray, 0.6, false, undefined, FEEL); if (!h || h.timeOfImpact > 0.05 + ANK * s + 0.035) n++; } if (n === (one ? 1 : 2)) F -= j; } this.ledge = F; }
     const wide = dx * side.x + dz * side.z, turn = i => { const o = a.copy(FRONT).applyQuaternion(this.rot[FOOT + i]); return Math.abs(wrapAngle(Math.atan2(-o.x, -o.z) - this.yaw)); };
@@ -343,7 +343,9 @@ export class Doll {
     // ankle alone does not save a wobble: the waist bends towards the fall, which pushes the hips back under.
     const out = st >= 0 && this.lifted ? c.legs[1 - st] : null, bk = this.bow ||= { f: 0, s: 0 }, kb = 1 - Math.exp(-dt * N.nerve); if (!was) bk.f = bk.s = 0; bk.f += ((out ? clamp(-out.dot(fwd) * N.tilt + of * N.waist, -0.5, 0.5) : 0) - bk.f) * kb; bk.s += ((out ? clamp(-out.dot(side) * N.tilt + os * N.waist, -0.5, 0.5) : 0) - bk.s) * kb;
     const TI = q().setFromUnitVectors(UP, a.copy(UP).addScaledVector(fwd, bk.f).addScaledVector(side, bk.s).normalize()).multiply(Y).invert();
-    const gy = i => (i ? f1 : f0).y - G[i], high = (one ? gy(st) : Math.min(gy(0), gy(1))) + (ANK + 2 * KNEE * Math.cos(N.kn / 2)) * s, n = one ? 1 : 2;
+    const gy = i => (i ? f1 : f0).y - G[i], full = (one ? gy(st) : Math.min(gy(0), gy(1))) + (ANK + 2 * KNEE * Math.cos(N.kn / 2)) * s, n = one ? 1 : 2;
+    // Out of a walk it comes up from bent knees smoothly: legs that snap straight hop off the floor.
+    if (!was) this.tall = Math.min(full, (this.pos[4].y + this.pos[5].y) / 2); this.tall += clamp(full - this.tall, -dt, dt * N.rise); const high = snap ? full : this.tall;
     for (let i = 0; i < 2; i++) {
       this.tucked(i, false); if (st >= 0 && i !== st && this.lifted) { this.hold(i, c, Y, TI, P, (snap ? N.whip : N.quick) * dt); continue; }
       const o = this.pos[FOOT + i], sd = (i ? 1 : -1) * HIP[0] * s; this.leg(i, X.set(o.x - F.x - side.x * sd, o.y - high, o.z - F.z - side.z * sd), Y, TI, N.kp * P, N.kd * P, N.max * P, N.kk * P, N.kq * P, N.km * P);
