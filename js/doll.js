@@ -36,7 +36,7 @@ const MASS = [3, 24, 1.6, 1.6, 4.4, 4.4, 1.4, 1.4, 2.6, 2.6, 1, 1];
 export const TUNE = { kp: 583.4, kd: 0.0897, sp: 2603, sd: 0.027, max: 480, T: 0.2473, Tv: 0.00331, fv: -0.137, fe: 0.007495, lat: 0.02951, lv: 0.3958, le: -0.04068, lean: -0.03883, lerr: 0.2895, push: 0.165, pv: -0.037, tuck: 0.96, fd: 0.000941, ld: 0.03571, ki: 0.02282, kl: -0.019, pl: 0.1502, kp2: 0.02824, co: 0.3301 };
 // Everyday footwork: how far the hips turn into a sidestep, how much slower a moving body turns, how firmly
 // a standing one steps back to its spot, and how quickly it changes its mind about speed.
-export const STEP = { hip: 1, slow: 1.6, turn: 4.8, home: 2.684, near: 0.5559, acc: 5.773 };
+export const STEP = { hip: 1, slow: 1.6, turn: 4.8, home: 2.784, near: 0.5641, acc: 5.8 };
 export const RECOVER = { kp: 1332, kd: 0.131, sp: 2730, sd: 0.04, max: 306.961, T: 0.2915, Tv: 0.0271, fv: -0.08917, fe: -0.0302, lat: 0.02957, lv: -0.2975, le: 0.02473, lean: 0.07729, lerr: 0.189, push: 0.04709, pv: -0.085, tuck: 0.96, fd: -0.1223, ld: -0.1589, ki: 0.1186, kl: 0.148, pl: 0.01767, kp2: 0.1569, co: 0.7585 };
 const WALLS = grp(G.LIMB, G.WALL), THROUGH = grp(G.LIMB, G.FLOOR | G.CHAR | G.LIMB | G.PROP | G.DOOR);
 const FEEL = grp(G.LIMB, SOLID | G.PROP); // what counts as something to lie or stand on
@@ -64,10 +64,10 @@ export const GAIT = { kn: 0.4776, kk: 255.6, kd: 44.37, km: 344, sk: 613.9, sd: 
 // Standing still on both feet, or on one while the other leg is held up. kn: as above, kp, kd, max: hips, ak, ad, am:
 // ankles, af, as: pressing back against tipping, in: how soon the weight is brought over the middle; on and off: how far
 // towards the edge of the soles the balance may be to begin and to go on, fast: how slow it must be to begin.
-export const PLANT = { kn: 0.0941, kp: 1625, kd: 334.9, max: 356.6, kk: 617.7, kq: 83.76, km: 279.3, ak: 2250, ad: 158.6, am: 73.51, af: 249.4, as: 106.6, in: 0.3653, on: 0.2142, off: 2.77, fast: 0.7945, len: 0.1831, wid: 0.03143, tilt: -0.4935, near: 0.02591, pace: 2.544, over: 1.073, quick: 3.864, clear: 1.139, solo: 1109, waist: 0.04234, nerve: 9.485, save: 18.1, see: 0.371, snap: 0.4475, whip: 15.99, stride: -0.03585, heel: 0.07, dare: 0.16, land: 0.025, rise: 0.1, shy: 0.09342 };
+export const PLANT = { kn: 0.03025, kp: 1629, kd: 372.6, max: 408.4, kk: 670.7, kq: 84.9, km: 307.9, ak: 2288, ad: 154.8, am: 77.79, af: 255.3, as: 109.6, in: 0.3967, on: 0.2774, off: 2.654, fast: 0.857, len: 0.1698, wid: 0.03515, tilt: -0.4935, near: 0.02504, pace: 2.883, over: 0.9378, quick: 3.864, clear: 1.139, solo: 1085, waist: 0.04234, nerve: 9.485, save: 20.87, see: 0.2885, snap: 0.3, whip: 15.99, stride: -0.03585, heel: 0.07, dare: 0.2, wait: 1.2, up: 0.08, land: 0.02433, rise: 0.005791, shy: 0.09342 };
 // Changing direction. The intended speed drops by acc. The body turns at turn rad/s, less the faster it goes (slow),
 // leading by at most curve and slowing for sharp turns (sharp), down to least.
-export const MOVE = { berth: 0.26, shyly: 3.5, dig: 0.1, reach: 0.05, least: 0.3388, acc: 6.079, turn: 3.581, slow: 1.642, curve: 0.4098, sharp: 1.025 };
+export const MOVE = { berth: 0.26, shyly: 3.5, dig: 0.04662, reach: 0.02013, least: 0.3388, acc: 6.079, turn: 3.581, slow: 1.642, curve: 0.4098, sharp: 1.025 };
 // Keeping your feet while your limbs are busy. A leg you steer comes back to catch a fall once it tips past
 // brace, for at least hold seconds and until it is under back. Arms: how much the trunk leans and the next step
 // shifts against where they reach (ab, ao). Loads on the hands: leaning into them, stepping against them
@@ -345,7 +345,7 @@ export class Doll {
     const TI = q().setFromUnitVectors(UP, a.copy(UP).addScaledVector(fwd, bk.f).addScaledVector(side, bk.s).normalize()).multiply(Y).invert();
     const gy = i => (i ? f1 : f0).y - G[i], full = (one ? gy(st) : Math.min(gy(0), gy(1))) + (ANK + 2 * KNEE * Math.cos(N.kn / 2)) * s, n = one ? 1 : 2;
     // Out of a walk it comes up from bent knees smoothly: legs that snap straight hop off the floor.
-    if (!was) this.tall = Math.min(full, (this.pos[4].y + this.pos[5].y) / 2); this.tall += clamp(full - this.tall, -dt, dt * N.rise); const high = snap ? full : this.tall;
+    if (!was) { this.tall = Math.min(full, (this.pos[4].y + this.pos[5].y) / 2); this.steady = 0; } this.steady += dt; this.tall += clamp(full - this.tall, -dt, dt * (this.steady > N.wait ? N.up : N.rise)); const high = snap ? full : this.tall;
     for (let i = 0; i < 2; i++) {
       this.tucked(i, false); if (st >= 0 && i !== st && this.lifted) { this.hold(i, c, Y, TI, P, (snap ? N.whip : N.quick) * dt); continue; }
       const o = this.pos[FOOT + i], sd = (i ? 1 : -1) * HIP[0] * s; this.leg(i, X.set(o.x - F.x - side.x * sd, o.y - high, o.z - F.z - side.z * sd), Y, TI, N.kp * P, N.kd * P, N.max * P, N.kk * P, N.kq * P, N.km * P);
