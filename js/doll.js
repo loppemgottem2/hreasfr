@@ -124,11 +124,9 @@ export class Doll {
     this.read(); this.save();
   }
   read() {
-    const was = this.cv.y; let M = 0; this.com.set(0, 0, 0); this.cv.set(0, 0, 0);
+    let M = 0; this.com.set(0, 0, 0); this.cv.set(0, 0, 0);
     for (let i = 0; i < 6; i++) { const o = this.bodies[i], t = o.translation(), r = o.rotation(), k = o.mass(), m = o.worldCom(), l = o.linvel(); M += k; this.pos[i].set(t.x, t.y, t.z); this.rot[i].set(r.x, r.y, r.z, r.w); this.com.x += m.x * k; this.com.y += m.y * k; this.com.z += m.z * k; this.cv.x += l.x * k; this.cv.y += l.y * k; this.cv.z += l.z * k; if (i === BODY) this.vel.set(l.x, l.y, l.z); }
     this.com.divideScalar(M || 1); this.cv.divideScalar(M || 1); // by what was really added up: a total that is off by a hair moves the balance point centimetres at the far side of the map
-    // A foot that lands a little inside the ground gets shoved out of it: do not let that launch the whole body.
-    if (this.up && !this.kin && this.stun <= 0 && this.cv.y > 1.6 && this.cv.y - was > 1.6) { const k = this.cv.y - 1.6; this.cv.y = 1.6; this.vel.y -= k; for (const o of this.bodies) { const l = o.linvel(); o.setLinvel({ x: l.x, y: l.y - k, z: l.z }, true); } }
   }
   save() { for (let i = 0; i < 6; i++) { this.p0[i].copy(this.pos[i]); this.r0[i].copy(this.rot[i]); } }
   foot(i, o = v()) { return o.set(0, -LEG * this.s, 0).applyQuaternion(this.rot[LEGL + i]).add(this.pos[LEGL + i]); }
@@ -208,7 +206,7 @@ export class Doll {
   }
   // Upright: the planted leg's hip steers the trunk, the free leg goes where the fall can be caught.
   stand(dt, c, Y, P) {
-    this.tug = Math.hypot(this.load.x, this.load.z) > TUGGED.pull ? TUGGED.stay : Math.max(0, (this.tug || 0) - dt); const tug = this.tug > 0, B_ = tug ? BAL_T : BAL;
+    this.tug = this.hauls || Math.hypot(this.load.x, this.load.z) > TUGGED.pull ? TUGGED.stay : Math.max(0, (this.tug || 0) - dt); this.hauls = false; const tug = this.tug > 0, B_ = tug ? BAL_T : BAL;
     const s = this.s, L = LEG * s, V = this.cv, f0 = this.foot(0), f1 = this.foot(1), fwd = X.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw)).clone(), side = X.set(Math.cos(this.yaw), 0, -Math.sin(this.yaw)).clone();
     this.pullv.lerp(this.load, 1 - Math.exp(-dt * 12)); const pull = this.pullv.clampLength(0, 250), led = this.led ? B_.give : 0, wx = c.wx + clamp(pull.x * led, -1.8, 1.8), wz = c.wz + clamp(pull.z * led, -1.8, 1.8);
     // Just standing has its own footwork, and arms that hold things up; not while a leg is steered or a hand holds someone or something, nor right after.
@@ -315,6 +313,7 @@ export class Doll {
   // costs. Someone who walks off with a thing leans against that friction the way they mean to go. The grip alone
   // misleads: a crate hugged against the shins pulls on the arms just as hard as it is pushed by the legs.
   bear(f, c, drag, n, still = 1) {
+    this.hauls = still === 1;
     const l = Math.hypot(c.wx, c.wz), k = Math.min(1, l / 0.5) / (l || 1), r = (1 - k * l) * still; drag /= n;
     this.load.y += f.y; this.load.x += f.x * r - c.wx * k * drag; this.load.z += f.z * r - c.wz * k * drag;
   }
