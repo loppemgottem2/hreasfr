@@ -1,7 +1,7 @@
 // The physical station: collision for the building, hinged doors, boards, window panes, loose things,
 // exact rays for bullets, zombie navigation and the baked top-down light.
 import { W, D, M, SLOTS } from './map.js';
-import { R, GROUPS, G, SOLVE } from './doll.js';
+import { R, GROUPS, G } from './doll.js';
 import { DEF } from './items.js';
 import * as T from '../vendor/three.min.js';
 import { clamp } from './util.js';
@@ -18,7 +18,7 @@ const v = new T.Vector3(), q = new T.Quaternion(), UP = new T.Vector3(0, 1, 0);
 export class World {
   constructor(map) {
     this.map = map; this.gates = map.gates; this.stamp = 0; this.acc = 0;
-    const w = this.w = new R.World({ x: 0, y: -9.8, z: 0 }); w.timestep = DT; [w.numSolverIterations, w.numInternalPgsIterations] = SOLVE;
+    const w = this.w = new R.World({ x: 0, y: -9.8, z: 0 }); w.timestep = DT; w.numSolverIterations = 8;
     this.solids = map.boxes.filter(b => b.solid); this.cells = Array.from({ length: GW * GD }, () => []); this.gcells = Array.from({ length: GW * GD }, () => []);
     const fixed = (x0, y0, z0, x1, y1, z1, cyl) => {
       const s = [(x1 - x0) / 2, (y1 - y0) / 2, (z1 - z0) / 2], d = cyl === 1 ? R.ColliderDesc.cylinder(s[1], s[0]) : cyl === 2 ? R.ColliderDesc.cylinder(s[0], s[1]).setRotation(q.setFromAxisAngle(v.set(0, 0, 1), Math.PI / 2)) : cyl === 3 ? R.ColliderDesc.cylinder(s[2], s[0]).setRotation(q.setFromAxisAngle(v.set(1, 0, 0), Math.PI / 2)) : R.ColliderDesc.cuboid(...s);

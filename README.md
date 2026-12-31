@@ -25,7 +25,7 @@ then open http://localhost:8000.
 | Drop or let go | Buttons above the right stick | Z and X |
 | First or third person | View, or zoom all the way in | V, or zoom all the way in |
 
-You can grab doors, boards, crates, walls and zombies. Holding a loose board at a window or door and using it nails it up. Barrels and fuel cans explode. A limb on the stick folds up at a small push and straightens at a full one. While you are on the floor, holding a leg keeps you lying down. Weapons and hands only hurt when someone swings or moves them, not when they are just held.
+You can grab doors, boards, crates, walls and zombies. Holding a loose board at a window or door and using it nails it up. Barrels and fuel cans explode. Weapons and hands only hurt when someone swings or moves them, not when they are just held.
 
 Zombies claw with both hands, grab hold and rip pieces out, and clamp on with their teeth and chew. A hold ends when a piece comes off, when it is strained until it slips (pull away, move about, or hit the zombie), or when the zombie falls limp. Limbs never come off.
 
@@ -49,7 +49,7 @@ Every round picks one of the maps in `MAPS` at the end of `js/map.js` at random.
 
 ## How it works
 
-- **Bodies** (`js/doll.js`) are twelve rigid parts: head, trunk, and each arm and leg in two halves that fold in the middle, with flat feet on ankles. Nothing holds them up or pushes them along: each muscle is a torque between two neighbouring parts, standing is two flat feet and stiff ankles (`PLANT`), walking is placing the next foot where the fall is heading (`TUNE`, or `TUNE_T` while something pulls on it), and getting up is arms and legs shoving against the floor. For every step both legs work out where they could land, and the better placed one goes (`PLAN`, or `REPLAN` just after getting up). Limbs are solid to each other and to other bodies, and the neck has hard limits (`NECK`). The numbers in `TUNE`, `STEP`, `GAIT`, `PLANT`, `PLAN`, `RECOVER`, `REPLAN` and `RISE` were found by trial and error in simulation, so change them with care.
+- **Bodies** (`js/doll.js`) are six rigid parts on ball joints. Nothing holds them up or pushes them along: each muscle is a torque between the trunk and one limb, walking is placing the next foot where the fall is heading, and getting up is arms and legs shoving against the floor. For every step both legs work out where they could land, and the better placed one goes (`PLAN`, or `REPLAN` just after getting up). Limbs are solid to each other and to other bodies, and the neck has hard limits (`NECK`). The numbers in `TUNE`, `STEP`, `PLAN`, `RECOVER`, `REPLAN` and `RISE` were found by trial and error in simulation, so change them with care.
 - **Multiplayer** is peer to peer (WebRTC). The first player to reach a server hosts it and everyone else connects to them. If the host leaves, another player takes over the same round. Players find each other through the free public PeerJS matchmaking server; add `?peer=host:port` to the address to use your own.
 - **Who simulates what:** you run your own body, the host runs the zombies, and loose objects and doors belong to whoever is closest.
 - **Rounds** end when everyone is dead, or when all zombies are dead and one player is left standing.
