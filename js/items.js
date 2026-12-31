@@ -77,6 +77,10 @@ export const DEF = {
   cone: { mass: 1.6, big: 1, mat: M.RUBBER, boxes: [[0, -0.27, 0, 0.36, 0.035, 0.36, 0xd8602b], [0, 0, 0, 0.25, 0.52, 0.25, 0xe8692c, 1, 0.2], [0, 0.02, 0, 0.18, 0.11, 0.18, WH, 1, 0.76]] },
   bin: { mass: 6, big: 1, mat: M.METAL, round: 1, boxes: [[0, 0, 0, 0.42, 0.68, 0.42, WH, 1, 1.12], [0, 0.35, 0, 0.5, 0.05, 0.5, 0x3a3f45, 1], [0, -0.32, 0, 0.44, 0.04, 0.44, 0x3a3f45, 1]] },
 };
+// The two halves of a snapped board, broken a little past the hand. Rubbish: they lie there, get kicked about, and cannot
+// be taken hold of. Shape 9 is a jagged end at the top, -9 one at the bottom, and the two fit each other.
+const SNAP = 0.08; Object.assign(DEF, Object.fromEntries([['plankA', -0.85, SNAP, 9], ['plankB', SNAP, 0.85, -9]].map(([k, a, b, s]) => [k, { mass: (b - a) * 3.8, mat: M.WOOD, scrap: 1, boxes: [[0, (a + b) / 2, 0, 0.2, b - a, 0.045, 0xb9854f, s]] }])));
+export const PIECES = { plank: ['plankA', 'plankB'] };
 export const KINDS = Object.keys(DEF);
 export const NAMES = { smg: 'submachine gun', sawnoff: 'sawn-off', plank: 'board', soda: 'soda can', can: 'tin' };
 for (const k of KINDS) {

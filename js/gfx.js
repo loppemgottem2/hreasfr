@@ -189,11 +189,11 @@ export class Gfx {
       fragmentShader: LIT + `varying vec3 vW, vN, vK, vO; varying float vG; void main(){ vec3 n = normalize(vN), v = normalize(cameraPosition - vW), k = vK; float wood = step(.12, k.r - k.b) * step(k.r, .8) * step(k.g, k.r * .86); vec3 a = abs(vO); vec2 g = vec2(vO.y + vO.z * 1.7, vO.x); k *= mix(.97 + .05 * vn(vO.xy * 60.), .86 + .2 * vn(vec2(vO.x * 3. + vO.y * 40., vO.z * 40. + vO.y * 6.)), wood); vec3 c = shade(k, vW, n, 0.) + vec3(.16) * (1. - wood) * pow(max(dot(n, normalize(v + uSun)), 0.), 40.); c += vG * (.2 + .14 * sin(uTime * 6.)) * vec3(1., .92, .7); gl_FragColor = vec4(fogged(c, vW), 1.); }`,
     });
   }
-  // entries: [cx, cy, cz, sx, sy, sz, colour, shape, taper], shape 1 = upright cylinder, 2 = along x, 3 = along z
+  // entries: [cx, cy, cz, sx, sy, sz, colour, shape, taper], shape 1 = upright cylinder, 2 = along x, 3 = along z, 9 = a board snapped off at its top, -9 at its bottom
   boxesGeo(boxes) {
     const pos = [], nor = [], col = [], idx = [], b = new T.BoxGeometry(1, 1, 1), p = b.attributes.position, n = b.attributes.normal;
     for (const o of boxes) {
-      const c = hex(o[6]), base = pos.length / 3;
+      const c = hex(o[6]), base = pos.length / 3; if (Math.abs(o[7]) === 9) { this.snapped(o, c, pos, nor, col, idx); continue; }
       if (o[7]) { const k = 14, t = o[8] ?? 1, ax = v => (o[7] === 2 ? [v[1], v[0], v[2]] : o[7] === 3 ? [v[0], v[2], v[1]] : v), sz = ax([1, 2, 3]).map(i => o[2 + i]), put = (v, m) => { const q = ax([v[0] * sz[0], v[1] * sz[1], v[2] * sz[2]]), w = ax(m); pos.push(q[0] + o[0], q[1] + o[1], q[2] + o[2]); nor.push(...w); col.push(...c); };
         for (let i = 0; i <= k; i++) { const a = i / k * 6.28319, x = Math.cos(a) / 2, z = Math.sin(a) / 2; put([x, -0.5, z], [x * 2, 0, z * 2]); put([x * t, 0.5, z * t], [x * 2, 0, z * 2]); put([x, -0.5, z], [0, -1, 0]); put([x * t, 0.5, z * t], [0, 1, 0]); } put([0, -0.5, 0], [0, -1, 0]); put([0, 0.5, 0], [0, 1, 0]);
         const f = (a, b2, c2) => (o[7] === 1 ? idx.push(base + a, base + b2, base + c2) : idx.push(base + a, base + c2, base + b2)); for (let i = 0; i < k; i++) { const q = i * 4; f(q, q + 1, q + 5); f(q, q + 5, q + 4); f(q + 2, q + 6, k * 4 + 4); f(q + 3, k * 4 + 5, q + 7); } continue; }
@@ -203,11 +203,24 @@ export class Gfx {
     const g = new T.BufferGeometry();
     g.setAttribute('position', new T.BufferAttribute(new Float32Array(pos), 3)); g.setAttribute('normal', new T.BufferAttribute(new Float32Array(nor), 3)); g.setAttribute('vc', new T.BufferAttribute(new Float32Array(col), 3)); g.setIndex(idx); return g;
   }
+  // The same plain board, only with a zigzag for an end. Both halves use the same zigzag, so they fit each other.
+  snapped(o, c, pos, nor, col, idx) {
+    const [cx, cy, cz, sx, sy, sz, , way] = o, up = Math.sign(way), end = cy + up * sy / 2, foot = cy - up * sy / 2, z0 = cz - sz / 2, z1 = cz + sz / 2, x0 = cx - sx / 2, x1 = cx + sx / 2;
+    const row = [[0, 0.05], [0.16, -0.05], [0.34, 0.085], [0.48, -0.02], [0.6, 0.045], [0.78, -0.085], [0.9, 0.02], [1, -0.045]].map(([x, y]) => [x0 + x * sx, end + y]);
+    const face = (n, ps) => { const b = pos.length / 3, [p, q, r] = ps, u = q.map((v, i) => v - p[i]), w = r.map((v, i) => v - p[i]), x = (u[1] * w[2] - u[2] * w[1]) * n[0] + (u[2] * w[0] - u[0] * w[2]) * n[1] + (u[0] * w[1] - u[1] * w[0]) * n[2]; for (const v of ps) { pos.push(...v); nor.push(...n); col.push(...c); } x > 0 ? idx.push(b, b + 1, b + 2, b, b + 2, b + 3) : idx.push(b, b + 2, b + 1, b, b + 3, b + 2); };
+    for (let i = 0; i < row.length - 1; i++) {
+      const [xa, ya] = row[i], [xb, yb] = row[i + 1], d = Math.hypot(xb - xa, yb - ya);
+      for (const [z, n] of [[z0, -1], [z1, 1]]) face([0, 0, n], [[xa, foot, z], [xb, foot, z], [xb, yb, z], [xa, ya, z]]);
+      face([(ya - yb) / d * up, (xb - xa) / d * up, 0], [[xa, ya, z0], [xb, yb, z0], [xb, yb, z1], [xa, ya, z1]]);
+    }
+    for (const [k, n] of [[0, -1], [row.length - 1, 1]]) { const [x, y] = row[k]; face([n, 0, 0], [[x, foot, z0], [x, y, z0], [x, y, z1], [x, foot, z1]]); }
+    face([0, -up, 0], [[x0, foot, z0], [x1, foot, z0], [x1, foot, z1], [x0, foot, z1]]);
+  }
   inst(boxes, cap) {
     const g = this.boxesGeo(boxes), glow = new T.InstancedBufferAttribute(new Float32Array(cap), 1); glow.setUsage(T.DynamicDrawUsage); g.setAttribute('iG', glow);
     const m = new T.InstancedMesh(g, this.mat || (this.mat = this.litMat()), cap); m.instanceMatrix.setUsage(T.DynamicDrawUsage); m.count = 0; m.frustumCulled = false; m.glow = glow; m.cap = cap; this.scene.add(m); this.caster(m, this.itemDepth); return m;
   }
-  initItems() { this.items = {}; for (const k of KINDS) this.items[k] = this.inst(DEF[k].boxes, k === 'plank' ? 150 : 40); }
+  initItems() { this.items = {}; for (const k of KINDS) this.items[k] = this.inst(DEF[k].boxes, k.startsWith('plank') ? 150 : 40); }
   beginItems() { for (const k in this.items) this.items[k].count = 0; this.gm.count = 0; }
   item(kind, mat, glow) { const m = this.items[kind]; if (m.count >= m.cap) return; m.glow.array[m.count] = glow ? 1 : 0; m.setMatrixAt(m.count++, mat); }
   slab(mat, col, glow) { const m = this.gm; if (m.count >= m.cap) return; m.glow.array[m.count] = glow ? 1 : 0; m.setColorAt(m.count, this.col.setHex(col)); m.setMatrixAt(m.count++, mat); }

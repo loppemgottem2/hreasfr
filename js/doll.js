@@ -14,12 +14,12 @@ const SOLID = G.WALL | G.FLOOR;
 const grp = (m, f) => ((m << 16) | f) >>> 0;
 export const GROUPS = {
   wall: grp(G.WALL, 0xffff), floor: grp(G.FLOOR, 0xffff), char: grp(G.CHAR, SOLID | G.CHAR | G.LIMB | G.PROP | G.DOOR | G.DEAD), arm: grp(G.LIMB, SOLID | G.CHAR | G.LIMB | G.PROP | G.DOOR | G.DEAD),
-  // Legs wade through the dead, or every body on the floor would trip everyone.
-  leg: grp(G.LIMB, SOLID | G.CHAR | G.LIMB | G.PROP | G.DOOR),
-  prop: grp(G.PROP, SOLID | G.CHAR | G.LIMB | G.PROP | G.HELD | G.DOOR), held: grp(G.HELD, SOLID | G.PROP), bits: grp(G.BITS, SOLID | G.DOOR),
-  door: grp(G.DOOR, G.CHAR | G.LIMB | G.PROP | G.BITS | G.DEAD), limp: grp(G.DEAD, SOLID | G.DOOR | G.DEAD | G.CHAR | G.LIMB),
-  // A foot in mid-step passes over the ground and small litter, but not through furniture or people.
-  lift: grp(G.LIMB, G.WALL | G.CHAR | G.LIMB | G.DOOR),
+  // Everything is solid to everything: the dead, what lies about, and everybody still walking.
+  leg: grp(G.LIMB, SOLID | G.CHAR | G.LIMB | G.PROP | G.DOOR | G.DEAD),
+  prop: grp(G.PROP, SOLID | G.CHAR | G.LIMB | G.PROP | G.HELD | G.DOOR | G.DEAD), held: grp(G.HELD, SOLID | G.PROP), bits: grp(G.BITS, SOLID | G.DOOR),
+  door: grp(G.DOOR, G.CHAR | G.LIMB | G.PROP | G.BITS | G.DEAD), limp: grp(G.DEAD, SOLID | G.DOOR | G.DEAD | G.CHAR | G.LIMB | G.PROP),
+  // A foot in mid-step passes over the ground and steps over the dead, but kicks things aside and stops at furniture and people.
+  lift: grp(G.LIMB, G.WALL | G.CHAR | G.LIMB | G.DOOR | G.PROP),
 };
 // Where each part's frame sits when standing.
 export const REST = [[0, HEAD_Y, 0], [0, BODY_Y, 0], [-SH[0], SH[1], 0], [SH[0], SH[1], 0], [-HIP[0], HIP[1], 0], [HIP[0], HIP[1], 0]];
@@ -30,8 +30,8 @@ export const TUNE = { kp: 692.6, kd: 0.0897, sp: 2010, sd: 0.027, max: 480, T: 0
 // a standing one steps back to its spot, and how quickly it changes its mind about speed.
 export const STEP = { hip: 1.922, slow: 1.6, turn: 4.8, home: 0.1866, near: 0.522, acc: 3.665 };
 export const RECOVER = { kp: 1330.682, kd: 0.131, sp: 5789.198, sd: 0.04, max: 306.961, T: 0.401, Tv: 0.041, fv: 0.269, fe: -0.009, lat: 0.028, lv: 0.06, le: 0.041, lean: 0.021, lerr: 0.165, push: 0.064, pv: -0.085, tuck: 0.96, fd: -0.022, ld: -0.085, ki: 0.046, kl: 0.148, pl: 0.088, kp2: 0.025, co: 1.12 };
-const WALLS = grp(G.LIMB, G.WALL), THROUGH = grp(G.LIMB, G.FLOOR | G.CHAR | G.LIMB | G.PROP | G.DOOR);
-const FEEL = grp(G.LIMB, SOLID | G.PROP); // what counts as something to lie or stand on
+const WALLS = grp(G.LIMB, G.WALL), THROUGH = grp(G.LIMB, G.FLOOR | G.CHAR | G.LIMB | G.PROP | G.DOOR | G.DEAD);
+const FEEL = grp(G.LIMB, SOLID | G.PROP | G.DEAD); // what counts as something to lie or stand on
 // When getting up does not work. tries: how long the usual way is tried before it just stands up from however it lies,
 // on something raised or leaning on something (lean: on the floor), slump: when a stand that is not getting upright is
 // begun again, vary and force: how much more the push changes and how much harder it is with each failure, again: how often,
@@ -422,9 +422,11 @@ export class Doll {
     if ((this.bag ||= [null, null])[i] === o) return; this.bag[i] = o; const h = o ? o.half : [0, 0, 0], g = o ? o.grip : [0, 0, 0], n = k => m / 3 * (h[(k + 1) % 3] ** 2 + h[(k + 2) % 3] ** 2);
     this.bodies[ARML + i].setAdditionalMassProperties(m, { x: -g[0], y: -g[1], z: z - g[2] }, { x: n(0), y: n(1), z: n(2) }, { x: 0, y: 0, z: 0, w: 1 }, true);
   }
-  hit(part, imp, point) { this.nap(false); const o = this.bodies[part]; if (point) o.applyImpulseAtPoint({ x: imp[0], y: imp[1], z: imp[2] }, point, true); else o.applyImpulse({ x: imp[0], y: imp[1], z: imp[2] }, true); }
+  hit(part, imp, point) { this.nap(false); if (this.parked) this.park(false); const o = this.bodies[part]; if (point) o.applyImpulseAtPoint({ x: imp[0], y: imp[1], z: imp[2] }, point, true); else o.applyImpulse({ x: imp[0], y: imp[1], z: imp[2] }, true); }
   setKin(k) { this.nap(false); if (this.kin === k) return; this.kin = k; for (const o of this.bodies) o.setBodyType(k ? R.RigidBodyType.KinematicPositionBased : R.RigidBodyType.Dynamic, true); }
   limp() { this.nap(false); this.setKin(false); this.cols.forEach(k => k.setCollisionGroups(GROUPS.limp)); for (const j of this.joints) if (j) motor(j, 0, 0, 0); for (const o of this.bodies) o.setAngularDamping(2.5); }
+  // Someone dead who has come to rest is parked: still solid, but nothing to work out until something comes near.
+  park(on) { if (!!this.parked === on) return; this.parked = on; for (const o of this.bodies) o.setBodyType(on ? R.RigidBodyType.Fixed : R.RigidBodyType.Dynamic, true); this.read(); this.save(); }
   teleport(x, z) { this.nap(false); const dx = x - this.pos[BODY].x, dz = z - this.pos[BODY].z; for (const o of this.bodies) { const t = o.translation(); o.setTranslation({ x: t.x + dx, y: t.y, z: t.z + dz }, true); o.setLinvel({ x: 0, y: 0, z: 0 }, true); } this.read(); this.save(); }
   // Takes note of something held in n hands that slides along the ground: f is the grip's force, drag the friction it
   // costs. Someone who walks off with a thing leans against that friction the way they mean to go. The grip alone
