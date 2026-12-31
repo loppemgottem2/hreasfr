@@ -4,7 +4,7 @@ import { MAPS, RESIST, M, W, D } from './map.js';
 import { World, gateBlocked, plankCount, boardBox, DT, R } from './world.js';
 import { Gfx, T, U } from './gfx.js';
 import { Char, MK, HAND_Z, paintPlayer, paintZombie, cleanLook } from './body.js';
-import { Doll, LEG, HOOKS, BAL, MOVE } from './doll.js';
+import { Doll, LEG, HOOKS, BAL, NIMBLE } from './doll.js';
 import { DEF, GUNS, MELEE, BLUNT, MARKS, FIST, KICK, HEAL, NAMES } from './items.js';
 import { input, readInput, endInput } from './input.js';
 import { play, ear } from './audio.js';
@@ -54,7 +54,7 @@ export class Game {
   // Zombies up to a total of `count`. Everyone works out the same ones from the seed.
   more(count) {
     for (let i = this.zoms.length; i < count; i++) {
-      const G = rng((this.seed ^ 0x5bd1e995) + i * 7919), s = this.den(i), z = { id: i, key: 'z' + i, z: true, drunk: this.sway(i), x: s.x, y: 1, pz: s.z, yaw: G.range(-3, 3), hp: G.range(75, 130), scale: G.range(0.94, 1.08), spd: G.chance(0.2) ? G.range(2, 2.5) : G.range(1.1, 1.7), alive: true, arms: newArms(), ctl: { yaw: 0, wx: 0, wz: 0, arms: [null, null], legs: null, look: 0 }, st: 0, aware: 0, think: G(), biteT: 0, gateT: 0, moved: 1, headHurt: 0, fireT: 1, groan: G.range(2, 9), net: newPose(), vx: 0, vz: 0 };
+      const G = rng((this.seed ^ 0x5bd1e995) + i * 7919), s = this.den(i), z = { id: i, key: 'z' + i, z: true, drunk: this.sway(i), aid: this.helped(i), x: s.x, y: 1, pz: s.z, yaw: G.range(-3, 3), hp: G.range(75, 130), scale: G.range(0.94, 1.08), spd: G.chance(0.2) ? G.range(2, 2.5) : G.range(1.1, 1.7), alive: true, arms: newArms(), ctl: { yaw: 0, wx: 0, wz: 0, arms: [null, null], legs: null, look: 0 }, st: 0, aware: 0, think: G(), biteT: 0, gateT: 0, moved: 1, headHurt: 0, fireT: 1, groan: G.range(2, 9), net: newPose(), vx: 0, vz: 0 };
       this.body(z); z.ch = new Char(this.ztex[G.int(0, 7)], this.gfx.scene, false, this.gfx); this.zoms.push(z);
     }
   }
@@ -66,7 +66,9 @@ export class Game {
     for (let k = 0; k < 8; k++) { const a = i * 2.4 + k * 0.785, x = s.x + Math.cos(a) * r, z = s.z + Math.sin(a) * r; if (x > 1.5 && z > 1.5 && x < W - 1.5 && z < D - 1.5 && !W_.wall[Math.floor(x * 2) + Math.floor(z * 2) * W * 2]) return { x, z }; } return s;
   }
   // Gives a character its ragdoll. Whoever runs it lets it move by muscle; other machines copy its pose.
-  body(c, x = c.x, z = c.pz) { c.doll = new Doll(this.world.w, x, z, c.yaw, c.scale, c.drunk); c.vp = c.doll.pos.map(p => p.clone()); c.vr = c.doll.rot.map(r => r.clone()); c.doll.setKin(!this.mine(c)); c.net.got = 0; }
+  // Two zombies of every five have the unseen hand that every player has; the others walk by their muscles alone.
+  helped(i) { const n = rng((this.seed ^ 0x51ab3c7) + ((i / 5) | 0) * 1009).int(0, 4), k = i % 5; return k === n || k === (n + 2) % 5 ? 1 : 0; }
+  body(c, x = c.x, z = c.pz) { c.doll = new Doll(this.world.w, x, z, c.yaw, c.scale, c.drunk, c.z ? c.aid : 2); c.vp = c.doll.pos.map(p => p.clone()); c.vr = c.doll.rot.map(r => r.clone()); c.doll.setKin(!this.mine(c)); c.net.got = 0; }
   mine(c) { return c.z ? this.host : c === this.me; }
   chars() { return [...this.zoms, ...this.players.values()]; }
   addObj(id, kind, pos, quat, vel) {
@@ -407,7 +409,7 @@ export class Game {
     me.face ??= me.yaw; if (!me.doll.up || me.doll.fresh) me.face = body; let to = me.face; if (gs.length) to = Math.hypot(gx - me.x, gz - me.pz) < 0.2 ? me.face : Math.atan2(-(gx - me.x), -(gz - me.pz)); else if (this.first || me.aimT > 0) to = me.yaw; else if (mag > 0.05) to = going;
     me.face = wrapAngle(me.face + clamp(wrapAngle(to - me.face), -10 * dt, 10 * dt)); const f = fwd(me.face), off = wrapAngle(me.yaw - me.face); let dir = going, sp;
     // Changing direction it walks round in a curve, slowing down for sharp turns, instead of stepping sideways.
-    if (to === going) { const t = wrapAngle(going - body); dir = body + clamp(t, -MOVE.curve, MOVE.curve); sp = mag * lerp(MOVE.least, 2.6, clamp(1.12 - Math.abs(t) * MOVE.sharp, 0, 1)); } else { const fr = Math.cos(wrapAngle(going - me.face)); sp = mag * (fr > 0 ? lerp(1.6, 2.6, fr) : lerp(1.6, 1.4, -fr)); }
+    if (to === going) { const t = wrapAngle(going - body); dir = body + clamp(t, -NIMBLE.curve, NIMBLE.curve); sp = mag * lerp(NIMBLE.least, 2.6, clamp(1.12 - Math.abs(t) * NIMBLE.sharp, 0, 1)); } else { const fr = Math.cos(wrapAngle(going - me.face)); sp = mag * (fr > 0 ? lerp(1.6, 2.6, fr) : lerp(1.6, 1.4, -fr)); }
     c.yaw = me.face; c.look = me.pitch * 0.8; c.turn = lerp(c.turn || 0, Math.abs(off) < 2 ? clamp(off, -1, 1) * (mag > 0.05 ? 0.4 : 0.75) : 0, 1 - Math.exp(-dt * 10)); c.wx = -Math.sin(dir) * sp; c.wz = -Math.cos(dir) * sp;
     if (tight) { me.struggle += dt * (Math.abs(input.move) + Math.abs(input.strafe) + Math.min(2, Math.abs(input.lookX) * 12) + input.arm.filter(Boolean).length * 0.4); if (me.struggle > 1.7) { me.struggle = 0; this.act('loose', {}); } } else me.struggle = Math.max(0, me.struggle - dt);
     // what the camera points at
@@ -432,7 +434,7 @@ export class Game {
       // The stick takes an arm all the way up and down but not over the top, where it would flip and point backwards,
       // and less far to the sides, so it is not wrung round the back.
       const club = held && MELEE[held.kind], o = -st.x * a.side; ty = ay + a.side * o * (o < 0 ? ARM.out : club ? ARM.club : ARM.in); tp = clamp(ap + st.y * (club ? 1.9 : 1.5), -ARM.down, ARM.up); ty = me.face + a.side * clamp(wrapAngle(ty - me.face) * a.side, -ARM.wide, ARM.far);
-      if (club) { k = 480; dm = 18; max = 170; }
+      if (club) { k = 480; dm = 18; max = 170; } else if (!gun) { k *= NIMBLE.arm; max *= NIMBLE.force; }
     }
     else if (a.reach > 0 || a.sw) { ty = ay; tp = ap; }
     else if (gun) { ty = ay; tp = ap; k = 380; dm = 21; max = 130; } else if (held && MELEE[held.kind] && held.kind !== 'plank') { soft = 1; ty = me.face - a.side * 0.05; tp = -0.55 + (behind ? 0 : me.pitch * 0.4); } else if (held) { soft = 1; ty = me.face + a.side * 0.1; tp = -0.5; k = 130; }

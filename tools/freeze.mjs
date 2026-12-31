@@ -18,5 +18,5 @@ for (const [f] of files) {
   fs.mkdirSync((out + '/' + f).replace(/\/[^/]+$/, ''), { recursive: true }); fs.writeFileSync(out + '/' + f, s);
 }
 const list = JSON.parse(fs.readFileSync('versions.json')).filter(e => e.v !== v || !e.path), entry = { v, name, date: git('show', '-s', '--format=%as', commit).toString().trim(), path: out + '/' };
-list.push(entry); const num = e => e.v.split('.').reduce((a, b) => a * 1000 + +b, 0); list.sort((a, b) => num(b) - num(a));
+list.push(entry); const num = e => [0, 1, 2].reduce((a, i) => a * 1000 + +(e.v.split('.')[i] || 0), 0); list.sort((a, b) => num(b) - num(a));
 fs.writeFileSync('versions.json', '[\n' + list.map(e => '  ' + JSON.stringify(e)).join(',\n') + '\n]\n'); console.log('froze', v, commit);
