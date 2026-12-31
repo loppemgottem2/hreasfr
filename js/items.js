@@ -24,6 +24,12 @@ export const MELEE = {
   shovel: { dmg: 34, kind: 3, r: 0.12, time: 0.54, tip: 0.75, metal: true, gate: 24 },
   plank: { dmg: 20, kind: 4, r: 0.12, time: 0.55, tip: 0.7, gate: 8 },
 };
+// Swung in the hand, anything hard hurts: a gun butt or barrel, a tin, a bottle, a box. dmg as for melee; where it hits from
+// is worked out from its shape below. Things picked up in both arms (big) hit with their own weight.
+export const BLUNT = {
+  pistol: { dmg: 24, gate: 12 }, revolver: { dmg: 27, gate: 14 }, smg: { dmg: 25, gate: 14 }, sawnoff: { dmg: 28, gate: 18 }, shotgun: { dmg: 32, gate: 22 }, rifle: { dmg: 32, gate: 22 }, sniper: { dmg: 34, gate: 24 },
+  ammo: { dmg: 22, gate: 10 }, medkit: { dmg: 14, gate: 6 }, bottle: { dmg: 20, gate: 5 }, can: { dmg: 15, gate: 5 }, soda: { dmg: 13, gate: 4 }, bandage: { dmg: 9, gate: 2 },
+};
 export const FIST = { dmg: 9, kind: 4, r: 0.085, time: 0.32, gate: 5 };
 export const KICK = { dmg: 15, kind: 4, r: 0.11, gate: 16 };
 // Supplies: how much they mend and how many wounds they close.
@@ -77,4 +83,5 @@ for (const k of KINDS) {
   for (const p of [d.grip, d.muzzle]) if (p) for (let i = 0; i < 3; i++) p[i] -= d.off[i];
   d.rad = Math.hypot(...d.half);
   d.weapon = k in GUNS || (k in MELEE && k !== 'plank');
+  if (BLUNT[k]) { const g = d.grip, far = [0, 1, 2].map(i => (k in GUNS && i === 2 ? -d.half[2] : 0) - g[i] * (k in GUNS && i === 1 ? 0 : 1)); Object.assign(BLUNT[k], { kind: 4, r: Math.min(0.1, 0.05 + d.rad * 0.15), time: 0.38, metal: d.mat === M.METAL, wide: k in GUNS ? 0.05 : Math.min(...d.half) + 0.03, at: k in GUNS ? [0, d.muzzle[1] - g[1], -d.half[2] - g[2]] : far }); }
 }

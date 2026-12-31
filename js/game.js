@@ -5,7 +5,7 @@ import { World, gateBlocked, plankCount, boardBox, DT, R } from './world.js';
 import { Gfx, T, U } from './gfx.js';
 import { Char, MK, HAND_Z, paintPlayer, paintZombie, cleanLook } from './body.js';
 import { Doll, LEG, HOOKS, BAL, MOVE } from './doll.js';
-import { DEF, GUNS, MELEE, FIST, KICK, HEAL, NAMES } from './items.js';
+import { DEF, GUNS, MELEE, BLUNT, FIST, KICK, HEAL, NAMES } from './items.js';
 import { input, readInput, endInput } from './input.js';
 import { play, ear } from './audio.js';
 import { Net } from './net.js';
@@ -53,17 +53,19 @@ export class Game {
   // Zombies up to a total of `count`. Everyone works out the same ones from the seed.
   more(count) {
     for (let i = this.zoms.length; i < count; i++) {
-      const G = rng((this.seed ^ 0x5bd1e995) + i * 7919), s = this.den(i), z = { id: i, key: 'z' + i, z: true, x: s.x, y: 1, pz: s.z, yaw: G.range(-3, 3), hp: G.range(75, 130), scale: G.range(0.94, 1.08), spd: G.chance(0.2) ? G.range(2, 2.5) : G.range(1.1, 1.7), alive: true, arms: newArms(), ctl: { yaw: 0, wx: 0, wz: 0, arms: [null, null], legs: null, look: 0 }, st: 0, aware: 0, think: G(), biteT: 0, gateT: 0, moved: 1, headHurt: 0, fireT: 1, groan: G.range(2, 9), net: newPose(), vx: 0, vz: 0 };
+      const G = rng((this.seed ^ 0x5bd1e995) + i * 7919), s = this.den(i), z = { id: i, key: 'z' + i, z: true, drunk: this.sway(i), x: s.x, y: 1, pz: s.z, yaw: G.range(-3, 3), hp: G.range(75, 130), scale: G.range(0.94, 1.08), spd: G.chance(0.2) ? G.range(2, 2.5) : G.range(1.1, 1.7), alive: true, arms: newArms(), ctl: { yaw: 0, wx: 0, wz: 0, arms: [null, null], legs: null, look: 0 }, st: 0, aware: 0, think: G(), biteT: 0, gateT: 0, moved: 1, headHurt: 0, fireT: 1, groan: G.range(2, 9), net: newPose(), vx: 0, vz: 0 };
       this.body(z); z.ch = new Char(this.ztex[G.int(0, 7)], this.gfx.scene, false, this.gfx); this.zoms.push(z);
     }
   }
+  // How drunk zombie i is, 0 to 3. Of every five, two are sober, one has had a little, one more, and one can hardly stand.
+  sway(i) { const G = rng((this.seed ^ 0x2f6e2b1) + ((i / 5) | 0) * 977), a = [0, 0, 1, 2, 3]; for (let n = 4; n > 0; n--) { const k = G.int(0, n); [a[n], a[k]] = [a[k], a[n]]; } return a[i % 5]; }
   // Where zombie i comes from. Once every place is taken, others stand next to them.
   den(i) {
     const all = this.map.zspawns, n = all.length, s = all[i % n]; if (i < n) return s; const W_ = this.world, r = 1.3 * Math.ceil(i / n);
     for (let k = 0; k < 8; k++) { const a = i * 2.4 + k * 0.785, x = s.x + Math.cos(a) * r, z = s.z + Math.sin(a) * r; if (x > 1.5 && z > 1.5 && x < W - 1.5 && z < D - 1.5 && !W_.wall[Math.floor(x * 2) + Math.floor(z * 2) * W * 2]) return { x, z }; } return s;
   }
   // Gives a character its ragdoll. Whoever runs it lets it move by muscle; other machines copy its pose.
-  body(c, x = c.x, z = c.pz) { c.doll = new Doll(this.world.w, x, z, c.yaw, c.scale); c.vp = c.doll.pos.map(p => p.clone()); c.vr = c.doll.rot.map(r => r.clone()); c.doll.setKin(!this.mine(c)); c.net.got = 0; }
+  body(c, x = c.x, z = c.pz) { c.doll = new Doll(this.world.w, x, z, c.yaw, c.scale, c.drunk); c.vp = c.doll.pos.map(p => p.clone()); c.vr = c.doll.rot.map(r => r.clone()); c.doll.setKin(!this.mine(c)); c.net.got = 0; }
   mine(c) { return c.z ? this.host : c === this.me; }
   chars() { return [...this.zoms, ...this.players.values()]; }
   addObj(id, kind, pos, quat, vel) {
@@ -476,7 +478,10 @@ export class Game {
     } else a.late = 0;
     if (input.drop[i]) { if (o) this.toss(me, i, o, 1.5); else if (g) this.act('let', { h: i }); return; }
     if (g) { if (edge) { if (g.t === 'b') { g.pull += 0.35; me.doll.hit(1, fwd(me.face).multiplyScalar(-16).toArray()); } else { const f = fwd(me.face, 0.15).multiplyScalar(g.t === 'c' ? 48 : g.t === 'o' ? 34 : 20); a.sw = { t: 0.12, T: FIST.time, fist: true }; this.act('let', { h: i, v: g.t === 'w' ? undefined : f.toArray().map(r2) }); } } }
-    else if (o && GUNS[o.kind]) this.gun(me, i, o, use && !a.lock && (GUNS[o.kind].auto || edge || a.held), edge, dt);
+    else if (o && GUNS[o.kind]) {
+      if (o.mag <= 0 && o.res <= 0 && !(a.rel > 0)) { if (use && !a.lock && !a.sw && a.cool <= 0) { a.sw = { t: 0, T: BLUNT[o.kind].time }; a.cool = BLUNT[o.kind].time * 1.15; a.hit.clear(); a.wall = false; } }
+      else this.gun(me, i, o, use && !a.lock && (GUNS[o.kind].auto || edge || a.held), edge, dt);
+    }
     else if (o && MELEE[o.kind]) {
       if (o.kind === 'plank') { const n = this.nearGate(me); if (n && plankCount(n) < 4) { a.hover = { kind: 'gate', ref: n }; if (edge) { a.lock = true; a.reach = 0.3; a.target = V(n.x, 1.2, n.z); this.act('gate', { g: n.id, op: 'put', h: i }); return; } } }
       if (use && !a.lock && !a.sw && a.cool <= 0) { a.sw = { t: 0, T: MELEE[o.kind].time }; a.cool = MELEE[o.kind].time * 1.15; a.hit.clear(); a.wall = false; }
@@ -486,7 +491,7 @@ export class Game {
       const h = a.hover = this.reach(me, i); if (h && (input.let[i] || edge && h.kind !== 'wall')) this.take(me, i, h);
       else if (use && !a.lock && !a.sw && a.cool <= 0) { a.sw = { t: 0, T: FIST.time, fist: true }; a.cool = 0.4; a.hit.clear(); a.wall = false; play('swing', me.x, me.pz, 0.6); }
     }
-    a.held = use; if (!g) this.strike(me, i, o && MELEE[o.kind] ? MELEE[o.kind] : o ? null : FIST, o, dt);
+    a.held = use; if (g) this.heave(me, i, g, dt); else this.strike(me, i, o ? MELEE[o.kind] || BLUNT[o.kind] : FIST, o, dt);
     // a box of rounds in one hand feeds the gun in the other
     if (o && o.kind === 'ammo') { const n = this.heldBy(me.key, 1 - i); if (n && GUNS[n.kind] && !a.loading) { a.loading = true; n.res += GUNS[n.kind].mag * 2; play('reload', me.x, me.pz); this.act('load', { o: o.id }); } } else a.loading = false;
   }
@@ -568,12 +573,12 @@ export class Game {
   }
   strike(me, i, w, o, dt) {
     const a = me.arms[i]; if (!w) { a.tipP = null; return; }
-    const tip = this.handPos(me, i, o ? V(0, w.tip, HAND_Z) : V(0, 0, HAND_Z - 0.06)), mid = o ? this.handPos(me, i, V(0, w.tip * 0.55, HAND_Z)) : null, old = a.tipP; a.tipP = tip.clone(); if (!old || dt <= 0) return;
+    const at = w.at, tip = this.handPos(me, i, at ? V(at[0], at[1], HAND_Z + at[2]) : o ? V(0, w.tip, HAND_Z) : V(0, 0, HAND_Z - 0.06)), mid = at ? this.handPos(me, i, V(at[0], at[1], HAND_Z + at[2] * 0.4)) : o ? this.handPos(me, i, V(0, w.tip * 0.55, HAND_Z)) : null, wide = 0.08 + (w.wide || 0.05), old = a.tipP; a.tipP = tip.clone(); if (!old || dt <= 0) return;
     const vel = tip.clone().sub(old).divideScalar(dt).sub(V(me.vx, 0, me.vz)), sp = vel.length(), q = a.sw ? a.sw.t / a.sw.T : 0, active = a.sw && q > (o ? 0.42 : 0.34) && sp > 1.6; if (sp > 60 || (!active && (!input.arm[i] || sp < (o ? 5.2 : 4.6)))) return; // only held, not swung or moved by the player: it just touches
     const force = active ? clamp(sp / 7, 0.55, 1.15) : clamp(sp / 11, 0.3, 1), dir = active ? fwd(me.face, -0.1).lerp(vel.clone().normalize(), 0.4).normalize() : vel.clone().normalize();
     for (const e of this.chars()) {
       if (e === me || !e.ch.mesh.visible || (a.hit.get(e) || 0) > this.time || Math.hypot(e.x - me.x, e.pz - me.pz) > 3) continue;
-      let h = null; for (const s of [tip, old.clone().lerp(tip, 0.5), mid]) if (s) { const n = e.ch.near(s); if (n && n.d < (o ? 0.13 : 0.1) && (!h || n.d < h.d)) h = n; } if (!h) continue; a.hit.set(e, this.time + 0.45); this.wound(me, e, h, w, vel, dir, force, o);
+      let h = null; for (const s of [tip, old.clone().lerp(tip, 0.5), mid]) if (s) { const n = e.ch.near(s); if (n && n.d < (o ? wide : 0.1) && (!h || n.d < h.d)) h = n; } if (!h) continue; a.hit.set(e, this.time + 0.45); this.wound(me, e, h, w, vel, dir, force, o);
     }
     if (a.wall || !active) return; const S = me.ch.world(2 + i, [0, 0, 0]), r = tip.clone().sub(S), l = r.length(); r.divideScalar(l); const h = this.world.ray(S.x, S.y, S.z, r.x, r.y, r.z, l + 0.08);
     if (h && !h.floor) {
@@ -582,6 +587,13 @@ export class Game {
       if (w.kind === 3 && !h.gate && !h.door) this.gfx.decal(2, P.x, P.y, P.z, h.n, 0.3); if (o) { a.sw.t = Math.max(a.sw.t, a.sw.T * 0.85); me.doll.hit(2 + i, [-dir.x * 5, 1, -dir.z * 5]); } return;
     }
     for (const ob of this.objs.values()) if (ob.body && ob.pos.distanceTo(tip) < ob.d.rad + 0.08 && ob.d.mass > 1.2) { a.wall = true; this.act('oi', { o: ob.id, i: [r2(dir.x * 26), 8, r2(dir.z * 26)], p: tip.toArray().map(r2) }); const me_ = ob.d.mat === M.METAL; if (me_ && w.metal) this.gfx.spray('spark', tip.x, tip.y, tip.z, [-dir.x, 0.4, -dir.z], 18); play(me_ ? 'metal' : 'wood', tip.x, tip.z); break; }
+  }
+  // Something carried in the arms and swung with the stick hits with its weight. Walking into people with it does nothing.
+  heave(me, i, g, dt) {
+    const a = me.arms[i], o = g.t === 'o' && this.mover(g.id); a.tipP = null; if (!o || !input.arm[i] || o.door) { a.hv = null; return; }
+    const old = a.hv; a.hv = o.pos.clone(); if (!old || dt <= 0) return; const vel = o.pos.clone().sub(old).divideScalar(dt).sub(V(me.vx, 0, me.vz)), sp = vel.length(); if (sp < 2.4 || sp > 40) return;
+    const w = { dmg: clamp(12 + o.d.mass * 1.8, 14, 34), kind: 4, r: 0.12 }, force = clamp(sp / 5, 0.5, 1.15), dir = vel.clone().normalize();
+    for (const e of this.chars()) { if (e === me || !e.ch.mesh.visible || (a.hit.get(e) || 0) > this.time || Math.hypot(e.x - o.pos.x, e.pz - o.pos.z) > 1.6) continue; const h = e.ch.near(o.pos); if (!h || h.d > (o.d.half[0] + o.d.half[2]) / 2 + 0.1) continue; for (const q of me.arms) q.hit.set(e, this.time + 0.45); this.wound(me, e, h, w, vel, dir, force, o); }
   }
   kicks(me, dt) {
     me.legHit ||= new Map(); for (let i = 0; i < 2; i++) {
@@ -639,7 +651,7 @@ export class Game {
     const roam = () => { z.wt = (z.wt || 0) - dt; if (z.wt <= 0) { z.wt = rand(2, 6); z.wa = rand(-3.14, 3.14); z.ws = Math.random() < 0.5 ? 0.7 : 0; } if (z.moved < 0.12 && z.ws) z.wa += dt * 2.5; out(0, -Math.sin(z.wa || 0) * z.ws, -Math.cos(z.wa || 0) * z.ws, z.wa ?? z.yaw); };
     if (!t) return roam();
     // One that has noticed nobody, far off and out of everyone's sight, waits where it is instead of wearing the device out.
-    z.napT = (z.napT || rand(0, 0.3)) - dt; if (z.aware > 0 || d < 20) d_.nap(false); else if (z.napT <= 0) { z.napT = 0.3; d_.nap(up && live.every(p => { const q = Math.hypot(p.x - z.x, p.pz - z.pz); return q > 20 && !(q < 90 && W_.sees(z.x, z.y + 0.6, z.pz, p.x, p.y + 0.6, p.pz)); })); } if (d_.off) return;
+    z.napT = (z.napT || rand(0, 0.3)) - dt; if (z.aware > 0 || d < 20) d_.nap(false); else if (z.napT <= 0) { z.napT = 0.3; d_.nap((up || z.drunk && !d_.up) && live.every(p => { const q = Math.hypot(p.x - z.x, p.pz - z.pz); return q > 20 && !(q < 90 && W_.sees(z.x, z.y + 0.6, z.pz, p.x, p.y + 0.6, p.pz)); })); } if (d_.off) return;
     if (z.think <= 0) {
       z.think = rand(0.25, 0.4); z.los = d < 28 && W_.sees(z.x, z.y + 0.5, z.pz, t.x, t.y + 0.35, t.pz); const ahead = Math.cos(wrapAngle(Math.atan2(-(t.x - z.x), -(t.pz - z.pz)) - z.yaw)); if ((z.los && d < (ahead > 0.1 ? 20 : 6)) || d < 3) z.aware = Math.max(z.aware, 9);
       z.wep = this.heldBy(z.key, 1); if (!z.wep && z.aware > 0 && up) for (const o of this.objs.values()) if (o.body && o.d.weapon && Math.hypot(o.pos.x - z.x, o.pos.z - z.pz) < 1 && Math.random() < 0.25) { this.cast('held', { o: o.id, k: z.key, h: 1 }); z.wep = o; break; }
@@ -647,7 +659,10 @@ export class Game {
     if (z.wep && z.wep.held?.k !== z.key) z.wep = null; const to = Math.atan2(-(t.x - z.x), -(t.pz - z.pz)), gun = z.wep && GUNS[z.wep.kind], mel = z.wep && MELEE[z.wep.kind], point = (i, p) => { const S = z.ch.world(2 + i, [0, 0, 0]); return [Math.atan2(-(p.x - S.x), -(p.z - S.z)), Math.atan2(p.y - S.y, Math.hypot(p.x - S.x, p.z - S.z))]; };
     c.turn = 0; c.jaw = 0;
     if (!up) { // even on the floor it scratches and bites whoever is close enough
-      z.st = 4; c.wx = c.wz = 0; c.yaw = to; for (const h of HOLDS) if (this.grip(z.key, h) && d_.power < 0.5) this.cast('let', { k: z.key, h }); if (d < 1.2 && d_.power > 0.5) { this.jaws(z, t, dt); for (const h of [0, 1]) this.rake(z, t, h, dt); } return;
+      z.st = 4; c.wx = c.wz = 0; c.yaw = to;
+      // The very drunk crawl after you, or just about, until they feel like standing again.
+      if (z.drunk > 1 && !d_.up && d > 0.55) { let a = to; if (z.aware > 0) { const n = !(z.los && d < 6) && W_.next(z.x, z.pz); if (n) a = Math.atan2(-(n.x - z.x), -(n.z - z.pz)); } else { z.wt = (z.wt || 0) - dt; if (z.wt <= 0) { z.wt = rand(3, 8); z.wa = rand(-3.14, 3.14); } a = z.wa; } c.wx = -Math.sin(a); c.wz = -Math.cos(a); }
+      for (const h of HOLDS) if (this.grip(z.key, h) && d_.power < 0.5) this.cast('let', { k: z.key, h }); if (d < 1.2 && d_.power > 0.5) { this.jaws(z, t, dt); for (const h of [0, 1]) this.rake(z, t, h, dt); } return;
     }
     if (gun && z.los && d < 15 && z.aware > 0) {
       if (d > 5) go(t.x, t.pz, z.spd * 0.4, to); else out(6, 0, 0, to); z.st = 6; const [y, p] = point(1, V(t.x, t.y + 0.1, t.pz)); z.off ||= [0.1, 0.04]; A(1, y + z.off[0] + Math.sin(w * 1.7) * 0.07, p + z.off[1] + Math.sin(w) * 0.06, 160);
