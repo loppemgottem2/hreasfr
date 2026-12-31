@@ -60,7 +60,7 @@ export class World {
 
   // ---- loose things
   addObj(kind, pos, quat, vel) {
-    const d = DEF[kind], b = this.w.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(...pos).setRotation({ x: quat[0], y: quat[1], z: quat[2], w: quat[3] }).setLinearDamping(0.08).setAngularDamping(d.round ? 0.7 : 0.35).setCcdEnabled(d.mass < 3));
+    const d = DEF[kind], b = this.w.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(...pos).setRotation({ x: quat[0], y: quat[1], z: quat[2], w: quat[3] }).setLinearDamping(0.08).setAngularDamping(d.round ? 0.7 : 0.35).setCcdEnabled(!d.big));
     if (vel) b.setLinvel({ x: vel[0], y: vel[1], z: vel[2] }, true); const h = d.half;
     this.w.createCollider((d.round ? R.ColliderDesc.cylinder(h[1], Math.min(h[0], h[2])) : R.ColliderDesc.cuboid(...h)).setMass(d.mass).setFriction(0.9).setRestitution(d.mat === M.RUBBER ? 0.45 : 0.12).setCollisionGroups(GROUPS.prop), b);
     return b;

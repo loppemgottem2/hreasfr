@@ -416,6 +416,12 @@ export class Doll {
     const v = Math.hypot(this.go.x, this.go.z), gx = this.go.x / (v || 1), gz = this.go.z / (v || 1), e = this.fresh || v < 0.3 ? 0 : clamp((v * AID.pace - V.x * gx - V.z * gz) * AID.haste, 0, AID.urge) * g;
     B.applyImpulse({ x: x + gx * e, y: sink > 0 ? clamp(sink * AID.lift - V.y * AID.damp, 0, AID.bear) * g : 0, z: z + gz * e }, true);
   }
+  // What a hand carries weighs on the arm: its m kilos sit where the thing is, so it takes more to get going and to stop.
+  // o: what is held (see DEF), or null; z: how far down the arm the palm is.
+  weigh(i, o, z, m) {
+    if ((this.bag ||= [null, null])[i] === o) return; this.bag[i] = o; const h = o ? o.half : [0, 0, 0], g = o ? o.grip : [0, 0, 0], n = k => m / 3 * (h[(k + 1) % 3] ** 2 + h[(k + 2) % 3] ** 2);
+    this.bodies[ARML + i].setAdditionalMassProperties(m, { x: -g[0], y: -g[1], z: z - g[2] }, { x: n(0), y: n(1), z: n(2) }, { x: 0, y: 0, z: 0, w: 1 }, true);
+  }
   hit(part, imp, point) { this.nap(false); const o = this.bodies[part]; if (point) o.applyImpulseAtPoint({ x: imp[0], y: imp[1], z: imp[2] }, point, true); else o.applyImpulse({ x: imp[0], y: imp[1], z: imp[2] }, true); }
   setKin(k) { this.nap(false); if (this.kin === k) return; this.kin = k; for (const o of this.bodies) o.setBodyType(k ? R.RigidBodyType.KinematicPositionBased : R.RigidBodyType.Dynamic, true); }
   limp() { this.nap(false); this.setKin(false); this.cols.forEach(k => k.setCollisionGroups(GROUPS.limp)); for (const j of this.joints) if (j) motor(j, 0, 0, 0); for (const o of this.bodies) o.setAngularDamping(2.5); }

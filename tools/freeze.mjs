@@ -14,7 +14,7 @@ for (const [f] of files) {
   if (f === 'index.html') { s = libs(s, '"vendor/', '"../lib/').replace(/"(icons\/|manifest\.)/g, '"../../$1').replace(/<script[^>]*js\/app\.js"[^>]*><\/script>\n?/, ''); s = s.replace('</body>', '<script type="module" src="../../js/app.js"></script>\n</body>'); }
   else if (f.endsWith('.js')) s = libs(s, "'\\.\\./vendor/", "'../../lib/");
   // Versions do not understand each other, so each has rooms of its own. Room names cannot contain dots.
-  if (f === 'js/net.js') { const room = /const PREFIX = [^,;]+/; if (!room.test(s)) throw new Error('no room name in net.js'); s = s.replace(room, `const PREFIX = 'irredeemable-${v.replace('.', '-')}-s'`); }
+  if (f === 'js/net.js') { const room = /const PREFIX = [^,;]+/; if (!room.test(s)) throw new Error('no room name in net.js'); s = s.replace(room, `const PREFIX = 'irredeemable-${v.replaceAll('.', '-')}-s'`); }
   fs.mkdirSync((out + '/' + f).replace(/\/[^/]+$/, ''), { recursive: true }); fs.writeFileSync(out + '/' + f, s);
 }
 const list = JSON.parse(fs.readFileSync('versions.json')).filter(e => e.v !== v || !e.path), entry = { v, name, date: git('show', '-s', '--format=%as', commit).toString().trim(), path: out + '/' };

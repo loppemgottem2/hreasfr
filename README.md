@@ -27,7 +27,7 @@ then open http://localhost:8000.
 
 You can grab doors, boards, crates, walls and zombies. Holding a loose board at a window or door and using it nails it up. Barrels and fuel cans explode. Weapons and hands only hurt when someone swings or moves them, not when they are just held. Anything hard you hold can be swung with the arm stick, guns included; a gun with no rounds left is swung with the use button too. Every hard thing also wears down boards (45), doors (75) and glass (30): `gate` in `js/items.js` says how much a full swing takes. Glass cracks exactly where it was hit.
 
-Zombies claw with both hands, grab hold and rip pieces out, and clamp on with their teeth and chew. A hold ends when a piece comes off, when it is strained until it slips (pull away, move about, or hit the zombie), or when the zombie falls limp. Limbs never come off. Four of every five are drunk: a little, a fair bit, or so much that they mostly crawl.
+A blow with something in the hand pushes by its weight times its speed (`BLOW` in `js/game.js`), and a hard one knocks a zombie over. Zombies claw with both hands, grab hold and rip pieces out, and clamp on with their teeth and chew. A hold ends when a piece comes off, when it is strained until it slips (pull away, move about, or hit the zombie), or when the zombie falls limp. Limbs never come off. Four of every five are drunk: a little, a fair bit, or so much that they mostly crawl.
 
 ## Install it
 
@@ -63,7 +63,7 @@ A map can have a second storey: return `lay` with the height of the upper floor 
 | `js/world.js` | Physics world, doors, boards, rays, zombie pathfinding, baked light |
 | `js/doll.js` | The active ragdoll |
 | `js/body.js` | Character shape, wounds, clothes textures |
-| `js/items.js` | Guns, melee weapons, props |
+| `js/items.js` | Guns, melee weapons, props, what they weigh (`mass`), how heavy they feel in the hand (`HEFT`) and how many blows they last (`FRAIL`) |
 | `js/game.js` | Players, zombies, combat, rounds, syncing |
 | `js/net.js`, `js/pack.js` | Matchmaking, connections, compact poses |
 | `js/app.js`, `sw.js`, `manifest.webmanifest` | Version picker, installing, offline copy |
