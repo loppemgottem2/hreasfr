@@ -1,5 +1,6 @@
 [
-  {"v":"3.9.2","name":"Zombies wander about, no more flickering frames","date":"2026-12-31","path":""},
+  {"v":"3.9.3","name":"Easier grabbing, and crawlers that always crawl","date":"2026-12-31","path":""},
+  {"v":"3.9.2","name":"Zombies wander about, no more flickering frames","date":"2026-12-31","path":"versions/3.9.2/"},
   {"v":"3.9.1","name":"Boards snap in two, bodies and items are solid, less lag","date":"2026-12-31","path":"versions/3.9.1/"},
   {"v":"3.9","name":"Heavier weapons, harder knocks, no grabbing through windows","date":"2026-12-31","path":"versions/3.9/"},
   {"v":"3.8.1","name":"Steadier on your feet, quicker to walk and turn","date":"2026-12-31","path":"versions/3.8.1/"},

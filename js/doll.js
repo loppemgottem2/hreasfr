@@ -110,10 +110,12 @@ const motor = (j, kp, kd, max) => { for (const x of AX) { j.rawSet.jointConfigur
 const v = () => new T.Vector3(), q = () => new T.Quaternion();
 const a = v(), e = v(), c_ = v(), X = v(), qa = q(), qb = q(), qc = q(), qn = q(), UP = new T.Vector3(0, 1, 0), DOWN = new T.Vector3(0, -1, 0), FRONT = new T.Vector3(0, 0, -1), RIGHT = new T.Vector3(1, 0, 0);
 
-// Dragging itself along on the floor: the arms reach out one after the other and pull, the legs push. How long before it
-// tries its feet again (time, seconds; 0: straight away, no crawling), strokes, and how hard.
-export const CRAWL = { time: 0, rate: 6.97, fore: -0.662, amp: 1.6, lift: 0.241, press: 0.706, down: 0.884, turns: 0.478, lag: -0.0891, wide: 0, leg: 0, spread: 0.685, push: 0.287, ka: 218, ma: 190, kl: 522, ml: 280,
+// Dragging itself along on the floor: the arms reach out one after the other and pull, the legs push. always: it never
+// tries its feet. The rest is strokes, and how hard.
+export const CRAWL = { always: 0, rate: 6.97, fore: -0.662, amp: 1.6, lift: 0.241, press: 0.706, down: 0.884, turns: 0.478, lag: -0.0891, wide: 0, leg: 0, spread: 0.685, push: 0.287, ka: 218, ma: 190, kl: 522, ml: 280,
   roll: -1, near: 1.02, hook: -1.5, over: 1.48, under: -0.317, ra: 80, rm: 130, rk: 513, rl: 171 };
+// The help it gets with that: pace (m/s), how eagerly and how hard it is pushed (m/s²), when it counts as held up, and the lift then.
+export const SHOVE = { pace: 0.6, haste: 8, urge: 5, slow: 0.15, wait: 0.35, lift: 9, rise: 0.5, top: 0.55, climb: 14 };
 // On stairs a leg is drawn up, set down on the next step and pushes the body up from there, or lets it down: the muscle that
 // bends and straightens a leg. low: how far it stands with its legs bent, most: how short a leg gets, lift: how far a foot is
 // raised in mid-step, speed and push: how fast a leg moves up and down in the air, and with the body on it (m/s). u (going up) and d (down), per metre of rise: how much further
@@ -129,23 +131,23 @@ export const levelAt = (w, x, z, y) => { const L = w.lay; if (!L) return 0; for 
 // The numbers a body moves by. Everyone has the same muscles; the drunk ones only learned less.
 const LEARNED = { TUNE, PLAN, RECOVER, REPLAN, RISE, STAND, STAY, BRAKE, SWERVE, STEP, BAL, MOVE, CALM, TUNE_T, PLAN_T, BRAKE_T, SWERVE_T, BAL_T, CRAWL, CLIMB };
 // How drunk: not at all, small, medium, large. They walk the way version 3.4 had learned to, with less and less feel for the
-// leg they stand on, and once down it takes them longer to try again.
+// leg they stand on. The most drunk do not walk at all: they start out on the floor, crawl, and never get up.
 const EARLIER = { ...LEARNED, PLAN: PLAN_T, BRAKE: BRAKE_T, SWERVE: SWERVE_T, BAL: BAL_T, CALM: { ...CALM, side: -9, wide: -9 },
   STEP: { hip: 1, slow: 1.6, turn: 4.8, home: 0.1866, near: 0.522, acc: 3.5 },
   MOVE: { ...{ same: -2, least: 0.3921, dead: 0.4988, hold: 0.0919, far: 0.4633, shove: 0.036, acc: 4.092, turn: 3.6255, slow: 2.0483, curve: 0.4527, sharp: 1.1482 }, eager: 0, line: 0, lead: 0 },
   STAND: { kp: 1360.889, kd: 0.099, sp: 1582.502, sd: 0.027, max: 480, T: 0.16, Tv: -0.004, fv: 0.665, fe: 0.013, lat: 0.073, lv: 0.231, le: 0.049, lean: 0.01, lerr: 0.182, push: 0.006, tuck: 0.96, fd: -0.022, ld: -0.042, ki: 0.077, kl: -0.019, pl: 0.132, kp2: -0.042, co: 0.647, home: 1.979, near: 0.518 },
   STAY: { gap: 0.191, reach: 1.586, cross: 2.043, load: -0.029, keep: 0.284, late: 0.31, cut: 0.312, wait: 0.086, hurry: 0, swing: 0.805, fling: 1.014 } };
-const drunk = (kp, time) => { const t = { ...TUNE_T, kp }; return { ...EARLIER, TUNE: t, TUNE_T: t, CRAWL: { ...CRAWL, time } }; };
-export const SKILL = [LEARNED, drunk(430, 0), drunk(350, 2), drunk(280, 20)];
+const drunk = (kp, always = 0) => { const t = { ...TUNE_T, kp }; return { ...EARLIER, TUNE: t, TUNE_T: t, CRAWL: { ...CRAWL, always } }; };
+export const SKILL = [LEARNED, drunk(430), drunk(350), drunk(280, 1)];
 
 export class Doll {
   constructor(world, x, z, yaw, scale = 1, drunk = 0, aid = 0) { this.k = SKILL[drunk]; this.aid = aid; this.base = 0;
     this.w = world; this.s = scale; this.bodies = []; this.joints = []; this.cols = []; this.feet = [];
     this.power = 1; this.stun = 0; this.lvl = 0; this.slope = null; this.kin = false; this.st = 0; this.t = 0; this.stance = 0; this.up = 0; this.calm = 0; this.vel = v(); this.com = v(); this.cv = v(); this.tuck = [false, false]; this.walk = 0; this.cmd = Array.from({ length: 6 }, q); this.gt = 0; this.yaw = yaw; this.fresh = 0; this.eff = { f: 0, s: 0 }; this.load = v(); this.pullv = v(); this.brace = 0;
     this.pos = Array.from({ length: 6 }, v); this.rot = Array.from({ length: 6 }, q); this.p0 = Array.from({ length: 6 }, v); this.r0 = Array.from({ length: 6 }, q);
-    const Y = qa.setFromAxisAngle(UP, yaw).clone(), s = scale, me = ++dolls;
+    const Y = qa.setFromAxisAngle(UP, yaw).clone(), s = scale, me = ++dolls, flat = this.k.CRAWL.always; if (flat) Y.multiply(qb.setFromAxisAngle(RIGHT, -Math.PI / 2)); // face down
     for (let i = 0; i < 6; i++) {
-      const r = REST[i], o = a.set(r[0] * s, r[1] * s + 0.005, r[2] * s).applyQuaternion(Y), rot = Y.clone();
+      const r = REST[i], o = a.set(r[0] * s, (r[1] - (flat ? BODY_Y : 0)) * s + 0.005, r[2] * s).applyQuaternion(Y), rot = Y.clone(); if (flat) o.y += 0.28 * s;
       if (i === ARML || i === ARMR) rot.multiply(qb.setFromAxisAngle(RIGHT, -1.4));
       const body = world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(o.x + x, o.y, o.z + z).setRotation(rot).setLinearDamping(0.02).setAngularDamping(0.3).setCanSleep(false));
       const add = (desc, m) => { const k = world.createCollider(desc.setMass(m * s ** 3).setCollisionGroups(i < 2 ? GROUPS.char : i < 4 ? GROUPS.arm : GROUPS.leg).setFriction(1).setRestitution(0), body); this.cols.push(k); return k; };
@@ -224,9 +226,9 @@ export class Doll {
     // unseen hand it takes both legs.
     const led = c.legs && (c.legs[0] || c.legs[1]); this.kept = led ? (this.kept || 0) + dt : 0; this.lax = this.kept > LET && Math.hypot(c.wx, c.wz) < 0.3 && (!this.aid || !!(c.legs[0] && c.legs[1]));
     if (this.up && (low || P < 0.3 || this.fresh && this.kept > 0.12 && (!this.aid || this.lax))) { this.up = 0; this.gt = 0; this.ready = 0; this.fresh = 0; }
-    else if (!this.up && P > 0.5 && !led && (this.ready > this.k.RISE.hold || this.perch > (this.base ? PERCH.tries : PERCH.lean) || (h > 0.8 && up > 0.75))) {
+    else if (!this.up && !this.k.CRAWL.always && P > 0.5 && !led && (this.ready > this.k.RISE.hold || this.perch > (this.base ? PERCH.tries : PERCH.lean) || (h > 0.8 && up > 0.75))) {
       // Face whichever way standing straight up from here would leave the chest pointing.
-      this.up = 1; this.calm = 0; this.eff.f = this.eff.s = 0; this.go = null; this.fresh = 1; this.good = this.down = this.crawlT = 0; const n = a.set(0, 1, 0).applyQuaternion(this.rot[BODY]).clone(); a.set(0, 0, -1).applyQuaternion(qb.setFromUnitVectors(n, UP).multiply(this.rot[BODY])); this.yaw = Math.atan2(-a.x, -a.z);
+      this.up = 1; this.calm = 0; this.eff.f = this.eff.s = 0; this.go = null; this.fresh = 1; this.good = 0; const n = a.set(0, 1, 0).applyQuaternion(this.rot[BODY]).clone(); a.set(0, 0, -1).applyQuaternion(qb.setFromUnitVectors(n, UP).multiply(this.rot[BODY])); this.yaw = Math.atan2(-a.x, -a.z);
       this.stance = this.foot(0, a).distanceTo(this.com) < this.foot(1, X).distanceTo(this.com) ? 0 : 1; this.t = 0;
     }
     if (this.fresh && this.up) { this.good = up > 0.92 && h > 0.88 ? this.good + dt : 0; if (this.good > 0.35) this.fresh = this.fails = 0; else if ((this.trying = (this.trying || 0) + dt) > PERCH.slump && up < 0.7) { this.up = this.fresh = this.gt = this.ready = 0; this.fails = (this.fails || 0) + 1; } } else this.trying = 0;
@@ -371,8 +373,10 @@ export class Doll {
       this.ready = this.perch = 0; const o = e.set(x, PERCH.rise, z).normalize().applyQuaternion(TI).clone(); for (let i = 0; i < 2; i++) { this.tucked(i, false); this.ease(LEGL + i, qc.setFromUnitVectors(DOWN, o), PERCH.quick * dt, 800, 45, 280); this.ease(ARML + i, qc.setFromUnitVectors(FRONT, o), PERCH.quick * dt, 340, 18, 160); }
       return;
     }
-    const go = Math.hypot(c.wx, c.wz); if (C.time && !this.crawlT) this.crawlT = C.time * rand(0.4, 1.6); this.down = (this.down || 0) + dt;
-    if (this.down < this.crawlT && !this.base && go > 0.1 && P > 0.5) { this.crawl(dt, c.wx / go, c.wz / go, hx, hz, TI, P); return; }
+    if (C.always) {
+      const go = Math.hypot(c.wx, c.wz), back = a.set(0, 0, -1).applyQuaternion(r).y > 0.1; if (P > 0.5 && (go > 0.1 || back)) { this.crawl(dt, go > 0.1 ? c.wx / go : hx, go > 0.1 ? c.wz / go : hz, hx, hz, TI, P); return; }
+      for (let i = 0; i < 2; i++) { this.tucked(i, false); this.muscle(LEGL + i, qc.identity(), 0, SETTLE.kd, 30); } this.armsTo(c, P); return;
+    }
     for (let i = 0; i < 2; i++) {
       const n = (i ? 1 : -1) * sg, la = K.b1 + j[0] * (0.12 + more), aa = K.a1 + j[1] * (0.15 + more); this.tucked(i, false);
       const dir = (ang, sp, o) => o.set(hx * Math.sin(ang) + sx * n * sp, -Math.cos(ang), hz * Math.sin(ang) + sz * n * sp).normalize().applyQuaternion(TI);
@@ -394,13 +398,20 @@ export class Doll {
         this.muscle(LEGL + i, qc.setFromUnitVectors(DOWN, e.set(-hz * o * k - hx * C.under, y, hx * o * k - hz * C.under).normalize().applyQuaternion(TI)), C.rk * P, C.rk * 0.06 * P, C.rl * P);
       } this.gt = 1; return;
     }
-    this.over = 0;
+    this.over = 0; if (C.always) this.shove(dt, gx, gz, P);
     for (let i = 0; i < 2; i++) {
       const n = i ? 1 : -1, w = this.beat + i * Math.PI * C.turns, f = Math.cos(w), up = Math.sin(w) < 0, v_ = this.beat + (i * C.turns + C.lag) * Math.PI; // reaching, or pulling
       const A = C.fore + C.amp * f, y = up ? C.lift : -C.press; this.tucked(i, false);
       this.muscle(ARML + i, qc.setFromUnitVectors(FRONT, e.set(gx * Math.sin(A) - gz * n * C.wide, y - Math.max(0, Math.cos(A)) * (up ? 0 : C.down), gz * Math.sin(A) + gx * n * C.wide).normalize().applyQuaternion(TI)), C.ka * P, C.ka * 0.07 * P, C.ma * P);
       const B = C.spread - C.leg * Math.cos(v_); this.muscle(LEGL + i, qc.setFromUnitVectors(DOWN, e.set(-hx - hz * n * B, Math.sin(v_) > 0 ? -C.push : 0.05, -hz + hx * n * B).normalize().applyQuaternion(TI)), C.kl * P, C.kl * 0.06 * P, C.ml * P);
     }
+  }
+  // An unseen hand for those who only crawl: along with them when they are slow, and up over a kerb or the next step when
+  // they are held up.
+  shove(dt, gx, gz, P) {
+    const V = this.cv, v = V.x * gx + V.z * gz, S = SHOVE, m = dt * this.mass * P, up = this.slope ? gz * this.slope.z : 0; this.held = v < S.slow ? Math.min(1, (this.held || 0) + dt) : Math.max(0, (this.held || 0) - dt * 2);
+    const e = clamp((S.pace - v) * S.haste, 0, S.urge + Math.max(0, up) * S.climb), y = Math.max(0, up) * S.climb + (this.held > S.wait && V.y < S.rise && this.pos[BODY].y - this.lvl < S.top ? S.lift : 0), d = this.nudge ||= { x: 0, y: 0, z: 0 }; d.x = gx * e * m; d.y = y * m; d.z = gz * e * m;
+    this.bodies[BODY].applyImpulse(d, true);
   }
   steady(dt, g, h) {
     const B = this.bodies[BODY], s = this.s, w = B.angvel(), u = a.set(0, 1, 0).applyQuaternion(this.rot[BODY]), t = this.aim, o = this.lean, V = this.cv;

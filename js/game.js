@@ -63,12 +63,14 @@ export class Game {
   more(count) {
     for (let i = this.zoms.length; i < count; i++) {
       const G = rng((this.seed ^ 0x5bd1e995) + i * 7919), s = this.den(i), z = { id: i, key: 'z' + i, z: true, drunk: this.sway(i), aid: this.helped(i), x: s.x, y: 1, pz: s.z, yaw: G.range(-3, 3), hp: G.range(75, 130), scale: G.range(0.94, 1.08), spd: G.chance(0.2) ? G.range(2, 2.5) : G.range(1.1, 1.7), alive: true, arms: newArms(), ctl: { yaw: 0, wx: 0, wz: 0, arms: [null, null], legs: null, look: 0 }, st: 0, aware: 0, think: G(), biteT: 0, gateT: 0, moved: 1, headHurt: 0, fireT: 1, groan: G.range(2, 9), net: newPose(), vx: 0, vz: 0 };
-      this.body(z); z.ch = new Char(this.ztex[G.int(0, 7)], this.gfx.scene, false, this.gfx); this.zoms.push(z);
+      if (z.drunk === 3) this.lay(z); this.body(z); z.ch = new Char(this.ztex[G.int(0, 7)], this.gfx.scene, false, this.gfx); this.zoms.push(z);
     }
   }
   // How drunk zombie i is, 0 to 3. Of every five one is sober, the others are one of each, and one more of any.
   sway(i) { const G = rng((this.seed ^ 0x2f6e2b1) + ((i / 5) | 0) * 977), a = [0, 1, 2, 3, G.int(1, 3)]; for (let n = 4; n > 0; n--) { const k = G.int(0, n); [a[n], a[k]] = [a[k], a[n]]; } return a[i % 5]; }
   // Where zombie i comes from. Once every place is taken, others stand next to them.
+  // A crawler starts out flat on the floor, turned so that there is room for all of it.
+  lay(z) { for (let n = 0; n < 8; n++) { const a = z.yaw + n * 0.785, f = fwd(a), h = [0.95, -1.15].some(l => this.world.ray(z.x, 0.35, z.pz, f.x * Math.sign(l), 0, f.z * Math.sign(l), Math.abs(l))); if (!h) { z.yaw = a; return; } } }
   den(i) {
     const all = this.map.zspawns, n = all.length, s = all[i % n]; if (i < n) return s; const W_ = this.world, r = 1.3 * Math.ceil(i / n);
     for (let k = 0; k < 8; k++) { const a = i * 2.4 + k * 0.785, x = s.x + Math.cos(a) * r, z = s.z + Math.sin(a) * r; if (x > 1.5 && z > 1.5 && x < W - 1.5 && z < D - 1.5 && !W_.wall[Math.floor(x * 2) + Math.floor(z * 2) * W * 2]) return { x, z }; } return s;
@@ -484,12 +486,21 @@ export class Game {
 
   // Nothing solid, glass included, between somebody's chest and a point.
   clear(c, p) { const q = V(p.x - c.x, p.y - c.y - 0.2, p.z - c.pz), n = q.length() || 1; q.divideScalar(n); return !this.world.ray(c.x, c.y + 0.2, c.pz, q.x, q.y, q.z, n - 0.02); }
-  // What an empty hand would take hold of right now.
+  // What an empty hand would take hold of right now. A thing lying about has to be in a straight line from that very hand,
+  // wherever it is, with nothing in between; only what the thing lies on does not count. The rest goes by the chest.
   reach(me, i) {
-    const st = input.arm[i], at = st ? this.armDir(me, i) : Math.abs(wrapAngle(me.yaw - me.face)) < 0.8 ? fwd(me.yaw, me.pitch) : fwd(me.face, -0.5), S = st ? me.ch.world(2 + i, [0, 0, 0]) : this.first ? this.eye : me.ch.world(0, [0, 0, 0]), C = V(me.x, me.y + 0.2, me.pz); let best = null;
+    const st = input.arm[i], at = st ? this.armDir(me, i) : Math.abs(wrapAngle(me.yaw - me.face)) < 0.8 ? fwd(me.yaw, me.pitch) : fwd(me.face, -0.5), S = st ? me.ch.world(2 + i, [0, 0, 0]) : this.first ? this.eye : me.ch.world(0, [0, 0, 0]), C = V(me.x, me.y + 0.2, me.pz), H = this.handPos(me, i), J = me.ch.world(2 + i, [0, 0, 0]); let best = null;
+    const open = (a, p, over, less = 0.02) => { const q = p.clone().sub(a), n = q.length(); if (n < less + 0.01) return true; q.divideScalar(n); return !this.world.ray(a.x, a.y, a.z, q.x, q.y, q.z, n - less, false, over); };
     const see = (p, k) => { const q = p.clone().sub(C), n = q.length() || 1; q.divideScalar(n); const h = this.world.ray(C.x, C.y, C.z, q.x, q.y, q.z, n - 0.02); return !h || h.gate && h.gate === k && !h.glass || h.door && h.door === k; };
+    const pick = o => {
+      const p = o.vp.clone(), l = p.distanceTo(C), n = p.distanceTo(H); if (l > (o.d.big ? 1.25 + o.d.half[0] : 1.75)) return;
+      // roughly where you look or point, more freely up and down than sideways; or simply close to the hand
+      const q = p.clone().sub(S), g = Math.acos(clamp(q.dot(at) / (q.length() || 1), -1, 1)), side = Math.abs(wrapAngle(Math.atan2(-q.x, -q.z) - Math.atan2(-at.x, -at.z))), tall = Math.abs(Math.atan2(q.y, Math.hypot(q.x, q.z)) - Math.asin(clamp(at.y, -1, 1)));
+      if (g > (Math.hypot(p.x - me.x, p.z - me.pz) < 0.6 ? 1.2 : 0.75) && !(side < 0.75 && tall < 1.2) && !(st && n < 0.5)) return;
+      const s = (st ? n : l) * 0.6 + g * 1.7 + (st && n < 0.5 ? -0.6 : 0) + (o.d.weapon ? -0.35 : 0) + (o.d.big ? 0.35 : 0); if ((!best || s < best.s) && open(H, p, p) && open(J, H, p, 0)) best = { s, kind: 'obj', ref: o, p };
+    };
     const offer = (kind, ref, p, max, bias, x = {}) => { const l = p.distanceTo(C); if (l > max) return; const q = p.clone().sub(S), g = Math.acos(clamp(q.dot(at) / (q.length() || 1), -1, 1)), flat = Math.hypot(p.x - me.x, p.z - me.pz); if (g > (flat < 0.6 ? 1.2 : 0.75)) return; const s = l * 0.6 + g * 1.7 + bias; if ((!best || s < best.s) && see(p, ref)) best = { s, kind, ref, p, ...x }; };
-    for (const o of this.objs.values()) if (!o.held && !o.d.scrap && Math.abs(o.pos.x - me.x) < 2.2 && Math.abs(o.pos.z - me.pz) < 2.2) offer('obj', o, o.vp.clone(), o.d.big ? 1.25 + o.d.half[0] : 1.75, (o.d.weapon ? -0.35 : 0) + (o.d.big ? 0.35 : 0));
+    for (const o of this.objs.values()) if (!o.held && !o.d.scrap && Math.abs(o.pos.x - me.x) < 2.2 && Math.abs(o.pos.z - me.pz) < 2.2) pick(o);
     for (const g of this.world.gates) if (g.planks && Math.abs(g.x - me.x) < 2 && Math.abs(g.z - me.pz) < 2) for (let q = 0; q < 4; q++) if (g.planks >> q & 1) { const b = boardBox(g, q), p = V(b[0], b[1], b[2]); if (g.ax) p.z = clamp(S.z + at.z * 0.7, b[2] - b[5], b[2] + b[5]); else p.x = clamp(S.x + at.x * 0.7, b[0] - b[3], b[0] + b[3]); offer('gate', g, p, 1.2, 0.1, { q }); }
     for (const d of this.doors) if (d.pos.distanceTo(C) < 2) { const l = C.clone().sub(d.pos).applyQuaternion(d.quat.clone().invert()), h = d.half, e = h[0] > h[2] ? 0 : 2, far = d.ax ? d.dir * d.w * 0.4 : d.dir * d.w * 0.4; l.set(e === 0 ? far : clamp(l.x, -h[0], h[0]), 0.02, e === 2 ? far : clamp(l.z, -h[2], h[2])); offer('door', d, l.clone().applyQuaternion(d.quat).add(d.pos), 1.25, 0.15, { l: l.toArray() }); }
     for (const z of this.chars()) if (z !== me && z.alive && Math.hypot(z.x - me.x, z.pz - me.pz) < 1.5) { const h = z.ch.near(S.clone().addScaledVector(at, 0.75)); if (h) offer('char', z, z.ch.world(h.part, h.lp), 1.05, -0.3, { part: h.part, l: h.lp }); }
@@ -702,13 +713,13 @@ export class Game {
     const go = (x, zz, sp, yaw) => { const a = Math.atan2(-(x - z.x), -(zz - z.pz)) + Math.sin(w * 0.9) * 0.3, s = sp * (0.85 + 0.25 * Math.sin(w * 1.3)); out(1, -Math.sin(a) * s, -Math.cos(a) * s, yaw ?? a); }; c.arms = [null, null];
     // Nobody noticed: off to somewhere with room to walk, turning into it gradually, now and then standing about for a
     // moment. The fast ones run some of the way.
-    const roam = () => {
-      z.wt = (z.wt || 0) - dt; z.wj = z.moved < 0.12 && z.ws ? (z.wj || 0) + dt : 0;
-      if (z.wt <= 0 || z.wj > 1.2) {
-        const rest = z.ws && z.wj < 1.2 && Math.random() < 0.18; z.wj = 0; z.ws = rest ? 0 : z.spd >= 2 && Math.random() < 0.4 ? z.spd * rand(0.75, 1) : rand(0.5, 0.85); let far = -1;
-        for (let n = 0; n < 6 && far < 3; n++) { const a = z.yaw + rand(-1, 1) * (n < 2 ? 1.6 : 3.14), h = W_.ray(z.x, z.y - 0.3, z.pz, -Math.sin(a), 0, -Math.cos(a), 9), k = h ? h.t : 9; if (k > far) { far = k; z.wa = a; } }
-        z.wt = rest ? rand(1, 3) : clamp((far - 0.5) / z.ws, 0.8, rand(3, 9));
-      }
+    const pick = (y, back = 1.6) => {
+      z.wt = (z.wt || 0) - dt; z.wj = z.moved < 0.12 && z.ws ? (z.wj || 0) + dt : 0; if (z.wt > 0 && z.wj < 1.2) return;
+      const rest = z.ws && z.wj < 1.2 && Math.random() < 0.18; z.wj = 0; z.ws = rest ? 0 : z.spd >= 2 && Math.random() < 0.4 ? z.spd * rand(0.75, 1) : rand(0.5, 0.85); let far = -1;
+      for (let n = 0; n < 6 && far < 3; n++) { const a = z.yaw + rand(-1, 1) * (n < 2 ? back : 3.14), h = W_.ray(z.x, y, z.pz, -Math.sin(a), 0, -Math.cos(a), 9), k = h ? h.t : 9; if (k > far) { far = k; z.wa = a; } }
+      z.wt = rest ? rand(1, 3) : clamp((far - 0.5) / z.ws, 0.8, rand(3, 9));
+    };
+    const roam = () => { pick(z.y - 0.3);
       z.wy = (z.wy ?? z.yaw) + clamp(wrapAngle(z.wa - (z.wy ?? z.yaw)), -2.2 * dt, 2.2 * dt); const a = z.wy + (z.ws ? Math.sin(w * 0.5) * 0.25 : Math.sin(w * 0.35) * 0.4); out(0, -Math.sin(a) * z.ws, -Math.cos(a) * z.ws, a);
     };
     if (!t) return roam();
@@ -723,8 +734,7 @@ export class Game {
     c.turn = 0; c.jaw = 0;
     if (!up) { // even on the floor it scratches and bites whoever is close enough
       z.st = 4; c.wx = c.wz = 0; c.yaw = to;
-      // The very drunk crawl after you, or just about, until they feel like standing again.
-      if (z.drunk > 1 && !d_.up && d > 0.55) { let a = to; if (z.aware > 0) { const n = !(z.los && d < 6 && (!this.map.lay || Math.abs(t.y - z.y) < 1)) && W_.next(z.x, z.pz, z.y); if (n) a = Math.atan2(-(n.x - z.x), -(n.z - z.pz)); } else { z.wt = (z.wt || 0) - dt; if (z.wt <= 0) { z.wt = rand(3, 8); z.wa = rand(-3.14, 3.14); z.ws = Math.random() < 0.5 ? 0.7 : 0; } a = z.wa; } c.wx = -Math.sin(a); c.wz = -Math.cos(a); }
+      if (z.drunk === 3) this.creep(z, t, d, to, dt, pick, point, A);
       for (const h of HOLDS) if (this.grip(z.key, h) && d_.power < 0.5) this.cast('let', { k: z.key, h }); if (d < 1.2 && d_.power > 0.5) { this.jaws(z, t, dt); for (const h of [0, 1]) this.rake(z, t, h, dt); } return;
     }
     if (gun && z.los && d < 15 && z.aware > 0) {
@@ -761,14 +771,34 @@ export class Game {
       else {
         go(n.x, n.z, z.spd); if (z.moved < 0.25) z.jam = (z.jam || 0) + dt; else z.jam = Math.max(0, (z.jam || 0) - dt * 2); const shut = g && (gateBlocked(g) || g.doors.some(i => !this.doors[i].off));
         if (shut && Math.abs(g.ax ? z.x - g.x : z.pz - g.z) < 1.15 && (gateBlocked(g) || z.jam > 0.7)) { // pound on whatever is in the way
-          const yaw = g.ax ? (z.x > g.x ? Math.PI / 2 : -Math.PI / 2) : (z.pz > g.z ? 0 : Math.PI); go(n.x, n.z, 0.9, yaw); z.st = 2; for (const h of [0, 1]) A(h, yaw, 0.35 + Math.sin(this.time * 8 + h * 2.6 + z.id) * 0.95, 190); z.gateT += dt;
-          if (z.gateT > 1.25) { z.gateT = 0; if (gateBlocked(g)) this.gate(z, { g: g.id, op: 'dmg', n: g.planks ? 22 : 40, gl: g.planks ? 0 : 1 }); else { const o = g.doors.map(i => this.doors[i]).filter(o => !o.off)[0]; if (o) this.doorHit({ d: o.id, n: 15, i: [-Math.sin(yaw) * 22, 0, -Math.cos(yaw) * 22] }); } } return;
+          const yaw = g.ax ? (z.x > g.x ? Math.PI / 2 : -Math.PI / 2) : (z.pz > g.z ? 0 : Math.PI); go(n.x, n.z, 0.9, yaw); z.st = 2; for (const h of [0, 1]) A(h, yaw, 0.35 + Math.sin(this.time * 8 + h * 2.6 + z.id) * 0.95, 190); this.pound(z, g, yaw, dt); return;
         }
         if (z.jam > 1.4) { z.jam = 0; z.stuck = rand(0.5, 1.1); z.sa = rand(0, 6.28); }
       }
       if (d < 9 && z.los) for (const h of [0, 1]) if (!(h && z.wep)) A(h, z.yaw + (h ? -0.06 : 0.06) + Math.sin(w * 0.8 + h) * 0.12, -0.12 + Math.sin(w + h * 2) * 0.2, 45); return;
     }
     roam();
+  }
+  // The most drunk never get up. They crawl about, crawl after whoever they have noticed, batter what is in the way from
+  // down there, and claw at the legs of whoever they reach.
+  creep(z, t, d, to, dt, pick, point, A) {
+    const c = z.ctl, W_ = this.world, near = z.los && (!this.map.lay || Math.abs(this.world.low(t.x, t.pz, t.y) - this.world.low(z.x, z.pz, z.y)) < 0.3); let a = to, go = 1;
+    if (z.aware <= 0) { pick(z.y + 0.15, 1); a = z.wa ?? z.yaw; go = z.ws ? 1 : 0; }
+    else if (near && d < 0.6) go = 0;
+    else if (z.stuck > 0) { z.stuck -= dt; a = z.sa; }
+    else {
+      const n = !(near && d < 6) && W_.next(z.x, z.pz, z.y), g = n && n.gate; if (n) a = Math.atan2(-(n.x - z.x), -(n.z - z.pz)); z.jam = z.moved < 0.12 ? (z.jam || 0) + dt : Math.max(0, (z.jam || 0) - dt * 2);
+      if (g && (gateBlocked(g) || g.doors.some(i => !this.doors[i].off) && z.jam > 0.7) && Math.abs(g.ax ? z.x - g.x : z.pz - g.z) < 1.3) {
+        a = g.ax ? (z.x > g.x ? Math.PI / 2 : -Math.PI / 2) : (z.pz > g.z ? 0 : Math.PI); go = 0; for (const h of [0, 1]) A(h, a, 0.5 + Math.sin(this.time * 8 + h * 2.6 + z.id) * 0.8, 190); this.pound(z, g, a, dt);
+      } else if (z.jam > 2) { z.jam = 0; z.stuck = rand(0.8, 1.6); z.sa = a + rand(1, 2) * (Math.random() < 0.5 ? 1 : -1); }
+    }
+    z.yaw = a; c.yaw = a; c.wx = -Math.sin(a) * go; c.wz = -Math.cos(a) * go;
+    if (z.aware > 0 && near && d < 0.9) { c.yaw = to; for (const h of [0, 1]) { const H = (z.hands ||= [{ t: 0 }, { t: 0 }])[h], s = h ? 1 : -1, k = (this.time * 1.1 + z.id * 0.37 + h * 0.5) % 1, [y, q] = point(h, t.ch.world(4 + h, [0, -0.2, 0])); H.m = 2; if (k < 0.45) A(h, y - s * 0.5, q + 0.9, 220); else A(h, y + s * 0.4, q - 0.2, 460); } }
+  }
+  // Pounding on whatever closes an opening.
+  pound(z, g, yaw, dt) {
+    z.gateT += dt; if (z.gateT < 1.25) return; z.gateT = 0; if (gateBlocked(g)) return this.gate(z, { g: g.id, op: 'dmg', n: g.planks ? 22 : 40, gl: g.planks ? 0 : 1 });
+    const o = g.doors.map(i => this.doors[i]).filter(o => !o.off)[0]; if (o) this.doorHit({ d: o.id, n: 15, i: [-Math.sin(yaw) * 22, 0, -Math.cos(yaw) * 22] });
   }
   // The mouth clamps on, works its way in with the head shaking, then jerks back with a piece of whoever it was.
   jaws(z, p, dt) {

@@ -68,7 +68,8 @@ export class World {
   remove(b) { this.w.removeRigidBody(b); }
 
   // ---- rays. Nearest hit: { t, n, mat, th (metres of material crossed), gate, plank, glass, door, floor }
-  ray(ox, oy, oz, dx, dy, dz, max, noDoors) {
+  // over: what a thing at this point lies on, and all below that, does not count.
+  ray(ox, oy, oz, dx, dy, dz, max, noDoors, over) {
     let best = null, bt = max;
     const slab = (x0, y0, z0, x1, y1, z1, O = [ox, oy, oz], V_ = [dx, dy, dz]) => {
       let a = 0, b = bt + 60, ax = -1, sg = 0; const lo = [x0, y0, z0], hi = [x1, y1, z1];
@@ -85,7 +86,7 @@ export class World {
     for (let i = 0, t = 0; i < 100 && t <= bt; i++) {
       if (cx >= 0 && cz >= 0 && cx < GW && cz < GD) {
         const k = cx + cz * GW;
-        for (const b of this.cells[k]) { if (b.s === stamp) continue; b.s = stamp; const h = b.cyl === 1 ? tube(b) : slab(b.x0, b.y0, b.z0, b.x1, b.y1, b.z1); if (h) { bt = h.t; best = h; h.mat = b.mat; h.floor = b.y1 < 0.2 && h.n[1] > 0; } }
+        for (const b of this.cells[k]) { if (b.s === stamp) continue; b.s = stamp; if (over && !b.deck && b.y1 < over.y && over.x > b.x0 - 0.08 && over.x < b.x1 + 0.08 && over.z > b.z0 - 0.08 && over.z < b.z1 + 0.08) continue; const h = b.cyl === 1 ? tube(b) : slab(b.x0, b.y0, b.z0, b.x1, b.y1, b.z1); if (h) { bt = h.t; best = h; h.mat = b.mat; h.floor = b.y1 < 0.2 && h.n[1] > 0; } }
         for (const g of this.gcells[k]) {
           for (let p = 0; p < 4; p++) if (g.planks >> p & 1) { const [x, y, z, a, b, c] = boardBox(g, p), h = slab(x - a, y - b, z - c, x + a, y + b, z + c); if (h) { bt = h.t; best = h; h.mat = M.WOOD; h.gate = g; h.plank = p; h.th = Math.min(h.th, 0.1); } }
           if (g.glass) { const w = g.w / 2, h = g.ax ? slab(g.x - 0.015, g.y + 0.05, g.z - w, g.x + 0.015, g.y + g.h, g.z + w) : slab(g.x - w, g.y + 0.05, g.z - 0.015, g.x + w, g.y + g.h, g.z + 0.015); if (h) { bt = h.t; best = h; h.mat = M.GLASS; h.gate = g; h.glass = true; h.th = 0.03; } }
