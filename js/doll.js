@@ -25,10 +25,10 @@ export const GROUPS = {
 export const REST = [[0, HEAD_Y, 0], [0, BODY_Y, 0], [-SH[0], SH[1], 0], [SH[0], SH[1], 0], [-HIP[0], HIP[1], 0], [HIP[0], HIP[1], 0]];
 const MASS = [3, 24, 3, 3, 8, 8];
 // Learned by trial and error in simulation (see README): how a body places its feet and leans.
-export const TUNE = { kp: 731.9, kd: 0.0897, sp: 2032, sd: 0.027, max: 480, T: 0.1707, Tv: -0.01312, fv: 0.7604, fe: -0.004343, lat: 0.0665, lv: 0.1562, le: 0.04654, lean: -0.01575, lerr: 0.1358, push: 0.005545, pv: -0.037, tuck: 0.96, fd: -0.001151, ld: -0.009701, ki: 0.06107, kl: 0.005269, pl: 0.09196, kp2: 0.003834, co: 0.4942 };
+export const TUNE = { kp: 692.6, kd: 0.0897, sp: 2010, sd: 0.027, max: 480, T: 0.161, Tv: -0.01477, fv: 0.8076, fe: 0.004033, lat: 0.09208, lv: 0.1891, le: 0.05085, lean: -0.03354, lerr: 0.1455, push: 0.001597, pv: -0.037, tuck: 0.96, fd: 0.002556, ld: -0.003993, ki: 0.03073, kl: 0.006176, pl: 0.09456, kp2: 0.01302, co: 0.4927 };
 // Everyday footwork: how far the hips turn into a sidestep, how much slower a moving body turns, how firmly
 // a standing one steps back to its spot, and how quickly it changes its mind about speed.
-export const STEP = { hip: 1.622, slow: 1.6, turn: 4.8, home: 0.1866, near: 0.522, acc: 3.781 };
+export const STEP = { hip: 1.922, slow: 1.6, turn: 4.8, home: 0.1866, near: 0.522, acc: 3.665 };
 export const RECOVER = { kp: 1330.682, kd: 0.131, sp: 5789.198, sd: 0.04, max: 306.961, T: 0.401, Tv: 0.041, fv: 0.269, fe: -0.009, lat: 0.028, lv: 0.06, le: 0.041, lean: 0.021, lerr: 0.165, push: 0.064, pv: -0.085, tuck: 0.96, fd: -0.022, ld: -0.085, ki: 0.046, kl: 0.148, pl: 0.088, kp2: 0.025, co: 1.12 };
 const WALLS = grp(G.LIMB, G.WALL), THROUGH = grp(G.LIMB, G.FLOOR | G.CHAR | G.LIMB | G.PROP | G.DOOR);
 const FEEL = grp(G.LIMB, SOLID | G.PROP); // what counts as something to lie or stand on
@@ -44,7 +44,7 @@ export const NECK = { turn: 0.95, nod: 0.75, tip: 0.5 };
 // Choosing a foot and where to put it: the gap kept between the feet; what a stretch, a crossed leg and lifting the
 // loaded leg count against a choice; how much better using the same leg again (keep) or changing over mid-step
 // (late, after cut) must be; waiting for a foot to touch down, hurrying when falling, arms swinging and balancing.
-export const PLAN = { gap: 0.1964, reach: 1.497, cross: 1.83, load: -0.029, keep: 0.3625, late: 0.1865, cut: 0.4692, wait: 0.07855, hurry: 0, swing: 0.3718, fling: 0.6539 };
+export const PLAN = { gap: 0.1739, reach: 1.466, cross: 1.782, load: -0.029, keep: 0.407, late: 0.1785, cut: 0.4081, wait: 0.07064, hurry: 0, swing: 0.417, fling: 0.6095 };
 // The same for someone who has only just got up and is still finding their feet.
 export const REPLAN = { gap: 0.071, reach: 1.449, cross: 1.267, load: 0.005, keep: 1.742, late: 2.25, cut: 0.468, wait: 0.01, hurry: 0.011, swing: 0, fling: 0.235 };
 // Footwork for standing on the spot: like TUNE, then how strongly it steps back to where it stood (home, near),
@@ -62,11 +62,12 @@ export const CALM = { edge: 0.1206, hip: 0.6468, com: 0.005203, vel: -1.791, til
 // Stopping and changing direction. While the body moves more than dead beyond what was asked for, and not that way
 // (same: how alike the two directions may be), it walks by its own
 // footwork (BRAKE, SWERVE), for at least hold seconds: the foot lands out ahead of the old way (up to far) and the
-// planted leg shoves back (shove). The intended speed itself drops by acc. The body turns at turn rad/s, less the
+// planted leg shoves back (shove). Fast walking falls short of what is asked, so it aims a
+// little higher (eager). Someone walking one way keeps to a line (line), looking lead seconds ahead. The intended speed itself drops by acc. The body turns at turn rad/s, less the
 // faster it goes (slow), leading by at most curve and slowing for sharp turns (sharp), down to least.
-export const MOVE = { line: 1.085, lead: 0.238, same: -2, least: 0.4054, dead: 0.476, hold: 0.1334, far: 0.5446, shove: -0.04881, acc: 3.99, turn: 3.509, slow: 0.4, curve: 0.5665, sharp: 1.352 };
-export const BRAKE = { kp: 390.3052, kd: 0.0897, sp: 1868.5638, sd: 0.027, max: 480, T: 0.2278, Tv: -0.0146, fv: 0.5748, fe: 0.1016, lat: 0.07501, lv: 0.3493, le: 0.03017, lean: -0.018, lerr: 0.1558, push: 0.006, pv: -0.037, tuck: 0.96, fd: -0.1021, ld: -0.0866, ki: 0.0301, kl: -0.019, pl: 0.1213, kp2: 0.0236, co: 0.3888 };
-export const SWERVE = { gap: 0.2062, reach: 0.3833, cross: 2.043, load: -0.029, keep: 0.3464, late: 0.2219, cut: 0.3494, wait: 0.1029, hurry: 0, swing: 0.3388, fling: 0.7083 };
+export const MOVE = { eager: 0.1, line: 1.083, lead: 0.1812, same: -2, least: 0.3127, dead: 0.5082, hold: 0.07922, far: 0.6045, shove: -0.07207, acc: 4.271, turn: 3.619, slow: 0.5, curve: 0.5515, sharp: 0.8983 };
+export const BRAKE = { kp: 390.3052, kd: 0.0897, sp: 1868.5638, sd: 0.027, max: 480, T: 0.2402, Tv: -0.0146, fv: 0.5739, fe: 0.1067, lat: 0.07276, lv: 0.3265, le: -0.005007, lean: -0.018, lerr: 0.1608, push: 0.006, pv: -0.037, tuck: 0.96, fd: -0.1021, ld: -0.0866, ki: 0.0301, kl: -0.019, pl: 0.1213, kp2: 0.0236, co: 0.3792 };
+export const SWERVE = { gap: 0.2044, reach: 0.3833, cross: 2.043, load: -0.029, keep: 0.3199, late: 0.2113, cut: 0.3393, wait: 0.1029, hurry: 0, swing: 0.3388, fling: 0.7083 };
 // Keeping your feet while your limbs are busy. A leg you steer comes back to catch a fall once it tips past
 // brace, for at least hold seconds and until it is under back. Arms: how much the trunk leans and the next step
 // shifts against where they reach (ab, ao). Loads on the hands: leaning into them, stepping against them
@@ -76,7 +77,7 @@ export const SWERVE = { gap: 0.2062, reach: 0.3833, cross: 2.043, load: -0.029, 
 // strength in newtons, the same on someone lying down, springiness, damping and how much
 // of a thing's weight it may take (grab, low, gk, gd, gv); how the arms are
 // held while dragging things or people (ak, po, pc); friction of a dragged thing and of someone lying down (fric, slip), at most edge newtons.
-export const BAL = { brace: 1.388, hold: 0.02, back: 0.0731, tire: 0.02339, tired: 0.3929, one: 0.993, fast: 0.9994, lb: -0.6272, lk: 564.9, ab: 0.0172, ao: 0.007581, ll: 0.0005, lo: 1.071, lw: 0.5635, bo: 2.2, bp: 80, bi: 0.3, bd: 1, give: 0.0763, sway: 0.8982, ease: 0.3235, gd: 91.3763, low: 124.3043, ak: 5, po: -0.3986, pc: 0.0476, gv: 0.4097, grab: 135.2079, gk: 400, fric: 0.4113, slip: 0.15, edge: 24 };
+export const BAL = { brace: 1.388, hold: 0.02, back: 0.0731, tire: 0.02339, tired: 0.3929, one: 0.993, fast: 0.9994, lb: -0.6272, lk: 564.9, ab: 0.03397, ao: 0.01068, ll: 0.0005, lo: 1.071, lw: 0.5635, bo: 2.2, bp: 80, bi: 0.3, bd: 1, give: 0.0763, sway: 1.108, ease: 0.2979, gd: 91.3763, low: 124.3043, ak: 5, po: -0.3986, pc: 0.0476, gv: 0.4097, grab: 135.2079, gk: 400, fric: 0.4113, slip: 0.15, edge: 24 };
 // While something pulls (more than pull newtons sideways, and stay seconds after it lets go), a zombie's grip or a thing
 // dragged along, the same muscles go by their own numbers, learned for bracing, and turn slower (slow).
 export const TUGGED = { pull: 30, stay: 0.5, slow: 2.0483 };
@@ -210,7 +211,7 @@ export class Doll {
     const s = this.s, L = LEG * s, V = this.cv, f0 = this.foot(0), f1 = this.foot(1), fwd = X.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw)).clone(), side = X.set(Math.cos(this.yaw), 0, -Math.sin(this.yaw)).clone();
     this.pullv.lerp(this.load, 1 - Math.exp(-dt * 12)); const pull = this.pullv.clampLength(0, 250), led = this.led ? B_.give : 0, wx = c.wx + clamp(pull.x * led, -1.8, 1.8), wz = c.wz + clamp(pull.z * led, -1.8, 1.8);
     // Just standing has its own footwork, and arms that hold things up; not while a leg is steered or a hand holds someone or something, nor right after.
-    this.keepLine(dt, wx, wz); const go = this.go ||= { x: 0, z: 0 }, idle = Math.hypot(wx, wz) < 0.15, rest = idle && !this.fresh && !(this.busy = c.legs && (c.legs[0] || c.legs[1]) || this.load.lengthSq() > 100 ? 0.6 : Math.max(0, (this.busy || 0) - dt)) && (this.rests || Math.hypot(V.x, V.z) < 0.6), ab = rest ? 0 : B_.ab, ao = rest ? 0 : B_.ao; this.rests = rest; let gx = wx + this.aside.x, gz = wz + this.aside.z;
+    this.keepLine(dt, wx, wz); const go = this.go ||= { x: 0, z: 0 }, idle = Math.hypot(wx, wz) < 0.15, rest = idle && !this.fresh && !(this.busy = c.legs && (c.legs[0] || c.legs[1]) || this.load.lengthSq() > 100 ? 0.6 : Math.max(0, (this.busy || 0) - dt)) && (this.rests || Math.hypot(V.x, V.z) < 0.6), ab = rest ? 0 : B_.ab, ao = rest ? 0 : B_.ao; this.rests = rest; const hurry = 1 + MOVE.eager * Math.max(0, Math.hypot(wx, wz) - 1.6); let gx = wx * hurry + this.aside.x, gz = wz * hurry + this.aside.z;
     if (!idle || this.fresh) this.home = null; else if (this.home || Math.hypot(V.x, V.z) < 0.35) { this.home ||= this.com.clone(); const hx = this.home.x - this.com.x, hz = this.home.z - this.com.z, l = Math.hypot(hx, hz); if (l > 0.9) this.home = null; else { gx = clamp(hx * STAND.home, -STAND.near, STAND.near); gz = clamp(hz * STAND.home, -STAND.near, STAND.near); } }
     const ax = gx - go.x, az = gz - go.z, al = Math.hypot(ax, az), acc = ax * V.x + az * V.z < 0 && !this.fresh ? MOVE.acc : STEP.acc, am = al > acc * dt ? acc * dt / al : 1; go.x += ax * am; go.z += az * am;
     const vf = V.dot(fwd), vs = V.dot(side), wf = go.x * fwd.x + go.z * fwd.z, ws = go.x * side.x + go.z * side.z, want = Math.hypot(wf, ws), xl = Math.hypot(vf - wf, vs - ws), over = !this.fresh && !this.busy && !rest && xl > MOVE.dead && (gx * V.x + gz * V.z < MOVE.same * Math.hypot(gx, gz) * Math.hypot(V.x, V.z) || Math.hypot(gx, gz) < 0.5) && (vf - wf) * vf + (vs - ws) * vs > 0.3 * xl * Math.hypot(vf, vs), brk = this.brk = over ? MOVE.hold : this.fresh || rest || this.busy ? 0 : Math.max(0, (this.brk || 0) - dt), K = this.fresh ? RECOVER : rest ? STAND : tug ? brk ? BRAKE_T : TUNE_T : brk ? BRAKE : TUNE, far = brk ? MOVE.far : 0.42, w0 = Math.sqrt(9.8 / (0.95 * s));
