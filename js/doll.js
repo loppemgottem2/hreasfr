@@ -51,12 +51,20 @@ export const REPLAN = { gap: 0.071, reach: 1.449, cross: 1.267, load: 0.005, kee
 // with its own planning. Left as it was before the walking was trained: small wandering is wanted, drifting off is not.
 export const STAND = { kp: 1360.889, kd: 0.099, sp: 1582.502, sd: 0.027, max: 480, T: 0.16, Tv: -0.004, fv: 0.665, fe: 0.013, lat: 0.073, lv: 0.231, le: 0.049, lean: 0.01, lerr: 0.182, push: 0.006, tuck: 0.96, fd: -0.022, ld: -0.042, ki: 0.077, kl: -0.019, pl: 0.132, kp2: -0.042, co: 0.647, home: 1.979, near: 0.518 };
 export const STAY = { gap: 0.191, reach: 1.586, cross: 2.043, load: -0.029, keep: 0.284, late: 0.31, cut: 0.312, wait: 0.086, hurry: 0, swing: 0.805, fling: 1.014 };
+// Standing still, both feet planted wherever they landed. Round feet without ankles carry a lean along the line between
+// them, but across that line the body would topple like a statue. So the hips do what yours do on a narrow beam: tipping
+// forward they fold, which throws the hips back and the weight with them. As long as the fall is heading for within edge of
+// the feet the soles hold it alone; beyond, the hips fold by hip for each metre. Always: for each metre the weight is off
+// the feet (com), each m/s it is moving (vel), the trunk's own tilt (tilt) and how fast it tilts (rate), and for a drift
+// that lasts (sum); at most far. It starts when the fall is heading for somewhere between the feet (in, side) and goes on until
+// it leaves them (out, wide); the feet may be up to split apart lengthwise. k, d: how firm the hips are.
+export const CALM = { edge: 0.1206, hip: 0.6468, com: 0.005203, vel: -1.791, tilt: -1.492, rate: -0.08881, sum: -0.6207, far: 0.7, in: 0.04201, side: 0.1133, out: 0.1304, wide: 0.1162, split: 0.04417, near: 0.1253, k: 442.8, d: 74.39, max: 596.4 };
 // Stopping and changing direction. While the body moves more than dead beyond what was asked for, and not that way
 // (same: how alike the two directions may be), it walks by its own
 // footwork (BRAKE, SWERVE), for at least hold seconds: the foot lands out ahead of the old way (up to far) and the
 // planted leg shoves back (shove). The intended speed itself drops by acc. The body turns at turn rad/s, less the
 // faster it goes (slow), leading by at most curve and slowing for sharp turns (sharp), down to least.
-export const MOVE = { same: -2, least: 0.3921, dead: 0.4988, hold: 0.0919, far: 0.4633, shove: 0.036, acc: 4.092, turn: 3.6255, slow: 2.0483, curve: 0.4527, sharp: 1.1482 };
+export const MOVE = { line: 0.8, lead: 0.2, same: -2, least: 0.3921, dead: 0.4988, hold: 0.0919, far: 0.4633, shove: 0.036, acc: 4.092, turn: 3.6255, slow: 2.0483, curve: 0.4527, sharp: 1.1482 };
 export const BRAKE = { kp: 390.3052, kd: 0.0897, sp: 1868.5638, sd: 0.027, max: 480, T: 0.2395, Tv: -0.0146, fv: 0.6124, fe: 0.1053, lat: 0.0914, lv: 0.4978, le: 0.0413, lean: -0.018, lerr: 0.2154, push: 0.006, pv: -0.037, tuck: 0.96, fd: -0.1021, ld: -0.0866, ki: 0.0301, kl: -0.019, pl: 0.1213, kp2: 0.0236, co: 0.4356 };
 export const SWERVE = { gap: 0.2186, reach: 0.3833, cross: 2.043, load: -0.029, keep: 0.3732, late: 0.28, cut: 0.3494, wait: 0.1029, hurry: 0, swing: 0.3388, fling: 0.7083 };
 // Keeping your feet while your limbs are busy. A leg you steer comes back to catch a fall once it tips past
@@ -108,8 +116,9 @@ export class Doll {
     this.read(); this.save();
   }
   read() {
-    const was = this.cv.y; this.com.set(0, 0, 0); this.cv.set(0, 0, 0);
-    for (let i = 0; i < 6; i++) { const o = this.bodies[i], t = o.translation(), r = o.rotation(), k = o.mass() / (this.mass || 1), m = o.worldCom(), l = o.linvel(); this.pos[i].set(t.x, t.y, t.z); this.rot[i].set(r.x, r.y, r.z, r.w); this.com.x += m.x * k; this.com.y += m.y * k; this.com.z += m.z * k; this.cv.x += l.x * k; this.cv.y += l.y * k; this.cv.z += l.z * k; if (i === BODY) this.vel.set(l.x, l.y, l.z); }
+    const was = this.cv.y; let M = 0; this.com.set(0, 0, 0); this.cv.set(0, 0, 0);
+    for (let i = 0; i < 6; i++) { const o = this.bodies[i], t = o.translation(), r = o.rotation(), k = o.mass(), m = o.worldCom(), l = o.linvel(); M += k; this.pos[i].set(t.x, t.y, t.z); this.rot[i].set(r.x, r.y, r.z, r.w); this.com.x += m.x * k; this.com.y += m.y * k; this.com.z += m.z * k; this.cv.x += l.x * k; this.cv.y += l.y * k; this.cv.z += l.z * k; if (i === BODY) this.vel.set(l.x, l.y, l.z); }
+    this.com.divideScalar(M || 1); this.cv.divideScalar(M || 1); // by what was really added up: a total that is off by a hair moves the balance point centimetres at the far side of the map
     // A foot that lands a little inside the ground gets shoved out of it: do not let that launch the whole body.
     if (this.up && !this.kin && this.stun <= 0 && this.cv.y > 1.6 && this.cv.y - was > 1.6) { const k = this.cv.y - 1.6; this.cv.y = 1.6; this.vel.y -= k; for (const o of this.bodies) { const l = o.linvel(); o.setLinvel({ x: l.x, y: l.y - k, z: l.z }, true); } }
   }
@@ -144,7 +153,7 @@ export class Doll {
     const P = this.power, up = a.set(0, 1, 0).applyQuaternion(this.rot[BODY]).y, h = (this.pos[BODY].y - this.feel()) / this.s, Y = qa.setFromAxisAngle(UP, c.yaw).clone();
     this.perch = P > 0.5 && !this.up ? (this.perch || 0) + dt : 0; const low = this.fresh ? (!this.base && h < 0.4) || up < -0.3 || this.high : h < 0.62 || up < 0.4;
     if (this.up && (low || P < 0.3)) { this.up = 0; this.gt = 0; this.ready = 0; this.fresh = 0; }
-    else if (!this.up && P > 0.5 && (this.ready > RISE.hold || this.perch > (this.base ? PERCH.tries : PERCH.lean) || (h > 0.8 && up > 0.75))) {
+    else if (!this.up && P > 0.5 && !(c.legs && (c.legs[0] || c.legs[1])) && (this.ready > RISE.hold || this.perch > (this.base ? PERCH.tries : PERCH.lean) || (h > 0.8 && up > 0.75))) {
       // Face whichever way standing straight up from here would leave the chest pointing.
       this.up = 1; this.calm = 0; this.eff.f = this.eff.s = 0; this.go = null; this.fresh = 1; this.good = 0; const n = a.set(0, 1, 0).applyQuaternion(this.rot[BODY]).clone(); a.set(0, 0, -1).applyQuaternion(qb.setFromUnitVectors(n, UP).multiply(this.rot[BODY])); this.yaw = Math.atan2(-a.x, -a.z);
       this.stance = this.foot(0, a).distanceTo(this.com) < this.foot(1, X).distanceTo(this.com) ? 0 : 1; this.t = 0;
@@ -181,13 +190,21 @@ export class Doll {
  for (let i = 0; i < 2; i++) { const t = c.arms?.[i], k = this.up && t && !t.firm && !this.rests ? P * (1 - BAL.ease * clamp((this.tip || 0) * 5 - 0.5, 0, 1)) : P; if (t) this.muscle(ARML + i, this.rel(t.soft && this.up && this.sway && !this.rests ? qn.setFromUnitVectors(a.copy(FRONT).applyQuaternion(t.q), e.copy(this.sway[i]).applyQuaternion(this.rot[BODY]).lerp(a, 1 - BAL.sway).normalize()).multiply(t.q) : t.q), t.k * k, t.d * k + 0.4, (t.max || 60) * k); else if (this.sway && this.up) this.muscle(ARML + i, qc.setFromUnitVectors(FRONT, this.sway[i]), 45 * P, 4 * P + 0.4, 28 * P); else this.muscle(ARML + i, qc.identity(), 0, 1.2, 10); } }
   tucked(i, on) { if (on !== this.tuck[i]) { this.tuck[i] = on; if (!(this.pin?.[i + 4] >= 3)) this.feet[i].setCollisionGroups(on ? GROUPS.lift : GROUPS.leg); } }
 
+  // Someone walking one way for a while keeps to a line: nudged or swayed off it, the wish itself bends back a little.
+  keepLine(dt, wx, wz) {
+    const o = this.aside ||= { x: 0, z: 0 }, w = Math.hypot(wx, wz); o.x = o.z = 0; if (w < 0.5 || this.fresh || this.led) { this.path = null; return; }
+    const x = wx / w, z = wz / w, A = this.path; if (!A || A.x * x + A.z * z < 0.99) { this.path = { x, z, px: this.com.x, pz: this.com.z, t: 0 }; return; }
+    if ((A.t += dt) < 0.5) { A.px = this.com.x; A.pz = this.com.z; return; }
+    let d = (this.com.x - A.px) * -A.z + (this.com.z - A.pz) * A.x; const far = d - clamp(d, -0.5, 0.5); A.px -= A.z * far; A.pz += A.x * far; d -= far;
+    const v = clamp(-(d + (this.cv.x * -A.z + this.cv.z * A.x) * MOVE.lead) * MOVE.line, -0.5, 0.5); o.x = -A.z * v; o.z = A.x * v;
+  }
   // Upright: the planted leg's hip steers the trunk, the free leg goes where the fall can be caught.
   stand(dt, c, Y, P) {
     const s = this.s, L = LEG * s, V = this.cv, f0 = this.foot(0), f1 = this.foot(1), fwd = X.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw)).clone(), side = X.set(Math.cos(this.yaw), 0, -Math.sin(this.yaw)).clone();
     this.pullv.lerp(this.load, 1 - Math.exp(-dt * 12)); const pull = this.pullv.clampLength(0, 250), led = this.led ? BAL.give : 0, wx = c.wx + clamp(pull.x * led, -1.8, 1.8), wz = c.wz + clamp(pull.z * led, -1.8, 1.8);
     // Just standing has its own footwork, and arms that hold things up; not while a leg is steered or a hand holds someone or something, nor right after.
-    const go = this.go ||= { x: 0, z: 0 }, idle = Math.hypot(wx, wz) < 0.15, rest = idle && !this.fresh && !(this.busy = c.legs && (c.legs[0] || c.legs[1]) || this.load.lengthSq() > 100 ? 0.6 : Math.max(0, (this.busy || 0) - dt)) && (this.rests || Math.hypot(V.x, V.z) < 0.6), ab = rest ? 0 : BAL.ab, ao = rest ? 0 : BAL.ao; this.rests = rest; let gx = wx, gz = wz;
-    if (!idle || this.fresh) this.home = null; else if (this.home || Math.hypot(V.x, V.z) < 0.35) { this.home ||= this.com.clone(); const hx = this.home.x - this.com.x, hz = this.home.z - this.com.z, l = Math.hypot(hx, hz); if (l > 0.9) this.home = null; else { gx = clamp(hx * STAND.home, -STAND.near, STAND.near); gz = clamp(hz * STAND.home, -STAND.near, STAND.near); } }
+    this.keepLine(dt, wx, wz); const go = this.go ||= { x: 0, z: 0 }, idle = Math.hypot(wx, wz) < 0.15, rest = idle && !this.fresh && !(this.busy = c.legs && (c.legs[0] || c.legs[1]) || this.load.lengthSq() > 100 ? 0.6 : Math.max(0, (this.busy || 0) - dt)) && (this.rests || Math.hypot(V.x, V.z) < 0.6), ab = rest ? 0 : BAL.ab, ao = rest ? 0 : BAL.ao; this.rests = rest; let gx = wx + this.aside.x, gz = wz + this.aside.z;
+    if (!idle || this.fresh || this.calm) this.home = null; else if (this.home || Math.hypot(V.x, V.z) < 0.35) { this.home ||= this.com.clone(); const hx = this.home.x - this.com.x, hz = this.home.z - this.com.z, l = Math.hypot(hx, hz); if (l > 0.9) this.home = null; else { gx = clamp(hx * STAND.home, -STAND.near, STAND.near); gz = clamp(hz * STAND.home, -STAND.near, STAND.near); } }
     const ax = gx - go.x, az = gz - go.z, al = Math.hypot(ax, az), acc = ax * V.x + az * V.z < 0 && !this.fresh ? MOVE.acc : STEP.acc, am = al > acc * dt ? acc * dt / al : 1; go.x += ax * am; go.z += az * am;
     const vf = V.dot(fwd), vs = V.dot(side), wf = go.x * fwd.x + go.z * fwd.z, ws = go.x * side.x + go.z * side.z, want = Math.hypot(wf, ws), xl = Math.hypot(vf - wf, vs - ws), over = !this.fresh && !this.busy && !rest && xl > MOVE.dead && (gx * V.x + gz * V.z < MOVE.same * Math.hypot(gx, gz) * Math.hypot(V.x, V.z) || Math.hypot(gx, gz) < 0.5) && (vf - wf) * vf + (vs - ws) * vs > 0.3 * xl * Math.hypot(vf, vs), brk = this.brk = over ? MOVE.hold : this.fresh || rest || this.busy ? 0 : Math.max(0, (this.brk || 0) - dt), K = this.fresh ? RECOVER : rest ? STAND : brk ? BRAKE : TUNE, far = brk ? MOVE.far : 0.42, w0 = Math.sqrt(9.8 / (0.95 * s));
     // Which way the arms reach and the load on them, along and across where the body faces. A load moves the balance
@@ -197,14 +214,17 @@ export class Doll {
     const mx = (f0.x + f1.x) / 2 - this.com.x - V.x / w0, mz = (f0.z + f1.z) / 2 - this.com.z - V.z / w0, ox_ = lx * fwd.x + lz * fwd.z, os_ = lx * side.x + lz * side.z, ef = ox_ - (mx * fwd.x + mz * fwd.z), es = os_ - (mx * side.x + mz * side.z), split = Math.abs((f0.x - f1.x) * fwd.x + (f0.z - f1.z) * fwd.z), wide = (f1.x - f0.x) * side.x + (f1.z - f0.z) * side.z;
     // A steered leg goes where you want until the body is really tipping. Then it catches the fall and lifts again.
     const steer = !this.fresh && c.legs && (c.legs[0] || c.legs[1]), one = steer && !(c.legs[0] && c.legs[1]) ? BAL.one : 0, so = c.legs?.[0] ? 1 : 0, sx_ = (so ? f1.x - f0.x : f0.x - f1.x) / 2 * one, sz_ = (so ? f1.z - f0.z : f0.z - f1.z) / 2 * one, tip = this.tip = Math.hypot(ef - sx_ * fwd.x - sz_ * fwd.z, es - sx_ * side.x - sz_ * side.z); this.brace = steer ? Math.max(0, this.brace - dt) : 0; this.out = steer && !this.brace ? (this.out || 0) + dt : 0; if (steer && (this.brace ? tip > BAL.back : tip > (this.out > BAL.tire ? BAL.tired : BAL.brace))) this.brace = Math.max(this.brace, this.brace ? 0.03 : BAL.hold);
-    const free = steer && !this.brace, ok = !this.fresh && idle && want < 0.4 && Math.abs(ef) < (this.calm ? 0.1 : 0.05) && Math.abs(es) < (this.calm ? 0.16 : 0.07) && split < 0.12 && wide > 0.08 && wide < 0.5;
+    const free = steer && !this.brace, C = CALM, was = this.calm, ok = !this.fresh && idle && Math.abs(ef) < (was ? C.out : C.in) * s + split / 2 && Math.abs(es) < (was ? C.wide : C.side) * s + (wide - 0.2 * s) / 2 && split < C.split * s && Math.abs(wide / s - 0.2) < C.near && (was || Math.abs(f0.y - f1.y) < 0.05);
     this.calm = ok && !free ? 1 : 0; this.walk += clamp((this.calm ? 0 : 1) - this.walk, -dt * 6, dt * 6);
     // The trunk leans away from a leg that is held out.
     const lg = free ? c.legs[0] || c.legs[1] : null, gf = lg ? lg.dot(fwd) : 0, gs = lg ? lg.dot(side) : 0;
     const tl = clamp(wf * K.lean + (wf - vf) * K.lerr - af * ab - pf * BAL.ll - gf * BAL.lb, -0.4, 0.45), ts = clamp(ws * K.lean + (ws - vs) * K.lerr - as * ab - ps * BAL.ll - gs * BAL.lb, -0.32, 0.32), trunk = X.copy(UP).addScaledVector(fwd, tl).addScaledVector(side, ts).normalize();
     const TW = q().setFromUnitVectors(UP, trunk).multiply(Y), TI = TW.clone().invert();
     if (this.calm) {
-      for (let i = 0; i < 2; i++) { this.tucked(i, false); e.copy(DOWN).addScaledVector(side, (i ? 1 : -1) * 0.06).addScaledVector(fwd, clamp(ef * 0.6, -0.1, 0.1)).normalize(); qb.setFromUnitVectors(DOWN, e).multiply(Y); this.muscle(LEGL + i, qc.copy(Y).invert().multiply(qb), 1500 * P, 90 * P, K.max * P); }
+      const lx_ = f1.x - f0.x, lz_ = f1.z - f0.z, l_ = Math.hypot(lx_, lz_) || 1, nx = -lz_ / l_, nz = lx_ / l_, av = this.bodies[BODY].angvel(), tr = a.set(0, 1, 0).applyQuaternion(this.rot[BODY]);
+      const off_ = lx * nx + lz * nz - ((f0.x + f1.x) / 2 - this.com.x) * nx - ((f0.z + f1.z) / 2 - this.com.z) * nz; this.sums = was ? clamp((this.sums || 0) + off_ * dt, -0.1, 0.1) : 0;
+      const vn = V.x * nx + V.z * nz, xi = off_ + vn / w0, fold = clamp(C.hip * (xi - clamp(xi, -C.edge, C.edge)) + C.com * off_ + C.vel * vn + C.tilt * (tr.x * nx + tr.z * nz) + C.rate * (av.x * nz - av.z * nx) + C.sum * this.sums, -C.far, C.far), cf = fold * (nx * fwd.x + nz * fwd.z), cs = fold * (nx * side.x + nz * side.z), ap = ((f1.x - f0.x) * fwd.x + (f1.z - f0.z) * fwd.z) / 2, B_ = Y.clone().invert();
+      for (let i = 0; i < 2; i++) { const n = i ? 1 : -1; this.tucked(i, false); e.copy(DOWN).addScaledVector(side, n * (wide / 2 - HIP[0] * s) / L + cs).addScaledVector(fwd, n * ap / L + cf).normalize(); qb.setFromUnitVectors(DOWN, e).multiply(Y); this.muscle(LEGL + i, qc.copy(B_).multiply(qb), C.k * P, C.d * P, C.max * P); }
       this.t = 0; this.sway = null; this.armsTo(c, P); return;
     }
     // Effort builds while the body is slower than intended, whatever the reason.
@@ -245,6 +265,13 @@ export class Doll {
   // On the floor: hands and feet press down until the trunk is off the ground, then the hips swing it up
   // over the feet. If that topples, the body flops, shifts its limbs a little and has another go.
   rise(dt, c, Y, P) {
+    // A leg on the stick means staying down: that leg goes where it is steered, the other rests, and the arms do as they are
+    // told. Letting go of the stick is what starts getting up.
+    if (c.legs && (c.legs[0] || c.legs[1])) {
+      this.gt = this.ready = this.perch = this.lain = 0; const un = qa.copy(this.rot[BODY]).invert().clone();
+      for (let i = 0; i < 2; i++) { this.tucked(i, false); const l = c.legs[i]; if (l) { qb.setFromUnitVectors(DOWN, l).multiply(Y); this.muscle(LEGL + i, qc.copy(un).multiply(qb), 90 * P, 9 * P, 60 * P); } else this.muscle(LEGL + i, qc.identity(), 0, SETTLE.kd, 30); }
+      this.armsTo(c, P); return;
+    }
     if (!this.base !== !this.onto) { this.onto = this.base; this.fails = 0; } const K = RISE, r = this.rot[BODY], U_ = X.set(0, 1, 0).applyQuaternion(r).clone(); if (P < 0.5) this.gt = 0; this.gt += dt;
     // Tumbling, or clinging high up with nothing underneath: go loose until the world stops spinning, then start again.
     const w = this.bodies[BODY].angvel(); if (Math.hypot(w.x, w.y, w.z) > SETTLE.spin && (this.loose || 0) < 1 || this.high) this.rest = SETTLE.time; this.loose = this.rest > 0 ? (this.loose || 0) + dt : Math.max(0, (this.loose || 0) - dt * 0.5);
