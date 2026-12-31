@@ -708,7 +708,7 @@ export class Game {
         go(n.x, n.z, z.spd); if (z.moved < 0.25) z.jam = (z.jam || 0) + dt; else z.jam = Math.max(0, (z.jam || 0) - dt * 2); const shut = g && (gateBlocked(g) || g.doors.some(i => !this.doors[i].off));
         if (shut && Math.abs(g.ax ? z.x - g.x : z.pz - g.z) < 1.15 && (gateBlocked(g) || z.jam > 0.7)) { // pound on whatever is in the way
           const yaw = g.ax ? (z.x > g.x ? Math.PI / 2 : -Math.PI / 2) : (z.pz > g.z ? 0 : Math.PI); go(n.x, n.z, 0.9, yaw); z.st = 2; for (const h of [0, 1]) A(h, yaw, 0.35 + Math.sin(this.time * 8 + h * 2.6 + z.id) * 0.95, 190); z.gateT += dt;
-          if (z.gateT > 1.25) { z.gateT = 0; if (gateBlocked(g)) this.gate(z, { g: g.id, op: 'dmg', n: g.planks ? 22 : 40, gl: g.planks ? 0 : 1 }); else { const o = g.doors.map(i => this.doors[i]).filter(o => !o.off)[0]; if (o) this.doorHit({ d: o.id, n: 12, i: [-Math.sin(yaw) * 22, 0, -Math.cos(yaw) * 22] }); } } return;
+          if (z.gateT > 1.25) { z.gateT = 0; if (gateBlocked(g)) this.gate(z, { g: g.id, op: 'dmg', n: g.planks ? 22 : 40, gl: g.planks ? 0 : 1 }); else { const o = g.doors.map(i => this.doors[i]).filter(o => !o.off)[0]; if (o) this.doorHit({ d: o.id, n: 15, i: [-Math.sin(yaw) * 22, 0, -Math.cos(yaw) * 22] }); } } return;
         }
         if (z.jam > 1.4) { z.jam = 0; z.stuck = rand(0.5, 1.1); z.sa = rand(0, 6.28); }
       }
