@@ -7,6 +7,7 @@ export function rng(seed) {
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
+  f.at = () => a; // where the sequence is, for a loop that has to run it itself
   f.range = (lo, hi) => lo + f() * (hi - lo);
   f.int = (lo, hi) => lo + Math.floor(f() * (hi - lo + 1));
   f.pick = arr => arr[Math.floor(f() * arr.length)];

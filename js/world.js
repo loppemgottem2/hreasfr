@@ -127,17 +127,22 @@ export class World {
   // Which grid someone at this height is on: 0, or the offset of the one upstairs.
   storey(x, z, y) { const L = this.lay; return !L || !(y > L.y - 0.2) || L.ramps.some(r => x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1) ? 0 : NW * ND; }
   cost(k) { if (this.wall[k]) return Infinity; const g = this.gi[k]; return 1 + (g >= 0 ? this.gates[g].cost : 0) + (this.soft[k] === 2 ? 5 : this.soft[k] * 0.8); }
-  // Walking distance from every cell to the nearest target.
+  // Walking distance from every cell to the nearest target. All of it at once would be a hitch twice a second, so flow()
+  // only starts it, and flowing() does a share every step, on a copy that takes over when it is complete.
   flow(targets) {
     for (const g of this.gates) g.cost = plankCount(g) * 5 + g.glass * 3 + (g.doors.some(i => !this.doors[i].off) ? 2 : 0);
-    const F = this.field.fill(Infinity), K = [], V_ = [];
-    const push = (k, c) => { let i = K.length; K.push(k); V_.push(c); while (i) { const p = (i - 1) >> 1; if (V_[p] <= c) break; K[i] = K[p]; V_[i] = V_[p]; i = p; } K[i] = k; V_[i] = c; };
-    const pop = () => { const k = K[0], lk = K.pop(), lv = V_.pop(), n = K.length; if (n) { let i = 0; for (;;) { let c = i * 2 + 1; if (c >= n) break; if (c + 1 < n && V_[c + 1] < V_[c]) c++; if (V_[c] >= lv) break; K[i] = K[c]; V_[i] = V_[c]; i = c; } K[i] = lk; V_[i] = lv; } return k; };
-    for (const t of targets) { const k = this.open(t.x, t.z, t.y); F[k] = 0; push(k, 0); }
-    while (K.length) {
-      const c = V_[0], k = pop(); if (c > F[k]) continue; const o = k < NW * ND ? 0 : NW * ND, x = k % NW, z = ((k - o) / NW) | 0, up = this.ups.get(k); if (up !== undefined) { const n = Math.fround(c + this.cost(up)); if (n < F[up]) { F[up] = n; push(up, n); } }
-      for (let i = 0; i < 8; i++) { const a = DX[i], b = DZ[i], u = x + a, w = z + b; if (u < 0 || w < 0 || u >= NW || w >= ND) continue; if (i > 3 && (this.wall[x + a + z * NW + o] || this.wall[x + w * NW + o])) continue; const j = u + w * NW + o, n = Math.fround(c + this.cost(j) * (i > 3 ? 1.414 : 1)); /* same precision as the field, or ties queue forever */ if (n < F[j]) { F[j] = n; push(j, n); } }
+    const F = (this.back ||= new Float32Array(this.field.length)).fill(Infinity); this.Q ||= { k: [], v: [], n: 0 }; this.Q.n = 0; this.busy = true;
+    for (const t of targets) { const k = this.open(t.x, t.z, t.y); F[k] = 0; this.queue(k, 0); }
+  }
+  queue(k, c) { const { k: K, v: V_ } = this.Q; let i = this.Q.n++; while (i) { const p = (i - 1) >> 1; if (V_[p] <= c) break; K[i] = K[p]; V_[i] = V_[p]; i = p; } K[i] = k; V_[i] = c; }
+  flowing(share = Infinity) {
+    if (!this.busy) return; const F = this.back, Q = this.Q, K = Q.k, V_ = Q.v, S = NW * ND, wall = this.wall;
+    while (Q.n && share-- > 0) {
+      const c = V_[0], k = K[0], n = --Q.n; if (n) { const lk = K[n], lv = V_[n]; let i = 0; for (;;) { let q = i * 2 + 1; if (q >= n) break; if (q + 1 < n && V_[q + 1] < V_[q]) q++; if (V_[q] >= lv) break; K[i] = K[q]; V_[i] = V_[q]; i = q; } K[i] = lk; V_[i] = lv; }
+      if (c > F[k]) continue; const o = k < S ? 0 : S, x = k % NW, z = ((k - o) / NW) | 0, up = this.ups.size ? this.ups.get(k) : undefined; if (up !== undefined) { const n = Math.fround(c + this.cost(up)); if (n < F[up]) { F[up] = n; this.queue(up, n); } }
+      for (let i = 0; i < 8; i++) { const u = x + DX[i], w = z + DZ[i]; if (u < 0 || w < 0 || u >= NW || w >= ND) continue; const j = u + w * NW + o; if (wall[j] || i > 3 && (wall[u + z * NW + o] || wall[x + w * NW + o])) continue; const n = Math.fround(c + this.cost(j) * (i > 3 ? 1.414 : 1)); /* same precision as the field, or ties queue forever */ if (n < F[j]) { F[j] = n; this.queue(j, n); } }
     }
+    if (!Q.n) { this.busy = false; this.back = this.field; this.field = F; }
   }
   open(x, z, y = 0) { // nearest walkable cell
     const o = this.storey(x, z, y), cx = clamp(Math.floor(x / N), 0, NW - 1), cz = clamp(Math.floor(z / N), 0, ND - 1); let best = cx + cz * NW + o, bd = 1e9;
@@ -160,15 +165,20 @@ export class World {
     for (const b of this.solids) if (b.y0 < Y + 0.6 && b.y1 > Y + 2.55 && !b.deck) for (let z = Math.round(b.z0 / N - 0.3); z < b.z1 / N + 0.3 - 0.5; z++) for (let x = Math.round(b.x0 / N - 0.3); x < b.x1 / N + 0.3 - 0.5; x++) if (x >= 0 && z >= 0 && x < NW && z < ND) wall[x + z * NW] = 1;
     for (const g of this.gates) if (g.kind !== 'door' && (g.y > 1) === !!f) for (let i = 0; i < g.w / N; i++) for (const s of [-0.25, 0.25]) { const x = Math.floor((g.ax ? g.x + s : g.x - g.w / 2 + (i + 0.5) * N) / N), z = Math.floor((g.ax ? g.z - g.w / 2 + (i + 0.5) * N : g.z + s) / N); wall[x + z * NW] = 0; }
     for (const b of [...this.solids, ...decks.map(d => ({ ...d, y0: 3 }))]) if (b.y0 > Y + (this.map.porch[0] < 3 ? 2.5 : 3) && b.y0 < hi && (b.x1 - b.x0) * (b.z1 - b.z0) > 20) for (let z = Math.max(0, Math.floor(b.z0 / N)); z < Math.min(ND, b.z1 / N); z++) for (let x = Math.max(0, Math.floor(b.x0 / N)); x < Math.min(NW, b.x1 / N); x++) roof[x + z * NW] = Math.max(roof[x + z * NW], b.y0 > this.map.porch[0] && b.y0 < this.map.porch[1] && b.z0 >= this.map.porch[2] - 1 ? 1 : 2);
+    // The same walls and lamps give the same light, so a map that comes round again is not worked out again.
+    const lamps = JSON.stringify(this.map.lamps), old = LIT.find(l => l.f === f && l.lamps === lamps && l.wall.every((v, i) => v === wall[i]) && l.roof.every((v, i) => v === roof[i])); if (old) return old.out;
     const clear = (ax, az, bx, bz) => { const n = Math.ceil(Math.hypot(bx - ax, bz - az) * 1.3); for (let i = 1; i < n; i++) if (wall[Math.floor(ax + (bx - ax) * i / n) + Math.floor(az + (bz - az) * i / n) * NW]) return false; return true; };
     for (const l of this.map.lamps) if (!this.lay || (l.y > this.lay.y) === !!f) { const lx = l.x / N, lz = l.z / N, r = l.r / N; for (let z = Math.max(0, Math.floor(lz - r)); z < Math.min(ND, lz + r); z++) for (let x = Math.max(0, Math.floor(lx - r)); x < Math.min(NW, lx + r); x++) { const d = Math.hypot(x + 0.5 - lx, z + 0.5 - lz) / r; if (d >= 1 || this.lay && !roof[x + z * NW] || !clear(lx, lz, x + 0.5, z + 0.5)) continue; const f = (1 - d * d) ** 2 * 0.62, k = (x + z * NW) * 3; for (let c = 0; c < 3; c++) L[k + c] += l.c[c] * f; } }
     for (let z = 0; z < ND; z++) for (let x = 0; x < NW; x++) {
       const k = x + z * NW; if (!roof[k]) { A[k] = 1; continue; } let s = 0;
-      for (let i = 0; i < 20; i++) { const a = i / 20 * 6.283, c = Math.cos(a), t = Math.sin(a); for (let d = 1; d < 15; d++) { const u = Math.floor(x + 0.5 + c * d), w = Math.floor(z + 0.5 + t * d); if (u < 0 || w < 0 || u >= NW || w >= ND || wall[u + w * NW]) break; if (!roof[u + w * NW]) { s += 1 - d / 15; break; } } } A[k] = Math.min(1, s / 20 * 1.7 + (roof[k] === 1 ? 0.5 : 0));
+      for (let i = 0; i < 20; i++) for (let d = 1; d < 15; d++) { const n = i * 15 + d, u = x + RX[n], w = z + RZ[n]; if (u < 0 || w < 0 || u >= NW || w >= ND) break; const j = u + w * NW; if (wall[j]) break; if (!roof[j]) { s += 1 - d / 15; break; } } A[k] = Math.min(1, s / 20 * 1.7 + (roof[k] === 1 ? 0.5 : 0));
     }
     for (let k = 0; k < NW * ND; k++) { for (let c = 0; c < 3; c++) out[k * 4 + c] = clamp(L[k * 3 + c], 0, 1) * 255; out[k * 4 + 3] = A[k] * 255; }
-    return out;
+    LIT.push({ f, lamps, wall, roof, out }); if (LIT.length > 6) LIT.shift(); return out;
   }
 }
+const LIT = [];
+// Which cells lie 1 to 14 steps away in each of 20 directions.
+const RX = new Int8Array(300), RZ = new Int8Array(300); for (let i = 0; i < 20; i++) for (let d = 1; d < 15; d++) { const a = i / 20 * 6.283; RX[i * 15 + d] = Math.floor(0.5 + Math.cos(a) * d); RZ[i * 15 + d] = Math.floor(0.5 + Math.sin(a) * d); }
 const DX = [1, -1, 0, 0, 1, 1, -1, -1], DZ = [0, 0, 1, -1, 1, -1, 1, -1];
 export { R, GROUPS, G };

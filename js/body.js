@@ -207,7 +207,22 @@ const trunk = (c, y0, y1, col) => poly(c, [[-0.24, y0], [0.24, y0], [0.24, y1], 
 const leg = (c, a, b, col) => { for (const s of [-1, 1]) { const x = t => s * (HIP[0] + Math.sin(LA) * t), y = t => HIP[1] - t; poly(c, [[s * -0.002, y(a)], [x(a) + s * 0.14, y(a)], [x(b) + s * 0.14, y(b)], [s * -0.002, y(b)]], col); } };
 const WAIST = 0.735, ARM_END = 0.4, LEG_END = LEG + 0.02;
 function folds(c, R, col, area, n) { c.globalAlpha = 0.35; for (let i = 0; i < n; i++) { const [x0, y0, x1, y1] = area, x = R.range(x0, x1), y = R.range(y0, y1), l = R.range(0.03, 0.09); c.strokeStyle = col; c.lineWidth = R.range(0.004, 0.009); c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(x + R.range(-0.03, 0.03), y - l / 2, x + R.range(-0.02, 0.02), y - l); c.stroke(); } c.globalAlpha = 1; }
-function weave(c, e, R, k) { const d = c.getImageData(0, 0, e.width, e.height), a = d.data; for (let i = 0; i < a.length; i += 4) { const x = (i >> 2) % e.width, y = (i >> 2) / e.width | 0, n = (R() - 0.5) * k + ((x ^ y) & 2 ? 1.5 : -1.5); a[i] += n; a[i + 1] += n; a[i + 2] += n; } c.putImageData(d, 0, 0); }
+// The numbers are those of R (see rng in util.js), worked out on the spot: half a million calls froze the game for a moment
+// whenever somebody joined.
+// It can also be woven a few rows at a time, by whoever calls loom(): true when that is all.
+function weaver(c, e, R, k) {
+  const W_ = e.width, H = e.height; let d = null, s = R.at(), i = 0, y = 0;
+  return rows => {
+    if (!d) { d = c.getImageData(0, 0, W_, H); if (rows < H) return false; } const p = d.data;
+    for (const to = Math.min(H, y + rows); y < to; y++) for (let x = 0; x < W_; x++, i += 4) {
+      s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      const n = (((t ^ (t >>> 14)) >>> 0) / 4294967296 - 0.5) * k + ((x ^ y) & 2 ? 1.5 : -1.5); p[i] += n; p[i + 1] += n; p[i + 2] += n;
+    }
+    if (y < H) return false; c.putImageData(d, 0, 0); return true;
+  };
+}
+const weave = (...a) => weaver(...a)(1e9), looms = [];
+export const loom = (rows = 70) => { const l = looms[0]; if (l && l.go(rows)) { l.tex.needsUpdate = true; looms.shift(); } return looms.length; };
 
 function dress(S, R, fit, topC, legC, tone) {
   const { on, both } = S, T_ = css(topC), D = css(mix(topC, -0.25)), DD = css(mix(topC, -0.45)), Lt = css(mix(topC, topC > 0xd00000 ? 0.5 : 0.28)), P = css(legC), PD = css(mix(legC, -0.28)), PL = css(mix(legC, 0.18)), skinC = css(tone), W = '#efece4';
@@ -242,7 +257,7 @@ const texOf = e => { const t = new T.CanvasTexture(e); t.flipY = false; t.colorS
 
 export function paintPlayer(lk) {
   const tone = TONES[lk.tone], S = sheet(tone), R = rng(77);
-  dress(S, R, lk.fit, DYES[lk.top], LEGDYES[lk.legs], tone); S.both(c => hands(c, tone)); S.on(0, c => { eyes(c, 0.054, 0.042, 0.0205); mouth(c, css(mix(tone, -0.72))); }); weave(S.c, S.e, R, 7); return texOf(S.e);
+  dress(S, R, lk.fit, DYES[lk.top], LEGDYES[lk.legs], tone); S.both(c => hands(c, tone)); S.on(0, c => { eyes(c, 0.054, 0.042, 0.0205); mouth(c, css(mix(tone, -0.72))); }); const tex = texOf(S.e); looms.push({ tex, go: weaver(S.c, S.e, R, 7) }); return tex; // the cloth gets its grain over the next few frames
 }
 export function paintZombie(seed) {
   const R = rng(seed * 991 + 5), tone = R.pick([0xb7d79a, 0xa9d8b0, 0xc3dca0, 0x9fd2a8, 0xb0d6a4]), S = sheet(tone), { on, both } = S, dirt = css(mix(tone, -0.2)), dark = css(mix(tone, -0.38));

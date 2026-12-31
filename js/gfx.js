@@ -37,6 +37,11 @@ vec3 fogged(vec3 c, vec3 wp){ return mix(c, uFog, smoothstep(34., 120., distance
 `;
 const FLATD = 'void main(){ gl_FragColor = vec4(1.); }';
 
+// Does the block w stand between the eye E and every corner of the box o?
+const behind = (w, o, E) => {
+  for (let c = 0; c < 8; c++) { let lo = 0, hi = 1; for (let i = 0; i < 3; i++) { const e = E[i], d = o[c >> i & 1 ? i + 3 : i] - e; if (d < 1e-9 && d > -1e-9) { if (e < w[i] || e > w[i + 3]) return false; continue; } let p = (w[i] - e) / d, q = (w[i + 3] - e) / d; if (p > q) { const k = p; p = q; q = k; } if (p > lo) lo = p; if (q < hi) hi = q; if (lo > hi) return false; } }
+  return true;
+};
 export class Gfx {
   constructor(canvas) {
     this.r = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -67,10 +72,7 @@ export class Gfx {
   // Are these boxes [x0, y0, z0, x1, y1, z1], and whatever lies between them, out of the picture?
   gone(a, b = a) {
     for (const { normal: n, constant: c } of this.fr.planes) if (n.x * (n.x > 0 ? a[3] : a[0]) + n.y * (n.y > 0 ? a[4] : a[1]) + n.z * (n.z > 0 ? a[5] : a[2]) + c < 0 && (a === b || n.x * (n.x > 0 ? b[3] : b[0]) + n.y * (n.y > 0 ? b[4] : b[1]) + n.z * (n.z > 0 ? b[5] : b[2]) + c < 0)) return true;
-    const E = this.eye, cut = (w, x, y, z) => { // does the block stand between the eye and this point?
-      let lo = 0, hi = 1; const P = [x, y, z]; for (let i = 0; i < 3; i++) { const d = P[i] - E[i]; if (Math.abs(d) < 1e-9) { if (E[i] < w[i] || E[i] > w[i + 3]) return false; continue; } let p = (w[i] - E[i]) / d, q = (w[i + 3] - E[i]) / d; if (p > q) { const k = p; p = q; q = k; } if (p > lo) lo = p; if (q < hi) hi = q; if (lo > hi) return false; } return true; };
-    const all = (w, o) => { for (let i = 0; i < 8; i++) if (!cut(w, o[i & 1 ? 3 : 0], o[i & 2 ? 4 : 1], o[i & 4 ? 5 : 2])) return false; return true; };
-    for (const w of this.walls) if (all(w, a) && (a === b || all(w, b))) return true;
+    const E = this.eye; for (const w of this.walls) if (behind(w, a, E) && (a === b || behind(w, b, E))) return true;
     return false;
   }
   sees(b) { return !this.gone(b); }

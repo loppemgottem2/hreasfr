@@ -3,7 +3,7 @@
 import { MAPS, RESIST, M, W, D } from './map.js';
 import { World, gateBlocked, plankCount, boardBox, DT, R } from './world.js';
 import { Gfx, T, U } from './gfx.js';
-import { Char, MK, HAND_Z, paintPlayer, paintZombie, cleanLook } from './body.js';
+import { Char, MK, HAND_Z, paintPlayer, paintZombie, loom, cleanLook } from './body.js';
 import { Doll, LEG, HOOKS, BAL, NIMBLE } from './doll.js';
 import { DEF, GUNS, MELEE, BLUNT, MARKS, FRAIL, PIECES, HEFT, FIST, KICK, HEAL, NAMES } from './items.js';
 import { input, readInput, endInput } from './input.js';
@@ -26,6 +26,8 @@ const grit = o => Math.min(BAL.fric, BAL.edge / (o.d.mass * 9.8));
 const carry = o => o.d.mass < 6.5 && o.d.half[1] < 0.3;
 // How far the limb stick takes an arm, in radians: outward, across the chest (club: with something to swing), up, down;
 // and the furthest round from where the body faces, outward (wide) and across (far).
+// How many cells of the way to the players are worked out in one step.
+const FLOW = 2000;
 // How a zombie's nails cut: how near the hand has to be, how fast it has to go in a swipe or otherwise, how long it has to
 // drag, and the wait before the next.
 const NAILS = { near: 0.09, swipe: 1.4, fling: 3, hold: 0.03, rest: 0.75 };
@@ -100,21 +102,21 @@ export class Game {
   setLook(look) { this.look = cleanLook(look); if (this.me) { this.me.look = this.look; this.me.ch.u.uT.value = this.texFor(this.look); } this.trim(); }
 
   menu() {
-    this.net.close(); this.playing = false; this.host = true; this.keyPid.clear(); this.build((Math.random() * 1e9) | 0, this.anyMap()); this.players.clear(); this.hostPid = 1; this.seen = -1;
+    this.net.close(); this.playing = false; this.host = true; this.keyPid.clear(); this.build((Math.random() * 1e9) | 0, this.anyMap()); this.players.clear(); this.hostPid = 1; this.wait = 0; $('place').classList.remove('on');
     this.addPlayer(1, this.look, { ...this.map.menu, yaw: Math.PI }, true); this.spin = 0; this.trim(); $('tagline').textContent = `${MAPS[this.mapNo].name}, with zombies.`;
   }
   async play(online) {
     this.host = true; this.zoom = 4; this.first = false; this.keep = null;
     const how = online ? await this.net.join() : 'solo';
     if (how !== 'client') { this.host = true; this.build((Math.random() * 1e9) | 0, this.mapNo, this.crowd(1)); this.players.clear(); this.hostPid = 1; this.addPlayer(1, this.look, null, true); }
-    this.playing = true; this.spec = null; this.title(); return how;
+    this.playing = true; this.spec = null; this.arrive(); return how;
   }
   anyMap() { return (Math.random() * MAPS.length) | 0; }
   newRound() { this.cast('round', { seed: (Math.random() * 1e9) | 0, map: this.anyMap(), n: this.crowd() }); }
-  // The name of a map, shown when you arrive in it. Another round in the same one starts without it.
-  title() {
-    if (this.seen === this.mapNo) return; this.seen = this.mapNo; const e = $('place'); e.textContent = MAPS[this.mapNo].name; e.classList.remove('on'); void e.offsetWidth; e.classList.add('on');
-  }
+  // The name of a map, shown at the start of every round and when you come into one. It waits, behind the black if there is
+  // any, until the new round has been drawn a few times: that is the slow part, and it would swallow the first of it.
+  arrive() { this.wait = 4; }
+  title() { const e = $('place'); e.textContent = MAPS[this.mapNo].name; e.classList.remove('on'); void e.offsetWidth; e.classList.add('on'); }
 
   // ---- messages. act(): ask for something. cast(): the host makes it true everywhere.
   act(t, d) { if (this.host) this.onAct(this.me?.pid, t, d); else this.net.send({ t: 'a', k: t, d }); }
@@ -152,7 +154,7 @@ export class Game {
     const arrive = (c, x, z, ok, s, marks) => { c.x = x; c.pz = z; c.ch.marks = marks; c.ch.sync(); c.alive = !!ok; if (!ok && unpackDoll(s, c.net)) { this.snapTo(c); c.doll.limp(); c.hp = 0; c.deadAt = this.time; this.dead.push(c); return; } if (!ok) { c.doll.dispose(); c.doll = null; c.ch.mesh.visible = false; return; } if (this.mine(c)) return c.doll.teleport(x, z); if (unpackDoll(s, c.net)) this.snapTo(c); };
     for (const [id, s, x, z, hp, ok, marks] of m.Z) { const q = this.zoms[id]; q.hp = hp; arrive(q, x, z, ok, s, marks); }
     for (const [pid, look, ok, marks, x, z, yaw, s] of m.P) arrive(this.addPlayer(pid, look, { x, z, yaw }, pid === m.pid), x, z, ok, s, marks);
-    this.playing = true; this.spec = null; this.deadT = this.me.alive ? 0 : 9; this.title(); this.ui();
+    this.playing = true; this.spec = null; this.deadT = this.me.alive ? 0 : 9; if (!this.keep) this.arrive(); else $('fade').classList.remove('on'); this.ui();
   }
   onLeft(key) { const pid = this.keyPid.get(key); this.keyPid.delete(key); if (pid && this.players.has(pid)) this.cast('leave', { pid }); }
   // The host vanished: someone still here takes over the same round.
@@ -292,10 +294,9 @@ export class Game {
     else if (t === 'burst') { play('glass1', d.p[0], d.p[2]); g.spray('dust', ...d.p, [0, 0.3, 0], 14); }
     else if (t === 'round') {
       const ps = [...this.players.values()].map(p => [p.pid, p.look, p.ghost]), mine = this.me.pid; this.build(d.seed, d.map, d.n); this.players.clear();
-      for (const [pid, look, ghost] of ps) this.addPlayer(pid, look, null, pid === mine).ghost = ghost; this.spec = null; this.deadT = 0; $('win').hidden = true; $('fade').classList.remove('on');
-      if (this.seen !== this.mapNo) this.title();
+      for (const [pid, look, ghost] of ps) this.addPlayer(pid, look, null, pid === mine).ghost = ghost; this.spec = null; this.deadT = 0; $('win').hidden = true; this.arrive();
     } else if (t === 'more') this.more(clamp(d.n | 0, 0, ZOMBIES + EXTRA * 9));
-    else if (t === 'win') { $('win').hidden = false; $('winText').textContent = d.pid === this.me.pid ? 'You win' : 'Last one standing wins'; setTimeout(() => $('fade').classList.add('on'), 4200); }
+    else if (t === 'win') { $('win').hidden = false; $('winText').textContent = d.pid === this.me.pid ? 'You win' : 'Last one standing wins'; const w = this.world; setTimeout(() => { if (this.playing && this.world === w) $('fade').classList.add('on'); }, 4200); }
     else if (t === 'lost') $('fade').classList.add('on');
     else if (t === 'clear') this.toast('Every zombie is dead. Last player standing wins.');
   }
@@ -307,7 +308,7 @@ export class Game {
 
   // ---- per-frame
   tick(dt) {
-    dt = Math.min(dt, 0.1); this.time += dt;
+    dt = Math.min(dt, 0.1); this.time += dt; loom();
     if (!this.playing) return this.menuTick(dt);
     readInput(); const me = this.me;
     if (this.host) this.hostTick(dt);
@@ -315,6 +316,7 @@ export class Game {
     if (me.alive) this.steer(me, dt);
     this.physics(dt); if (me.alive) { this.camera(me, dt); for (let i = 0; i < 2; i++) this.hand(me, i, dt); if (input.grab) this.grabAny(me); this.kicks(me, dt); } else this.spectate(dt);
     this.stepBullets(dt); this.sync(dt); this.draw(dt); this.hud(); endInput();
+    if (this.wait && !--this.wait) { $('fade').classList.remove('on'); this.title(); }
   }
   menuTick(dt) {
     readInput(); endInput(); const me = this.me, c = me.ctl; this.spin += dt; const s = Math.sin(this.spin * 0.9); me.yaw = Math.PI + 0.2 + (this.turn || 0); c.yaw = me.yaw; c.wx = c.wz = 0;
@@ -393,10 +395,11 @@ export class Game {
   act2(g) { if (g.gone) return; g.gone = true; if (g.k[0] === 'z') this.cast('let', { k: g.k, h: g.h }); else this.act('let', { h: g.h }); }
   // Bodies and thrown things that go through a window break it.
   panes(live) {
+    const loose = []; if (this.host) for (const o of this.objs.values()) if (o.body && !o.kin && !o.d.scrap && ((o.sp || 0) > 0.05 || !o.body.isSleeping())) loose.push(o);
     for (const g of this.world.gates) if (g.glass && !(g.gt > this.time)) {
       const near = (p, r) => Math.abs((g.ax ? p.x - g.x : p.z - g.z)) < r && Math.abs(g.ax ? p.z - g.z : p.x - g.x) < g.w / 2 + 0.1 && p.y < g.y + g.h && p.y > g.y;
       for (const c of live) if (c.alive && this.mine(c) && Math.hypot(c.x - g.x, c.pz - g.z) < 2) { let v = 0, i = -1; c.doll.bodies.forEach((b, n) => { if (near(c.doll.pos[n], n === 1 ? 0.36 : n < 2 ? 0.3 : 0.62)) { const l = b.linvel(), s = Math.abs(g.ax ? l.x : l.z); if (s > v) { v = s; i = n; } } }); const sp = Math.abs(g.ax ? c.pvx || 0 : c.pvz || 0); if (Math.max(v * 0.55, sp) > 2.3) { g.gt = this.time + 0.35; if (c.z) this.gate(c, { g: g.id, op: 'dmg', gl: 1, n: 16, m: this.onPane(g, c.doll.pos[i < 0 ? 1 : i]) }); else { this.act('gate', { g: g.id, op: 'dmg', gl: 1, n: sp > 2.8 ? 40 : 16, m: this.onPane(g, c.doll.pos[i < 0 ? 1 : i]) }); } } }
-      if (this.host) for (const o of this.objs.values()) if (o.body && !o.kin && !o.d.scrap && near(o.pos, 0.2 + o.d.rad)) { const l = o.body.linvel(), s = Math.abs(g.ax ? l.x : l.z), was = o.sp || 0; if (Math.max(s, was) * Math.sqrt(o.d.mass) > 4.6) { g.gt = this.time + 0.3; this.gate({ x: g.ax ? g.x - Math.sign(l.x || 1) : g.x, pz: g.ax ? g.z : g.z - Math.sign(l.z || 1) }, { g: g.id, op: 'dmg', gl: 1, n: o.d.mass > 2 ? 40 : 16, m: this.onPane(g, o.pos) }); } }
+      for (const o of loose) if (near(o.pos, 0.2 + o.d.rad)) { const l = o.body.linvel(), s = Math.abs(g.ax ? l.x : l.z), was = o.sp || 0; if (Math.max(s, was) * Math.sqrt(o.d.mass) > 4.6) { g.gt = this.time + 0.3; this.gate({ x: g.ax ? g.x - Math.sign(l.x || 1) : g.x, pz: g.ax ? g.z : g.z - Math.sign(l.z || 1) }, { g: g.id, op: 'dmg', gl: 1, n: o.d.mass > 2 ? 40 : 16, m: this.onPane(g, o.pos) }); } }
     }
     for (const c of live) { c.pvx = lerp(c.pvx || 0, c.vx, 0.25); c.pvz = lerp(c.pvz || 0, c.vz, 0.25); }
   }
@@ -676,7 +679,7 @@ export class Game {
   noise(x, z, r) { for (const q of this.zoms) if (q.alive && Math.hypot(q.x - x, q.pz - z) < r * 1.3) q.aware = Math.max(q.aware, 12); }
   hostTick(dt) {
     const live = [...this.players.values()].filter(alive), zl = this.zoms.filter(alive).length;
-    this.flowT = (this.flowT || 0) - dt; if (this.flowT <= 0 && live.length) { this.flowT = 0.5; this.world.flow(live.map(p => ({ x: p.x, z: p.pz, y: p.y }))); }
+    this.flowT = (this.flowT || 0) - dt; this.world.flowing(FLOW); if (this.flowT <= 0 && live.length && !this.world.busy) { this.flowT = 0.5; this.world.flow(live.map(p => ({ x: p.x, z: p.pz, y: p.y }))); }
     this.wake = (this.wake ?? 12) - dt; if (this.wake <= 0) { this.wake = 8; const z = this.zoms.filter(q => q.alive && q.aware <= 0); if (z.length) z[(Math.random() * z.length) | 0].aware = 70; }
     for (const z of this.zoms) if (z.alive) this.think(z, live, dt);
     if (this.over) { this.over -= dt; if (this.over <= 0) { this.over = 0; this.newRound(); } return; }
