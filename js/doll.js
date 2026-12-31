@@ -47,9 +47,9 @@ const FEEL = grp(G.LIMB, SOLID | G.PROP); // what counts as something to lie or 
 export const PERCH = { tries: 1.021, lean: 3.636, slump: 10.53, vary: 0.3037, again: 0.2871, force: 0.08187, roll: 1.471, over: 1.393, rise: 0.201, across: 0.1383, quick: 15.23, hung: 0.5951, cross: 0.3367, row: 6.491, beat: -0.05665, crab: 1.701, flip: 0.748 };
 export const RISE = { a1: 0.2712, b1: -0.4284, ls: 0.8697, as: 1.116, kl: 1356, ka: 367.2, ra: 27.05, kd: 0.02923, ml: 370.2, ma: 157.7, kb: 0.8319, kz: 0.7237, kr: 0.1168, kk: 544.3, eb: -0.01452, ez: 1.241, er: 0.2308, ek: 155.6, ak: 107.8, hold: 0.06921, h: 0.3637, u: 0.3865 };
 export const SETTLE = { spin: 9, time: 0.2, kd: 5 };
-// How far a neck goes: turning, nodding and tipping sideways, in radians.
 // How far an ankle goes: toes up and down, turning, and rolling sideways, in radians.
 export const ANKLE = [0.85, 0.2, 0.45];
+// How far a neck goes: turning, nodding and tipping sideways, in radians.
 export const NECK = { turn: 0.95, nod: 0.75, tip: 0.5 };
 // Choosing a foot and where to put it: the gap kept between the feet; what a stretch, a crossed leg and lifting the
 // loaded leg count against a choice; how much better using the same leg again (keep) or changing over mid-step
