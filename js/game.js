@@ -625,8 +625,8 @@ export class Game {
         if (b.auth) {
           const L = v => v.map(r3), hr = b.G.wound * (0.8 + 0.4 * b.R()), dmg = b.G.dmg * pow * (ch.part === 0 ? 2.3 : ch.part === 1 ? 1 : 0.6) * (c.z && b.o[0] === 'z' ? 0.2 : 1), mk = [];
           // It takes flesh away where it goes in, more of it where it comes out, and now and then a whole chunk there.
-          // Flesh alone hardly stops it. A bone does, unless there is enough behind it to go through that as well.
-          const out = b.E - FLESH * th * (600 / b.v) ** 0.8 - stop >= 25, pierced = out && bone ? L(ch.ld) : [0, 0, 0], big = Math.random() < b.G.burst[0] * pow ? b.G.burst[1] * rand(0.85, 1.1) : 0, W_ = (l, r) => mk.push([ch.part, MK.HOLE, ...L(l), r3(Math.min(r, WIDEST[ch.part > 1 ? 2 : ch.part])), ...pierced]);
+          // Flesh alone hardly stops it. A bone does, unless there is enough behind it to go on through; the bone itself stays whole.
+          const out = b.E - FLESH * th * (600 / b.v) ** 0.8 - stop >= 25, big = Math.random() < b.G.burst[0] * pow ? b.G.burst[1] * rand(0.85, 1.1) : 0, W_ = (l, r) => mk.push([ch.part, MK.HOLE, ...L(l), r3(Math.min(r, WIDEST[ch.part > 1 ? 2 : ch.part])), 0, 0, 0]);
           W_(ch.lp, out ? hr : Math.max(hr, big)); if (out) W_(ch.lp1, Math.max(hr * 1.2, big)); if (b.R() < 0.5) mk.push([ch.part, MK.BLOOD, ...L(ch.lp), r3(0.055 + b.R() * 0.06), 0, 0, 0]);
           this.act('hit', { k: c.key, m: mk, d: dmg, i: push(mom * 6), pt: ch.part });
         }

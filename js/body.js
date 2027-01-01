@@ -132,8 +132,6 @@ void main(){
     vec4 a = uMA[i], b = uMB[i]; float mp = floor(b.w / 16.), k = b.w - mp * 16.;
     vec3 d = vL - a.xyz; float r = a.w, L = length(d);
     if (L > .45 || (abs(mp - part) > .5 && L > .16)) continue;
-    // a shot strong enough for bone leaves a small hole straight through it, and the bone in one piece: b is the way it went
-    if (k < .5 && lay > 1.5 && dot(b.xyz, b.xyz) > .5) { vec3 q = d - dot(d, b.xyz) * b.xyz; float e = length(q); if (e < .0085) discard; c *= mix(.35, 1., smoothstep(.0085, .012, e)); }
     if (k < 1.5) { float e = L * (1. + .7 * (nz - .5)); if (lay < 1.5 && e < r * (lay < .5 ? 1. : k < .5 ? .85 : .68)) discard; if (lay < .5) c = mix(vec3(.4,.02,.02), c, smoothstep(r * 1.02, r * (1.25 + .5 * nz), e)); }
     else if (lay < .5) {
       if (k < 3.5) { float t = dot(d, b.xyz); float w = r * .3 * max(0., 1. - t * t / (r * r)); float e = length(d - t * b.xyz) + (nz - .5) * .012; c = mix(vec3(.55,.05,.05), c, smoothstep(w, w + .022, e)); c = mix(vec3(.16,.0,.0), c, smoothstep(w * .35, w * .55, e)); }
