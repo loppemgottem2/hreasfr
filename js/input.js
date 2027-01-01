@@ -68,7 +68,7 @@ export function initInput(cv) {
     if (/^Arrow|Space/.test(e.code) && document.body.classList.contains('playing')) e.preventDefault();
   });
   addEventListener('keyup', e => { keys.delete(e.code); if (KEYED[e.code] < 2) input.let[KEYED[e.code]] = true; });
-  addEventListener('blur', () => { keys.clear(); mouseUse = [false, false]; B = null; fingers.clear(); looks.clear(); refresh(); });
+  addEventListener('blur', clearInput);
   $('cam').addEventListener('click', () => { input.cam = true; }); $('grab').addEventListener('click', () => { input.grab = true; });
   $('dropL').addEventListener('click', () => { input.drop[0] = true; }); $('dropR').addEventListener('click', () => { input.drop[1] = true; });
   refresh();
@@ -82,4 +82,6 @@ export function readInput() {
   for (const c in KEYED) if (keys.has(c)) L[KEYED[c]] = { x: keyLimb[KEYED[c]].x, y: -keyLimb[KEYED[c]].y };
   input.arm = [L[0], L[1]]; input.leg = [L[2], L[3]]; input.use = use; ringL.classList.toggle('on', use[0]); ringR.classList.toggle('on', use[1]);
 }
+// Lets go of everything, whatever a finger or a key is still holding.
+export function clearInput() { keys.clear(); mouseUse = [false, false]; B = null; fingers.clear(); looks.clear(); if (body) refresh(); endInput(); }
 export function endInput() { input.lookX = input.lookY = input.zoom = 0; input.drop = [false, false]; input.let = [false, false]; input.cam = input.grab = false; input.next = 0; }

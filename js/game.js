@@ -6,7 +6,7 @@ import { Gfx, T, U } from './gfx.js';
 import { Char, MK, HAND_Z, paintPlayer, paintZombie, loom, cleanLook } from './body.js';
 import { Doll, LEG, HOOKS, BAL, NIMBLE } from './doll.js';
 import { DEF, GUNS, MELEE, BLUNT, MARKS, FRAIL, PIECES, HEFT, FIST, KICK, HEAL, NAMES } from './items.js';
-import { input, readInput, endInput } from './input.js';
+import { input, readInput, endInput, clearInput } from './input.js';
 import { play, ear } from './audio.js';
 import { Net } from './net.js';
 import { packBody, unpackBody, packDoll, unpackDoll, newPose, place } from './pack.js';
@@ -59,7 +59,7 @@ export class Game {
   crowd(n = this.players.size) { return ZOMBIES + EXTRA * (clamp(n, 1, 10) - 1); }
   build(seed, map, count = 0) {
     for (const c of [...this.players.values(), ...this.zoms]) c.ch?.dispose();
-    this.zoms = []; this.objs.clear(); this.bullets = []; this.grips.clear(); this.links = new Map(); this.slick = null; this.dead = []; this.over = 0; this.cleared = false; this.time = 0; this.acc = 0; this.seed = seed; this.world?.dispose();
+    this.zoms = []; this.objs.clear(); this.bullets = []; this.grips.clear(); this.links = new Map(); this.slick = this.forced = null; this.dead = []; this.over = 0; this.cleared = false; this.time = 0; this.acc = 0; this.seed = seed; this.world?.dispose();
     this.mapNo = MAPS[map] ? map : 0; this.map = MAPS[this.mapNo].make(seed); this.world = new World(this.map); this.doors = this.world.doors; this.gfx.level(this.map, ...this.world.bake());
     this.map.objs.forEach((o, i) => { const flat = o.kind in GUNS || o.kind in MELEE, q = new T.Quaternion().setFromEuler(new T.Euler(o.kind in MELEE && o.kind !== 'plank' ? Math.PI / 2 : o.kind === 'plank' ? Math.PI / 2 : 0, o.yaw, o.kind in GUNS ? Math.PI / 2 : 0, 'YXZ')); this.addObj(i, o.kind, [o.x, flat ? o.y : Math.max(o.y, o.y - 0.05 + DEF[o.kind].half[1]), o.z], [q.x, q.y, q.z, q.w]); });
     this.nextObj = 1000; this.more(clamp(count | 0, 0, ZOMBIES + EXTRA * 9));
@@ -111,7 +111,7 @@ export class Game {
   setLook(look) { this.look = cleanLook(look); if (this.me) { this.me.look = this.look; this.me.ch.u.uT.value = this.texFor(this.look); this.me.ch.wear(this.look); } this.trim(); }
 
   menu() {
-    this.net.close(); this.playing = false; this.host = true; this.keyPid.clear(); this.build((Math.random() * 1e9) | 0, this.anyMap()); this.players.clear(); this.hostPid = 1; this.wait = 0; $('place').classList.remove('on');
+    this.net.close(); this.playing = this.moving = false; this.keep = null; clearInput(); this.host = true; this.keyPid.clear(); this.build((Math.random() * 1e9) | 0, this.anyMap()); this.players.clear(); this.hostPid = 1; this.wait = 0; $('place').classList.remove('on');
     this.addPlayer(1, this.look, { ...this.map.menu, yaw: Math.PI }, true); this.spin = 0; this.trim(); $('tagline').textContent = `${MAPS[this.mapNo].name}, with zombies.`;
   }
   async play(online) {
@@ -172,7 +172,7 @@ export class Game {
   // next in line has gathered the others.
   async onLost(room, anew) {
     if (!this.playing || this.moving) return; const run = this.run; this.moving = true; this.keep = { pid: this.me.pid }; if (!this.host) this.takeOver(); this.ui();
-    const how = await (anew ? this.net.join(room) : this.net.succeed(room)); this.moving = false; if (this.run !== run) return this.net.close();
+    const how = await (anew ? this.net.join(room) : this.net.succeed(room)); if (this.run !== run) return; this.moving = false;
     if (how === 'solo') for (const p of [...this.players.values()]) if (p !== this.me) this.removePlayer(p.pid);
     this.ui();
   }
@@ -720,7 +720,7 @@ export class Game {
     this.wake = (this.wake ?? 12) - dt; if (this.wake <= 0) { this.wake = 8; const z = this.zoms.filter(q => q.alive && q.aware <= 0); if (z.length) z[(Math.random() * z.length) | 0].aware = 70; }
     for (const z of this.zoms) if (z.alive) this.think(z, live, dt);
     if (this.over) { this.over -= dt; if (this.over <= 0) { this.over = 0; this.newRound(); } return; }
-    if (!live.length) { this.over = 6; setTimeout(() => this.over && this.cast('lost', {}), 4200); }
+    if (!live.length) { this.over = 6; const w = this.world; setTimeout(() => { if (this.playing && this.world === w && this.over) this.cast('lost', {}); }, 4200); }
     else if (!zl && live.length === 1) { this.over = 6; this.cast('win', { pid: live[0].pid }); }
     else if (!zl && !this.cleared) { this.cleared = true; this.cast('clear', {}); }
   }
