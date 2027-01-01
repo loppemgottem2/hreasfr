@@ -52,7 +52,11 @@ const BITE = { lean: 30, pull: 70, skin: 0.003, press: 0.25, lost: 0.4, jerk: [8
 // Grabbing with a hand (m): how close to it something has to be to count as touched, and how far round it a hold is looked for.
 const FEEL = { touch: HAND_R + 0.05, far: 0.42 };
 const CLIMB = { max: 1400, k: 3600, d: 90, ak: 1100, ad: 50, am: 525 };
-const STRONG = 1.25; // how much harder a player's hands and arms pull on what they hold than they used to
+const STRONG = 1.25; // how much harder everybody's hands and arms pull on what they hold than they used to
+const MIGHT = { k: 240 * NIMBLE.arm, d: 15, max: 95 * NIMBLE.force }; // a player's arm, and a zombie's just the same
+// How far (m) a hand may be dragged off what it holds and for how long (s) before it loses it, and how a hold on a body
+// wears out: only strain past "load" counts, at this rate, up to "most". Mouths keep their own, lighter hold.
+const FIRM = { far: 0.9, haul: 1.1, z: 0.75, time: 0.35, load: 1.6, rate: 0.5, most: 1.2 };
 const LIFT = 1.15; // and how much more of a heavy thing's weight they take, which still leaves it on the ground
 const REACH = 0.3; // s a hand taken off a wall has to get somewhere else before it grabs again, and s that tell holding the button from a tap
 const FLESH = 1000, BONE = 800; // what a body takes out of a bullet: J for every metre of flesh, and J for a bone in the way
@@ -288,7 +292,7 @@ export class Game {
     const c = this.who(d.k); if (!c || !Array.isArray(d.m) || d.m.length > 6 || !d.m.every(m => nums(m, 9))) return;
     const imp = nums(d.i, 3) ? d.i.map(v => clamp(v, -90, 90)) : [0, 0, 0], part = clamp(d.pt | 0, 0, 5), dmg = clamp(+d.d || 0, 0, 400);
     if (c.alive) {
-      if (c.z) { c.aware = 14; for (const h of HOLDS) { const g = this.grip(c.key, h); if (g && (dmg > 20 || (g.slip = (g.slip || 0) + dmg * 0.03) > 0.45)) this.cast('let', { k: c.key, h }); } }
+      if (c.z) { c.aware = 14; for (const h of HOLDS) { const g = this.grip(c.key, h); if (g && (dmg > 20 || (g.ow = (g.ow || 0) + dmg * 0.03) > 0.45)) this.cast('let', { k: c.key, h }); } }
       c.hp -= dmg;
     }
     this.cast('mk', { k: d.k, m: d.m, hp: Math.round(c.hp), i: imp.map(r2), pt: part, fx: d.fx, d: Math.round(dmg), kn: Number.isFinite(d.kn) ? clamp(d.kn, 0, BLOW.most) : undefined });
@@ -399,7 +403,7 @@ export class Game {
     for (const [key, g] of this.grips) {
       const c = this.who(g.k); if (!c?.doll || !c.alive) { this.grips.delete(key); continue; } const jaw = g.h === 2, arm = c.doll.bodies[jaw ? 0 : 2 + g.h], hl = jaw ? MOUTH.map(v => v * c.scale) : [0, 0, HAND_Z * c.scale], H = P(arm, hl).clone(), hv = arm.velocityAtPoint(xyz(H)); let b = null, Q, qv = { x: 0, y: 0, z: 0 };
       if (g.t === 'c') { const o = this.who(g.id); if (!o?.doll || !o.alive) { this.grips.delete(key); continue; } b = o.doll.bodies[g.part]; Q = P(b, g.l.map(v => v * o.scale)); } else if (g.t === 'o' || g.t === 'd') { b = this.mover(g.id)?.body; if (!b) { this.grips.delete(key); continue; } Q = P(b, g.l); } else Q = t3.set(...g.l);
-      if (b) qv = b.velocityAtPoint(xyz(Q)); g.T += DT; const z = c.z, haul = !z && (g.t === 'o' || g.t === 'c'), max = Math.min(1, 0.25 + g.T * 2.2) * (jaw ? 95 : z ? 130 : haul ? g.t === 'c' && !this.who(g.id).doll?.up ? BAL.low * STRONG : BAL.grab * STRONG : g.t === 'w' && c === this.me && input.grabbing ? CLIMB.max : 330 * STRONG), firm = g.t === 'w' && c === this.me && input.grabbing, kp = haul ? BAL.gk : firm ? CLIMB.k : 700, kd = haul ? BAL.gd : firm ? CLIMB.d : 24, f = V(Q.x - H.x, Q.y - H.y, Q.z - H.z), l = f.length(); f.multiplyScalar(kp); f.x += (qv.x - hv.x) * kd; f.y += (qv.y - hv.y) * kd; f.z += (qv.z - hv.z) * kd;
+      if (b) qv = b.velocityAtPoint(xyz(Q)); g.T += DT; const z = c.z, haul = !z && (g.t === 'o' || g.t === 'c'), max = Math.min(1, 0.25 + g.T * 2.2) * (jaw ? 95 : z ? BAL.grab * STRONG : haul ? g.t === 'c' && !this.who(g.id).doll?.up ? BAL.low * STRONG : BAL.grab * STRONG : g.t === 'w' && c === this.me && input.grabbing ? CLIMB.max : 330 * STRONG), firm = g.t === 'w' && c === this.me && input.grabbing, kp = haul ? BAL.gk : firm ? CLIMB.k : 700, kd = haul ? BAL.gd : firm ? CLIMB.d : 24, f = V(Q.x - H.x, Q.y - H.y, Q.z - H.z), l = f.length(); f.multiplyScalar(kp); f.x += (qv.x - hv.x) * kd; f.y += (qv.y - hv.y) * kd; f.z += (qv.z - hv.z) * kd;
       f.clampLength(0, max); if (haul) { const o = g.t === 'c' ? this.who(g.id) : this.mover(g.id); slick.add(o); this.link(g, c.doll, arm, hl, b, g.t === 'c' ? g.l.map(v => v * o.scale) : g.l, max, o.doll ? o.doll.up ? 200 * BAL.gv : max : carry(o) ? max : o.d.mass * 9.8 * BAL.gv * LIFT); }
       const o = !haul ? null : g.t === 'c' ? this.who(g.id) : this.mover(g.id), both = this.grips.get(g.k + ':' + (1 - g.h)), n = both && both.id === g.id ? 2 : 1;
       if (!haul || !o.doll && carry(o)) c.doll.load.add(f); else if (o.doll?.up) c.doll.bear(f, c.ctl, BAL.bp, n, BAL.bi); else c.doll.bear(f, c.ctl, o.doll ? BAL.bd * BAL.slip * 490 : BAL.bo * grit(o) * o.d.mass * 9.8, n);
@@ -407,9 +411,9 @@ export class Game {
       if (g.t === 'c') { const d = this.who(g.id).doll; if (haul) { d.bear(f.clone().negate(), { wx: -c.ctl.wx, wz: -c.ctl.wz }, BAL.bp, n, BAL.bi); d.led = true; } else d.load.sub(f); }
       if (!haul && arm.isDynamic()) { arm.addForceAtPoint(xyz(f), xyz(H), true); F.add(arm); } if (!haul && b?.isDynamic()) { b.addForceAtPoint({ x: -f.x, y: -f.y, z: -f.z }, xyz(Q), true); F.add(b); } g.l_ = l; g.at = [Q.x, Q.y, Q.z];
       const boss = z ? this.host : c === this.me; if (!boss) continue;
-      g.far = l > (g.T < 0.6 ? 1.5 : z ? 0.42 : haul ? 0.75 : 0.6) ? g.far + DT : 0; if (g.far > 0.12) { this.act2(g); continue; }
+      g.far = l > (g.T < 0.6 ? 1.5 : jaw ? 0.42 : z ? FIRM.z : haul ? FIRM.haul : FIRM.far) ? g.far + DT : 0; if (g.ow) g.ow = Math.max(0, g.ow - DT * 0.8); if (g.far > (jaw ? 0.12 : FIRM.time)) { this.act2(g); continue; }
       // A hold on a body slips: straining it wears it out, hard strain quickly, and a rest lets it firm up again.
-      if (g.t === 'c' && g.T > 0.5 && !g.yank) { const load = l * kp / max * (haul ? 0.5 : 1); g.slip = Math.max(0, (g.slip || 0) + DT * (load > 0.8 ? Math.min(load - 0.6, 1.6) * (jaw ? 1.5 : 1.8) : -0.8)); if (g.slip > 0.45) { this.act2(g); this.slipped = (this.slipped || 0) + 1; if (z) { if (jaw) { c.biteT = rand(0.6, 1.1); c.chew = 0; } else if (c.hands) Object.assign(c.hands[g.h], { m: 0, t: 0, rake: 1 }); } continue; } }
+      if (g.t === 'c' && g.T > 0.5 && !g.yank) { const load = l * kp / max * (haul ? 0.5 : 1); g.slip = Math.max(0, (g.slip || 0) + DT * (jaw ? load > 0.8 ? Math.min(load - 0.6, 1.6) * 1.5 : -0.8 : load > FIRM.load ? Math.min(load - 0.6, 1.6) * FIRM.rate : -0.8)); if (g.slip > (jaw ? 0.45 : FIRM.most)) { this.act2(g); this.slipped = (this.slipped || 0) + 1; if (z) { if (jaw) { c.biteT = rand(0.6, 1.1); c.chew = 0; } else if (c.hands) Object.assign(c.hands[g.h], { m: 0, t: 0, rake: 1 }); } continue; } }
       if (g.t === 'b' && g.T > 0.3) { const q = this.world.gates[g.id]; if (!(q.planks >> g.part & 1)) { this.act2(g); continue; } g.pull += DT * Math.max(0, f.length() - 40) / 240; if (g.pull > 0.55) { this.act2(g); this.act('gate', { g: g.id, op: 'pry', q: g.part, h: g.h }); } }
     }
     for (const [g, k] of this.links) if (this.grips.get(g.k + ':' + g.h) !== g) { this.unlink(k); this.links.delete(g); }
@@ -805,7 +809,7 @@ export class Game {
   think(z, live, dt) {
     const W_ = this.world, c = z.ctl, d_ = z.doll, w = this.time * 2.1 + z.id * 1.7; z.aware -= dt; z.think -= dt; z.noGrab = Math.max(0, (z.noGrab || 0) - dt); z.biteT = Math.max(0, z.biteT - dt); z.groan -= dt; if (z.groan <= 0) { z.groan = z.st ? rand(2.5, 7) : rand(6, 16); this.cast('groan', { z: z.id }); }
     let t = null, d = 1e9; for (const p of live) { const q = Math.hypot(p.x - z.x, p.pz - z.pz); if (q < d) { d = q; t = p; } } const up = d_.up && !d_.fresh; z.moved = lerp(z.moved, Math.hypot(z.vx, z.vz), 1 - Math.exp(-dt * 3));
-    const A = (i, yaw, pitch, k = 70) => { c.arms[i] = { q: turned(yaw, pitch + 7 / k), k, d: k * 0.09 + 1, max: 60 }; }, out = (st, vx, vz, yaw) => { z.st = st; c.wx = vx; c.wz = vz; z.yaw = c.yaw = yaw; c.look = Math.sin(w * 0.6) * 0.16; };
+    const A = (i, yaw, pitch, k = 70) => { const g = i < 2 && this.grip(z.key, i), s = g ? STRONG : 1, d = g ? MIGHT.d : k * 0.09 + 1; if (g) k = Math.max(k, MIGHT.k * s); c.arms[i] = { q: turned(yaw, pitch + 7 / k), k, d, max: MIGHT.max * s }; }, out = (st, vx, vz, yaw) => { z.st = st; c.wx = vx; c.wz = vz; z.yaw = c.yaw = yaw; c.look = Math.sin(w * 0.6) * 0.16; };
     const go = (x, zz, sp, yaw) => { const a = Math.atan2(-(x - z.x), -(zz - z.pz)) + Math.sin(w * 0.9) * 0.3, s = sp * (0.85 + 0.25 * Math.sin(w * 1.3)); out(1, -Math.sin(a) * s, -Math.cos(a) * s, yaw ?? a); }; c.arms = [null, null];
     // Nobody noticed: off to somewhere with room to walk, turning into it gradually, now and then standing about for a
     // moment. The fast ones run some of the way.
