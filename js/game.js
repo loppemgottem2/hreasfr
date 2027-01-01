@@ -562,8 +562,8 @@ export class Game {
   // crawl, keep it held: putting a finger on the stick of a hand that has hold of a wall or the floor takes that hand off,
   // to reach for the next spot, and moving the stick after that pulls.
   grabAny(me, first) {
-    const open = i => !this.heldBy(me.key, i) && !this.grip(me.key, i), used = [0, 1].filter(i => (input.arm[i] || input.use[i]) && !this.heldBy(me.key, i)); let got = false;
-    if (first) me.letGo = false; else if (me.letGo) return;
+    const open = i => !me.arms[i].shut && !this.heldBy(me.key, i) && !this.grip(me.key, i), used = [0, 1].filter(i => (input.arm[i] || input.use[i]) && !this.heldBy(me.key, i)); let got = false;
+    if (first) { me.letGo = false; for (const a of me.arms) a.shut = false; } else if (me.letGo) return; // a hand told to let go or drop stays empty until the button is pressed again
     if (!first) for (const i of [0, 1]) if (input.arm[i] && !me.arms[i].on && this.grip(me.key, i)?.t === 'w') { this.act('let', { h: i }); me.arms[i].next = this.time + REACH; }
     for (const i of used) if (open(i) && (first || me.arms[i].reach <= 0 && !(me.arms[i].next > this.time))) { const h = this.reach(me, i, false, true); if (h) { this.take(me, i, h); got = true; } }
     if (first) me.press = this.time; if (!used.length && (first || this.time - me.press > REACH)) { const free = [1, 0].filter(i => open(i) && (first || me.arms[i].reach <= 0)); for (const i of free) { const h = this.reach(me, i); if (!h || first && (got && !(h.kind === 'obj' && h.ref.d.big || h.kind === 'char' || h.kind === 'gate') || h.kind === 'wall' && free.length < 2)) continue; this.take(me, i, h); got = true; } }
@@ -576,7 +576,7 @@ export class Game {
       const by = Math.abs(wrapAngle(me.yaw - (me.doll.up ? me.doll.yaw : me.face))), t = me.aim && me.aim.clone().sub(this.handPos(me, i)).normalize(); a.late = (a.late || 0) + dt;
       if (a.late < 1.6 && (by > 1.2 || o && GUNS[o.kind] && !input.arm[i] && t && this.armDir(me, i).dot(t) < 0.985)) use = edge = false; else if (by > 1.2 && !raw) { use = edge = false; a.want = 0; } else { if (a.want > 0) use = edge = true; a.want = 0; }
     } else a.late = 0;
-    if (input.drop[i]) { if (o) this.toss(me, i, o, 1.5); else if (g) this.act('let', { h: i }); return; }
+    if (input.drop[i]) { a.shut = true; if (o) this.toss(me, i, o, 1.5); else if (g) this.act('let', { h: i }); return; }
     if (g) { if (edge) { if (g.t === 'b') { g.pull += 0.35; me.doll.hit(1, fwd(me.face).multiplyScalar(-16).toArray()); } else { const f = fwd(me.face, 0.15).multiplyScalar(g.t === 'c' ? 48 : g.t === 'o' ? 34 : 20); a.sw = { t: 0.12, T: FIST.time, fist: true }; this.act('let', { h: i, v: g.t === 'w' ? undefined : f.toArray().map(r2) }); } } }
     else if (o && GUNS[o.kind]) {
       if (o.mag <= 0 && o.res <= 0 && !(a.rel > 0)) { if (use && !a.lock && !a.sw && a.cool <= 0) { a.sw = { t: 0, T: BLUNT[o.kind].time }; a.cool = BLUNT[o.kind].time * 1.15; a.hit.clear(); a.wall = false; } }

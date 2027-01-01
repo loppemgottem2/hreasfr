@@ -73,8 +73,9 @@ export function initInput(cv) {
   });
   addEventListener('keyup', e => { keys.delete(e.code); if (KEYED[e.code] < 2) input.let[KEYED[e.code]] = true; });
   addEventListener('blur', clearInput);
-  $('cam').addEventListener('click', () => { input.cam = true; });
-  $('dropL').addEventListener('click', () => { input.drop[0] = true; }); $('dropR').addEventListener('click', () => { input.drop[1] = true; });
+  // These work the moment they are touched: a phone sends no clicks while other fingers are down. A click without a press
+  // before it comes from a keyboard or a screen reader.
+  for (const [id, go] of [['cam', () => { input.cam = true; }], ['dropL', () => { input.drop[0] = true; }], ['dropR', () => { input.drop[1] = true; }]]) { hold($(id), go, () => {}, () => {}); $(id).addEventListener('click', e => { if (!e.detail) go(); }); }
   refresh();
 }
 export function readInput() {
