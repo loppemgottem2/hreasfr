@@ -112,7 +112,7 @@ export class Game {
   setLook(look) { this.look = cleanLook(look); if (this.me) { this.me.look = this.look; this.me.ch.u.uT.value = this.texFor(this.look); this.me.ch.wear(this.look); } this.trim(); }
 
   menu() {
-    this.net.close(); this.playing = this.moving = false; this.keep = null; clearInput(); this.host = true; this.keyPid.clear(); this.build((Math.random() * 1e9) | 0, this.anyMap()); this.players.clear(); this.hostPid = 1; this.wait = 0; $('place').classList.remove('on');
+    this.net.close(); this.playing = this.moving = false; this.keep = this.gone = null; clearInput(); this.host = true; this.keyPid.clear(); this.build((Math.random() * 1e9) | 0, this.anyMap()); this.players.clear(); this.hostPid = 1; this.wait = 0; $('place').classList.remove('on');
     this.addPlayer(1, this.look, { ...this.map.menu, yaw: Math.PI }, true); this.spin = 0; this.trim(); $('tagline').textContent = `${MAPS[this.mapNo].name}, with zombies.`;
   }
   async play(online) {
@@ -136,7 +136,7 @@ export class Game {
     if (m.t === 'wel') { if (this.net.mode === 'client') this.enter(m); return; }
     if (this.host) {
       if (m.t === 'hello') return this.welcome(key, m);
-      const p = this.players.get(this.keyPid.get(key)); if (!p) return;
+      const p = this.players.get(this.keyPid.get(key)); if (!p) return; if (m.t === 'away') { p.ghost = 14; return; }
       if (m.t === 'p') this.readPose(p, m); else if (m.t === 'a' && typeof m.k === 'string' && m.d) { try { this.onAct(p.pid, m.k, m.d); } catch (e) { console.warn('ignored', m.k, e); } }
       return;
     }
@@ -147,7 +147,7 @@ export class Game {
     let pid = 0; const re = m.re && typeof m.re === 'object' ? m.re : null;
     if (re && this.players.get(re.pid)?.ghost) pid = re.pid; else { pid = 1; while (this.players.has(pid)) pid++; }
     let p = this.players.get(pid);
-    if (p) { p.ghost = 0; } else p = this.addPlayer(pid, m.look);
+    if (p) { p.ghost = 0; } else { p = this.addPlayer(pid, m.look); if (re && re.out === this.seed) { p.alive = false; p.hp = 0; p.doll.dispose(); p.doll = null; p.ch.mesh.visible = false; } } // died in this very round
     if (this.zoms.length < this.crowd() && !this.over && this.zoms.some(alive)) this.cast('more', { n: this.crowd() });
     this.keyPid.set(key, pid); const pose = c => (c.doll ? packDoll(c.doll) : '');
     const w = { t: 'wel', pid, hp: this.me.pid, seed: this.seed, map: this.mapNo, time: this.time, lone: this.lone ?? null, G: this.world.gates.map(g => [g.id, g.planks, g.glass, g.marks || []]), D: this.doors.map(d => [d.id, r2(d.hp), d.off, packBody(d.pos, d.quat)]), O: [...this.objs.values()].map(o => [o.id, o.kind, packBody(o.pos, o.quat), o.held ? o.held.k : 0, o.held ? o.held.h : 0, o.mag | 0, o.res | 0]), Z: this.zoms.map(z => [z.id, pose(z), r2(z.x), r2(z.pz), Math.round(z.hp), z.alive ? 1 : 0, z.ch.marks]), P: [...this.players.values()].map(q => [q.pid, q.look, q.alive ? 1 : 0, q.ch.marks, r2(q.x), r2(q.pz), r2(q.yaw), pose(q)]) };
@@ -168,12 +168,13 @@ export class Game {
     if (was && this.me.alive && unpackDoll(was.d, this.me.net)) { this.snapTo(this.me); this.me.yaw = this.me.face = was.yaw; this.me.pitch = was.pitch; }
     this.playing = true; this.spec = null; this.deadT = this.me.alive ? 0 : 9; if (!this.keep) this.arrive(); else $('fade').classList.remove('on'); this.ui();
   }
-  onLeft(key) { const pid = this.keyPid.get(key); this.keyPid.delete(key); if (pid && this.players.has(pid)) this.cast('leave', { pid }); }
+  onLeft(key) { const pid = this.keyPid.get(key); this.keyPid.delete(key); if (pid && this.players.has(pid) && !this.players.get(pid).ghost && ![...this.keyPid.values()].includes(pid)) this.cast('leave', { pid }); }
   // The host vanished. Everyone goes on with the round on their own at once, so that nothing stands still, until whoever is
   // next in line has gathered the others.
-  async onLost(room, anew) {
-    if (!this.playing || this.moving) return; const run = this.run; this.moving = true; this.keep = { pid: this.me.pid }; if (!this.host) this.takeOver(); this.ui();
-    const how = await (anew ? this.net.join(room) : this.net.succeed(room)); if (this.run !== run) return; this.moving = false;
+  // ids: who to ask first, for one who was away.
+  async onLost(room, anew, ids) {
+    if (!this.playing || this.moving) return; const run = this.run; this.moving = true; this.keep = { pid: this.me.pid, out: this.me.alive ? null : this.seed }; if (!this.host) this.takeOver(); else if (ids) { this.keyPid.clear(); this.haunt(); } this.ui();
+    const how = await (ids ? this.net.back(room, ids) : anew ? this.net.join(room) : this.net.succeed(room)); if (this.run !== run) return; this.moving = false;
     if (how === 'solo') for (const p of [...this.players.values()]) if (p !== this.me) this.removePlayer(p.pid);
     this.ui();
   }
@@ -184,10 +185,16 @@ export class Game {
     for (const z of this.zoms) if (z.alive && z.doll) z.doll.setKin(false);
     this.nextObj = Math.max(1000, ...this.objs.keys()) + 1;
     this.removePlayer(this.hostPid); this.hostPid = this.me.pid;
-    for (const p of this.players.values()) if (p !== this.me) p.ghost = 14;
+    this.haunt();
   }
-  // A phone puts a game in the background to sleep. The others are warned, and do not wait long for a host that is.
-  hidden(on) { if (this.net.mode === 'host' && on) this.net.send({ t: 'nap' }); }
+  // The others have a while to report back before they are taken out.
+  haunt() { for (const p of this.players.values()) if (p !== this.me) p.ghost = 14; }
+  // Off the screen the game stands still. Online the others carry on: whoever goes away hangs up at once, so that nobody
+  // waits for them, and goes back to where the others are when the game is on the screen again.
+  hidden(on) {
+    if (on) { clearInput(); if (!this.playing || this.net.mode === 'solo' && !this.moving) return; this.run = (this.run || 0) + 1; this.moving = false; this.gone = this.net.away(); }
+    else if (this.gone) { const g = this.gone; this.gone = null; if (this.playing) this.onLost(g.room, false, g.ids); }
+  }
   // Woken up after a sleep: if the others have moved on, go after them.
   woke() { if (this.net.mode !== 'host' || !this.net.conns.size) return; const net = this.net, heirs = net.heirs, run = this.run; setTimeout(() => { if (this.run === run && net.mode === 'host' && !net.conns.size) { net.heirs = heirs; net.mode = 'solo'; clearInterval(net.beat); this.onLost(net.room); } }, 1500); }
 

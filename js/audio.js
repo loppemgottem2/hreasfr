@@ -2,13 +2,17 @@
 let ac, noise, out;
 export const ear = { x: 0, z: 0, yaw: 0 };
 export function unlock() {
-  if (ac) { ac.resume(); return; }
+  if (ac) { if (!quiet) ac.resume(); return; }
   try {
     ac = new (window.AudioContext || window.webkitAudioContext)();
     const comp = ac.createDynamicsCompressor(); out = ac.createGain(); out.gain.value = 0.55; out.connect(comp); comp.connect(ac.destination);
     noise = ac.createBuffer(1, ac.sampleRate, ac.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   } catch { ac = null; }
 }
+// Silence while the game is in the background. Some phones only give the sound back once the screen is touched.
+let quiet = false;
+export function hush(on) { quiet = on; if (ac) (on ? ac.suspend() : ac.resume()).catch(() => {}); }
+addEventListener('pointerup', () => { if (ac && !quiet && ac.state !== 'running') ac.resume().catch(() => {}); });
 function chain(x, z, vol, reach) {
   const dx = x - ear.x, dz = z - ear.z, d = Math.hypot(dx, dz), g = vol * Math.max(0, 1 - d / reach) ** 1.6;
   if (g < 0.004) return null;

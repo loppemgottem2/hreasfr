@@ -17,7 +17,7 @@ const loadLib = () => (lib ||= new Promise((ok, no) => {
 // Everybody knows everybody else's own address, in the order they came (heirs). When the host goes, the first of them
 // leads and the others call them directly, so nobody has to wait for the room's name to come free. The new host takes that
 // name for newcomers as soon as it can.
-const QUIET = 2000, NAP = 900, GONE = 8000, CALL_MS = 3500;
+const QUIET = 2000, GONE = 8000, CALL_MS = 3500;
 const wait = ms => new Promise(f => setTimeout(f, ms));
 
 export class Net {
@@ -28,6 +28,14 @@ export class Net {
     if (this.mode === 'host') this.send({ t: 'bye' });
     this.mode = 'solo'; const old = [this.peer, this.front]; this.peer = this.front = this.up = null; this.heirs = []; this.conns.clear(); clearInterval(this.beat);
     setTimeout(() => { for (const p of old) try { p?.destroy(); } catch { /* already closed */ } }, 60); // lets the goodbye leave first
+  }
+  // Hangs up for now. Says where the others will be: the host, then those who would lead after it.
+  away() { const g = { room: this.room || 1, ids: [this.up?.peer, ...this.heirs].filter(x => x && x !== this.peer?.id) }; if (this.mode === 'client') this.send({ t: 'away' }); this.close(); return g; }
+  // Asks those people directly first: the room's name may not have found its new host yet.
+  async back(n, ids) {
+    this.close(); const turn = this.turn; if (!ids.length) return this.join(n); const [r, peer] = await this.open(); if (turn !== this.turn) { if (r === 'ok') peer.destroy(); return 'gone'; }
+    if (r === 'ok') { for (const id of ids) { const v = await this.call(peer, id, CALL_MS, n); if (v === 'ok') { this.listen(peer); return 'client'; } if (turn !== this.turn) { peer.destroy(); return 'gone'; } if (v === 'no' || v === 'full') break; } peer.destroy(); }
+    return this.join(n);
   }
   async join(first = 1) {
     this.close(); const turn = this.turn;
@@ -64,8 +72,8 @@ export class Net {
       c.on('data', d => {
         const m = parse(d); if (!m) return; if (turn !== this.turn) return end('gone'); this.heard = performance.now();
         if (m.t === 'full' || m.t === 'no') return end(m.t); if (m.t === 'bye') return lost(true);
-        if (m.t === 'nap') { this.nap = true; return; } if (m.t !== 'heirs') this.nap = false; else if (Array.isArray(m.l)) this.heirs = m.l.filter(x => typeof x === 'string').slice(0, MAX); // everyone but the host
-        if (m.t === 'wel' && !settled) { this.up = c; this.peer = peer; this.room = room; this.mode = 'client'; this.nap = false; end('ok'); clearInterval(this.beat); this.beat = setInterval(() => { if (performance.now() - this.heard > (this.nap ? NAP : QUIET)) lost(false); }, 300); }
+        if (m.t === 'heirs' && Array.isArray(m.l)) this.heirs = m.l.filter(x => typeof x === 'string').slice(0, MAX); // everyone but the host
+        if (m.t === 'wel' && !settled) { this.up = c; this.peer = peer; this.room = room; this.mode = 'client'; end('ok'); clearInterval(this.beat); this.beat = setInterval(() => { if (performance.now() - this.heard > QUIET) lost(false); }, 300); }
         if (mine()) this.cb.msg(0, m);
       });
       c.on('close', () => { end('dead'); lost(false); });
