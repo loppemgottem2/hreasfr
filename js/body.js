@@ -184,19 +184,28 @@ export const TONES = [0xf3d2b8, 0xe6b893, 0xcf9a70, 0xb07a50, 0x855535, 0x5a3825
 export const DYES = [0xf1efe9, 0x2f3338, 0x7d8791, 0x35527a, 0x7fa3c4, 0x4d6b4a, 0x8a3b36, 0xc9a765];
 export const LEGDYES = [0x34445e, 0x2f3135, 0x8a8069, 0x5b6148, 0x6b6e73, 0x5d4636];
 export const LOOK = {
-  tone: { label: 'Skin', colors: TONES }, fit: { label: 'Outfit', names: ['T-shirt and shorts', 'Dress shirt', 'Suit', 'Hoodie and jeans', 'Flannel and jeans', 'Field jacket', 'Tank top', 'Work vest'] },
-  top: { label: 'Top colour', colors: DYES }, legs: { label: 'Bottoms colour', colors: LEGDYES },
+  tone: { label: 'Skin', colors: TONES },
+  shirt: { label: 'Shirts', names: ['T-shirt', 'Dress shirt', 'Suit jacket', 'Hoodie', 'Flannel', 'Field jacket', 'Tank top', 'Work vest'] }, top: { label: 'Shirt colour', colors: DYES }, tail: { label: 'Wear the shirt', names: ['Over the pants', 'Tucked in'] },
+  pants: { label: 'Pants', names: ['Shorts', 'Dress pants', 'Suit pants', 'Jeans', 'Belted jeans', 'Cargo pants'] }, legs: { label: 'Pants colour', colors: LEGDYES }, cuff: { label: 'Wear the pants', names: ['Over the shoes', 'Tucked into the shoes'] },
+  shoes: { label: 'Shoes', names: ['Sneakers', 'Dress shoes', 'Brown boots'] },
 };
+// What used to be whole outfits: shirt, shirt over (0) or in (1) the pants, pants, shoes.
+const OUTFITS = [[0, 0, 0, 0], [1, 1, 1, 1], [2, 0, 2, 1], [3, 0, 3, 2], [4, 1, 4, 2], [5, 1, 5, 2], [6, 0, 0, 0], [7, 1, 1, 2]];
 export const LOOK_KEYS = Object.keys(LOOK), optCount = k => (LOOK[k].names || LOOK[k].colors).length;
 export const randomLook = () => { const o = {}; for (const k of LOOK_KEYS) o[k] = Math.floor(Math.random() * optCount(k)); return o; };
-export const cleanLook = l => { const o = {}; for (const k of LOOK_KEYS) { const v = l && l[k] | 0; o[k] = v >= 0 && v < optCount(k) ? v : 0; } return o; };
+export const cleanLook = l => {
+  const o = {}, was = l && l.shirt === undefined && OUTFITS[l.fit]; if (was) l = { ...l, shirt: was[0], tail: was[1], pants: was[2], shoes: was[3] };
+  for (const k of LOOK_KEYS) { const v = l && l[k] | 0; o[k] = v >= 0 && v < optCount(k) ? v : 0; } return o;
+};
 
 // ---- painting. Everything is drawn on the paper doll in metres: x to the wearer's left-right, y up.
 function sheet(tone) {
   const e = document.createElement('canvas'); e.width = CW * 2; e.height = CH; const c = e.getContext('2d'); c.fillStyle = css(tone); c.fillRect(0, 0, CW * 2, CH); c.lineCap = c.lineJoin = 'round';
   // side 0 is the front (mirrored so it reads correctly from outside), side 1 the back
   const on = (side, fn) => { c.save(); c.beginPath(); c.rect(side ? CW : 0, 0, CW, CH); c.clip(); c.translate(side ? CW * 1.5 : CW / 2, CH); c.scale(side ? PX : -PX, -PX); fn(c); c.restore(); }, both = fn => { on(0, fn); on(1, fn); };
-  return { e, c, on, both };
+  // The same sheet, but nothing gets painted below this edge (x, y, x, y ...).
+  const within = p => { const in_ = (side, fn) => on(side, c => { c.beginPath(); c.moveTo(-0.9, p[1]); for (let i = 0; i < p.length; i += 2) c.lineTo(p[i], p[i + 1]); c.lineTo(0.9, p[p.length - 1]); c.lineTo(0.9, 2); c.lineTo(-0.9, 2); c.clip(); fn(c); }); return { on: in_, both: fn => { in_(0, fn); in_(1, fn); } }; };
+  return { e, c, on, both, within };
 }
 const poly = (c, p, col) => { c.fillStyle = col; c.beginPath(); p.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.closePath(); c.fill(); };
 const line = (c, w, col, ...p) => { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) c.lineTo(p[i], p[i + 1]); c.stroke(); };
@@ -205,7 +214,7 @@ const dot = (c, x, y, r, col) => { c.fillStyle = col; c.beginPath(); c.arc(x, y,
 const sleeve = (c, a, b, col) => { for (const s of [-1, 1]) { const dx = s * Math.sin(AA), dy = -Math.cos(AA), nx = -dy * s, ny = dx * s, P = (t, w) => [s * SH[0] + dx * t + nx * w, SH[1] + dy * t + ny * w]; poly(c, [P(a, -0.13), P(b, -0.13), P(b, 0.13), P(a, 0.13)], col); } };
 const trunk = (c, y0, y1, col) => poly(c, [[-0.24, y0], [0.24, y0], [0.24, y1], [-0.24, y1]], col);
 const leg = (c, a, b, col) => { for (const s of [-1, 1]) { const x = t => s * (HIP[0] + Math.sin(LA) * t), y = t => HIP[1] - t; poly(c, [[s * -0.002, y(a)], [x(a) + s * 0.14, y(a)], [x(b) + s * 0.14, y(b)], [s * -0.002, y(b)]], col); } };
-const WAIST = 0.735, ARM_END = 0.4, LEG_END = LEG + 0.02;
+const WAIST = 0.735, OPEN = 1.175, ARM_END = 0.4, LEG_END = LEG + 0.02;
 function folds(c, R, col, area, n) { c.globalAlpha = 0.35; for (let i = 0; i < n; i++) { const [x0, y0, x1, y1] = area, x = R.range(x0, x1), y = R.range(y0, y1), l = R.range(0.03, 0.09); c.strokeStyle = col; c.lineWidth = R.range(0.004, 0.009); c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(x + R.range(-0.03, 0.03), y - l / 2, x + R.range(-0.02, 0.02), y - l); c.stroke(); } c.globalAlpha = 1; }
 // The numbers are those of R (see rng in util.js), worked out on the spot: half a million calls froze the game for a moment
 // whenever somebody joined.
@@ -224,30 +233,49 @@ function weaver(c, e, R, k) {
 const weave = (...a) => weaver(...a)(1e9), looms = [];
 export const loom = (rows = 70) => { const l = looms[0]; if (l && l.go(rows)) { l.tex.needsUpdate = true; looms.shift(); } return looms.length; };
 
-function dress(S, R, fit, topC, legC, tone) {
+const SOLES = [0x3b3d42, 0x2b2523, 0x4a3a2e], SOCKS = ['#efece4', '#2f3034', '#b9ad92'], SHAFT = [0.105, 0.1, 0.16];
+// w: shirt, pants and shoes by number. tail 0: the shirt hangs over the pants, 1: it is tucked in. cuff 0: the pants fall over
+// the shoes, 1: they are tucked into them. Left out (zombies), one ends where the other starts.
+function dress(S, R, w, topC, legC, tone) {
   const { on, both } = S, T_ = css(topC), D = css(mix(topC, -0.25)), DD = css(mix(topC, -0.45)), Lt = css(mix(topC, topC > 0xd00000 ? 0.5 : 0.28)), P = css(legC), PD = css(mix(legC, -0.28)), PL = css(mix(legC, 0.18)), skinC = css(tone), W = '#efece4';
-  const shorts = fit === 0 || fit === 6;
-  both(c => {
-    leg(c, -0.16, shorts ? 0.3 : LEG_END, P); trunk(c, 0.5, WAIST + 0.02, P); line(c, 0.006, PD, 0, 0.7, 0, 0.52);
-    if (shorts) leg(c, 0.285, 0.302, PD); else { leg(c, LEG_END - 0.075, LEG_END, css(fit === 1 || fit === 2 ? 0x2b2523 : 0x4a3a2e)); leg(c, LEG_END - 0.085, LEG_END - 0.073, PD); }
-    if (shorts) { leg(c, LEG_END - 0.15, LEG_END - 0.07, W); leg(c, LEG_END - 0.075, LEG_END, '#3b3d42'); }
-    folds(c, R, PD, [-0.2, 0.2, 0.2, 0.6], 12);
-    trunk(c, WAIST, 1.325, T_); sleeve(c, -0.12, [0.17, ARM_END, ARM_END, ARM_END, ARM_END, ARM_END, -0.02, 0.17][fit], T_); folds(c, R, D, [-0.15, 0.8, 0.15, 1.1], 14); line(c, 0.01, D, -0.2, WAIST + 0.004, 0.2, WAIST + 0.004);
-  });
+  const fit = w.shirt, shorts = !w.pants, shoe = css(SOLES[w.shoes]), over = w.tail === 0, hem = over ? WAIST - 0.085 : WAIST;
   const belt = (col = '#33291f') => { both(c => trunk(c, WAIST - 0.026, WAIST + 0.004, col)); on(0, c => { c.strokeStyle = '#cdb878'; c.lineWidth = 0.006; c.strokeRect(-0.017, WAIST - 0.024, 0.034, 0.026); }); };
   const pockets = () => { on(0, c => { for (const s of [-1, 1]) line(c, 0.006, PD, s * 0.16, 0.7, s * 0.1, 0.665); }); on(1, c => { for (const s of [-1, 1]) { c.strokeStyle = PD; c.lineWidth = 0.005; c.strokeRect(s * 0.1 - 0.04, 0.59, 0.08, 0.08); } }); };
-  const buttons = (col, x = 0, y0 = 0.78, y1 = 1.18) => on(0, c => { line(c, 0.005, D, x, WAIST, x, 1.28); for (let y = y0; y <= y1; y += 0.075) dot(c, x + 0.012, y, 0.0075, col); });
+  // Pants and shoes, whichever goes over the other last.
+  both(c => {
+    leg(c, -0.16, shorts ? 0.3 : LEG_END, P); trunk(c, 0.5, WAIST + 0.02, P); line(c, 0.006, PD, 0, 0.7, 0, 0.52);
+    if (shorts) { leg(c, 0.285, 0.302, PD); leg(c, LEG_END - 0.15, LEG_END - 0.07, SOCKS[w.shoes]); leg(c, LEG_END - 0.075, LEG_END, shoe); if (w.shoes === 2) leg(c, LEG_END - 0.11, LEG_END - 0.07, shoe); }
+    else if (w.cuff === 1) { const t = LEG_END - SHAFT[w.shoes]; if (!w.shoes) leg(c, t - 0.028, t + 0.01, SOCKS[0]); else leg(c, t - 0.014, t, PD); leg(c, t, LEG_END, shoe); leg(c, t, t + 0.009, css(mix(SOLES[w.shoes], 0.16))); }
+    else if (w.cuff === 0) { leg(c, LEG_END - 0.075, LEG_END, shoe); leg(c, LEG_END - 0.08, LEG_END - 0.063, P); leg(c, LEG_END - 0.074, LEG_END - 0.063, PD); leg(c, LEG_END - 0.063, LEG_END - 0.055, css(mix(SOLES[w.shoes], -0.4))); }
+    else { leg(c, LEG_END - 0.075, LEG_END, shoe); leg(c, LEG_END - 0.085, LEG_END - 0.073, PD); }
+    folds(c, R, PD, [-0.2, 0.2, 0.2, 0.6], 12);
+  });
+  if (w.pants === 2) both(c => { line(c, 0.004, PL, -0.11, 0.6, -0.13, 0.1); line(c, 0.004, PL, 0.11, 0.6, 0.13, 0.1); });
+  if (w.pants === 5) both(c => { for (const s of [-1, 1]) { const x = s * 0.155; poly(c, [[x - 0.045, 0.29], [x + 0.045, 0.29], [x + 0.045, 0.4], [x - 0.045, 0.4]], PD); line(c, 0.005, css(mix(legC, -0.45)), x - 0.045, 0.37, x + 0.045, 0.37); } });
+  if (w.pants && w.pants !== 2) pockets();
+  // The shirt, no further down than its hem. Shirt tails are longer in the middle.
+  const round = over && (fit === 1 || fit === 4) ? 0.03 : 0, edge = [-0.24, -0.16, -0.08, 0, 0.08, 0.16, 0.24].flatMap(x => [x, hem + round * (x / 0.17) ** 2]);
+  if (over) both(c => { c.globalAlpha = 0.45; line(c, 0.02, css(mix(legC, -0.6)), ...edge.map((v, i) => (i % 2 ? v - 0.006 : v))); c.globalAlpha = 1; });
+  const shirt = S.within(edge); wearShirt(shirt, R, { fit, hem, edge, T_, D, DD, Lt, skinC, W, topC });
+  if (w.pants === 4) both(c => folds(c, R, PL, [-0.18, 0.2, 0.18, 0.5], 10));
+  if (!over) { if (w.pants === 1 || w.pants === 4) belt(); else if (w.pants === 5) belt('#4b4334'); else if (w.tail === 1) both(c => { trunk(c, WAIST - 0.03, WAIST + 0.002, P); line(c, 0.005, PD, -0.2, WAIST - 0.03, 0.2, WAIST - 0.03); }); }
+  both(c => poly(c, [[-0.2, 1.32], [0.2, 1.32], [0.2, 1.75], [-0.2, 1.75]], skinC));
+}
+function wearShirt({ on, both }, R, { fit, hem, edge, T_, D, DD, Lt, skinC, W, topC }) {
+  both(c => { trunk(c, hem, 1.325, T_); sleeve(c, -0.12, [0.17, ARM_END, ARM_END, ARM_END, ARM_END, ARM_END, -0.02, 0.17][fit], T_); folds(c, R, D, [-0.15, 0.8, 0.15, 1.1], 14); });
+  // The button line stops where the collar opens.
+  const buttons = (col, x = 0, y0 = 0.78, y1 = 1.13) => on(0, c => { line(c, 0.005, D, x, hem, x, OPEN); for (let y = y0; y <= y1; y += 0.075) dot(c, x + 0.012, y, 0.0075, col); });
   const collar = (col, edge) => { on(0, c => { poly(c, [[-0.075, 1.32], [0, 1.2], [0.075, 1.32]], skinC); for (const s of [-1, 1]) { poly(c, [[s * 0.1, 1.33], [s * 0.012, 1.215], [s * 0.07, 1.175], [s * 0.125, 1.27]], col); line(c, 0.004, edge, s * 0.012, 1.215, s * 0.07, 1.175, s * 0.125, 1.27); } }); on(1, c => poly(c, [[-0.1, 1.25], [0.1, 1.25], [0.09, 1.34], [-0.09, 1.34]], col)); };
   const neck = r => both(c => { c.fillStyle = D; c.beginPath(); c.ellipse(0, 1.31, r + 0.014, 0.075, 0, 0, 7); c.fill(); c.fillStyle = skinC; c.beginPath(); c.ellipse(0, 1.315, r, 0.062, 0, 0, 7); c.fill(); });
   if (fit === 0) { neck(0.085); both(c => sleeve(c, 0.158, 0.172, D)); on(0, c => { c.strokeStyle = D; c.lineWidth = 0.005; c.strokeRect(0.045, 1.03, 0.075, 0.08); }); }
-  if (fit === 1) { collar(Lt, D); buttons(W); belt(); pockets(); both(c => { sleeve(c, ARM_END - 0.06, ARM_END, Lt); sleeve(c, ARM_END - 0.064, ARM_END - 0.058, D); }); on(0, c => { c.strokeStyle = D; c.lineWidth = 0.005; c.strokeRect(0.045, 1.02, 0.075, 0.085); line(c, 0.005, D, 0.045, 1.09, 0.12, 1.09); }); on(1, c => line(c, 0.005, D, -0.18, 1.18, 0.18, 1.18)); }
-  if (fit === 2) { on(0, c => { poly(c, [[-0.085, 1.33], [0.085, 1.33], [0.012, 0.93], [-0.012, 0.93]], W); poly(c, [[-0.016, 1.25], [0.016, 1.25], [0.024, 1.0], [0, 0.965], [-0.024, 1.0]], '#7a2b2f'); for (const s of [-1, 1]) { poly(c, [[s * 0.1, 1.34], [s * 0.01, 0.92], [s * 0.085, 1.09], [s * 0.075, 1.13], [s * 0.125, 1.16]], D); line(c, 0.004, DD, s * 0.01, 0.92, s * 0.085, 1.09, s * 0.075, 1.13, s * 0.125, 1.16); poly(c, [[s * 0.07, 0.83], [s * 0.15, 0.83], [s * 0.15, 0.855], [s * 0.07, 0.855]], D); } line(c, 0.005, DD, 0, 0.92, 0, WAIST); dot(c, 0.012, 0.88, 0.009, DD); dot(c, 0.012, 0.81, 0.009, DD); poly(c, [[0.075, 1.1], [0.115, 1.1], [0.11, 1.125], [0.08, 1.125]], W); }); on(1, c => { line(c, 0.005, D, 0, 1.28, 0, WAIST); }); both(c => { sleeve(c, ARM_END - 0.02, ARM_END, W); line(c, 0.004, PL, -0.11, 0.6, -0.13, 0.1); line(c, 0.004, PL, 0.11, 0.6, 0.13, 0.1); }); }
-  if (fit === 3) { neck(0.07); on(0, c => { poly(c, [[-0.11, 0.76], [0.11, 0.76], [0.085, 0.9], [-0.085, 0.9]], D); line(c, 0.007, W, -0.035, 1.25, -0.04, 1.1); line(c, 0.007, W, 0.035, 1.25, 0.042, 1.13); }); on(1, c => { c.fillStyle = D; c.beginPath(); c.ellipse(0, 1.23, 0.125, 0.1, 0, 0, 7); c.fill(); c.fillStyle = DD; c.beginPath(); c.ellipse(0, 1.28, 0.08, 0.045, 0, 0, 7); c.fill(); }); both(c => { sleeve(c, ARM_END - 0.05, ARM_END, D); trunk(c, WAIST, WAIST + 0.035, D); }); pockets(); }
-  if (fit === 4) { both(c => { c.save(); c.globalAlpha = 0.55; for (let x = -0.62; x < 0.62; x += 0.075) line(c, 0.026, DD, x, 0.76, x, 1.4); for (let y = 0.79; y < 1.35; y += 0.075) line(c, 0.026, DD, -0.62, y, 0.62, y); c.globalAlpha = 0.6; for (let x = -0.58; x < 0.62; x += 0.075) line(c, 0.005, Lt, x, 0.76, x, 1.4); for (let y = 0.827; y < 1.35; y += 0.075) line(c, 0.005, Lt, -0.62, y, 0.62, y); c.restore(); }); collar(D, DD); buttons(W); pockets(); belt(); both(c => { trunk(c, 0.5, WAIST - 0.026, P); leg(c, 0.05, LEG_END - 0.085, P); line(c, 0.006, PD, 0, 0.7, 0, 0.52); folds(c, R, PL, [-0.18, 0.2, 0.18, 0.5], 10); }); pockets(); }
-  if (fit === 5) { collar(D, DD); on(0, c => { line(c, 0.012, DD, 0, WAIST, 0, 1.24); for (const s of [-1, 1]) for (const [y, h] of [[1.0, 0.085], [0.79, 0.1]]) { poly(c, [[s * 0.045, y], [s * 0.145, y], [s * 0.145, y + h], [s * 0.045, y + h]], D); poly(c, [[s * 0.04, y + h * 0.68], [s * 0.15, y + h * 0.68], [s * 0.15, y + h], [s * 0.04, y + h]], css(mix(topC, -0.35))); dot(c, s * 0.095, y + h * 0.78, 0.006, '#cdb878'); } }); both(c => { sleeve(c, ARM_END - 0.045, ARM_END, D); for (const s of [-1, 1]) { const x = s * 0.155; poly(c, [[x - 0.045, 0.29], [x + 0.045, 0.29], [x + 0.045, 0.4], [x - 0.045, 0.4]], PD); line(c, 0.005, css(mix(legC, -0.45)), x - 0.045, 0.37, x + 0.045, 0.37); } }); belt('#4b4334'); on(1, c => { line(c, 0.022, '#4b4334', -0.12, 1.3, -0.1, 0.76); line(c, 0.022, '#4b4334', 0.12, 1.3, 0.1, 0.76); }); }
+  if (fit === 1) { collar(Lt, D); buttons(W); both(c => { sleeve(c, ARM_END - 0.06, ARM_END, Lt); sleeve(c, ARM_END - 0.064, ARM_END - 0.058, D); }); on(0, c => { c.strokeStyle = D; c.lineWidth = 0.005; c.strokeRect(0.045, 1.02, 0.075, 0.085); line(c, 0.005, D, 0.045, 1.09, 0.12, 1.09); }); on(1, c => line(c, 0.005, D, -0.18, 1.18, 0.18, 1.18)); }
+  if (fit === 2) { on(0, c => { poly(c, [[-0.085, 1.33], [0.085, 1.33], [0.012, 0.93], [-0.012, 0.93]], W); poly(c, [[-0.016, 1.25], [0.016, 1.25], [0.024, 1.0], [0, 0.965], [-0.024, 1.0]], '#7a2b2f'); for (const s of [-1, 1]) { poly(c, [[s * 0.1, 1.34], [s * 0.01, 0.92], [s * 0.085, 1.09], [s * 0.075, 1.13], [s * 0.125, 1.16]], D); line(c, 0.004, DD, s * 0.01, 0.92, s * 0.085, 1.09, s * 0.075, 1.13, s * 0.125, 1.16); poly(c, [[s * 0.07, 0.83], [s * 0.15, 0.83], [s * 0.15, 0.855], [s * 0.07, 0.855]], D); } line(c, 0.005, DD, 0, 0.92, 0, hem); dot(c, 0.012, 0.88, 0.009, DD); dot(c, 0.012, 0.81, 0.009, DD); poly(c, [[0.075, 1.1], [0.115, 1.1], [0.11, 1.125], [0.08, 1.125]], W); }); on(1, c => { line(c, 0.005, D, 0, 1.28, 0, hem); }); both(c => sleeve(c, ARM_END - 0.02, ARM_END, W)); }
+  if (fit === 3) { neck(0.07); on(0, c => { poly(c, [[-0.11, 0.76], [0.11, 0.76], [0.085, 0.9], [-0.085, 0.9]], D); line(c, 0.007, W, -0.035, 1.25, -0.04, 1.1); line(c, 0.007, W, 0.035, 1.25, 0.042, 1.13); }); on(1, c => { c.fillStyle = D; c.beginPath(); c.ellipse(0, 1.23, 0.125, 0.1, 0, 0, 7); c.fill(); c.fillStyle = DD; c.beginPath(); c.ellipse(0, 1.28, 0.08, 0.045, 0, 0, 7); c.fill(); }); both(c => { sleeve(c, ARM_END - 0.05, ARM_END, D); trunk(c, hem, hem + 0.035, D); }); }
+  if (fit === 4) { both(c => { c.save(); c.globalAlpha = 0.55; for (let x = -0.62; x < 0.62; x += 0.075) line(c, 0.026, DD, x, hem + 0.025, x, 1.4); for (let y = hem < WAIST ? 0.64 : 0.79; y < 1.35; y += 0.075) line(c, 0.026, DD, -0.62, y, 0.62, y); c.globalAlpha = 0.6; for (let x = -0.58; x < 0.62; x += 0.075) line(c, 0.005, Lt, x, hem + 0.025, x, 1.4); for (let y = hem < WAIST ? 0.677 : 0.827; y < 1.35; y += 0.075) line(c, 0.005, Lt, -0.62, y, 0.62, y); c.restore(); sleeve(c, ARM_END, ARM_END + 0.1, skinC); sleeve(c, ARM_END - 0.03, ARM_END, D); }); collar(D, DD); buttons(W); }
+  if (fit === 5) { collar(D, DD); on(0, c => { line(c, 0.012, DD, 0, hem, 0, OPEN - 0.005); for (const s of [-1, 1]) for (const [y, h] of [[1.0, 0.085], [0.79, 0.1]]) { poly(c, [[s * 0.045, y], [s * 0.145, y], [s * 0.145, y + h], [s * 0.045, y + h]], D); poly(c, [[s * 0.04, y + h * 0.68], [s * 0.15, y + h * 0.68], [s * 0.15, y + h], [s * 0.04, y + h]], css(mix(topC, -0.35))); dot(c, s * 0.095, y + h * 0.78, 0.006, '#cdb878'); } }); both(c => sleeve(c, ARM_END - 0.045, ARM_END, D)); on(1, c => { line(c, 0.022, '#4b4334', -0.12, 1.3, -0.1, 0.76); line(c, 0.022, '#4b4334', 0.12, 1.3, 0.1, 0.76); }); }
   if (fit === 6) { both(c => { for (const s of [-1, 1]) poly(c, [[s * 0.3, 1.4], [s * 0.13, 1.4], [s * 0.115, 1.2], [s * 0.15, 1.06], [s * 0.3, 1.02]], skinC); c.fillStyle = skinC; c.beginPath(); c.ellipse(0, 1.33, 0.085, 0.13, 0, 0, 7); c.fill(); line(c, 0.007, D, -0.085, 1.33, -0.06, 1.24, 0, 1.2, 0.06, 1.24, 0.085, 1.33); }); }
-  if (fit === 7) { neck(0.08); both(c => { for (const s of [-1, 1]) poly(c, [[s * 0.25, WAIST], [s * 0.035, WAIST], [s * 0.05, 1.18], [s * 0.1, 1.36], [s * 0.19, 1.33], [s * 0.215, 1.15], [s * 0.25, 1.0]], '#d8762b'); line(c, 0.03, '#e9e6d2', -0.25, 0.86, -0.04, 0.86); line(c, 0.03, '#e9e6d2', 0.04, 0.86, 0.25, 0.86); line(c, 0.024, '#e9e6d2', -0.13, 1.35, -0.12, 0.88); line(c, 0.024, '#e9e6d2', 0.13, 1.35, 0.12, 0.88); }); on(1, c => { poly(c, [[-0.06, WAIST], [0.06, WAIST], [0.06, 1.2], [-0.06, 1.2]], '#d8762b'); line(c, 0.03, '#e9e6d2', -0.1, 0.86, 0.1, 0.86); }); belt(); pockets(); }
-  both(c => poly(c, [[-0.2, 1.32], [0.2, 1.32], [0.2, 1.75], [-0.2, 1.75]], skinC));
+  if (fit === 7) { neck(0.08); both(c => { for (const s of [-1, 1]) poly(c, [[s * 0.25, hem], [s * 0.035, hem], [s * 0.05, 1.18], [s * 0.1, 1.36], [s * 0.19, 1.33], [s * 0.215, 1.15], [s * 0.25, 1.0]], '#d8762b'); line(c, 0.03, '#e9e6d2', -0.25, 0.86, -0.04, 0.86); line(c, 0.03, '#e9e6d2', 0.04, 0.86, 0.25, 0.86); line(c, 0.024, '#e9e6d2', -0.13, 1.35, -0.12, 0.88); line(c, 0.024, '#e9e6d2', 0.13, 1.35, 0.12, 0.88); }); on(1, c => { poly(c, [[-0.06, hem], [0.06, hem], [0.06, 1.2], [-0.06, 1.2]], '#d8762b'); line(c, 0.03, '#e9e6d2', -0.1, 0.86, 0.1, 0.86); }); }
+  both(c => line(c, 0.01, D, ...edge.map((v, i) => (i % 2 ? v + 0.004 : v))));
 }
 const hands = (c, tone) => { for (const s of [-1, 1]) dot(c, s * (SH[0] + Math.sin(AA) * HAND), SH[1] - Math.cos(AA) * HAND, HAND_R + 0.012, css(tone)); };
 const eyes = (c, x, y, r) => { for (const s of [-1, 1]) { c.fillStyle = '#232629'; c.beginPath(); c.ellipse(s * x, HEAD_Y + y, r, r * 1.18, 0, 0, 7); c.fill(); } };
@@ -257,11 +285,11 @@ const texOf = e => { const t = new T.CanvasTexture(e); t.flipY = false; t.colorS
 
 export function paintPlayer(lk) {
   const tone = TONES[lk.tone], S = sheet(tone), R = rng(77);
-  dress(S, R, lk.fit, DYES[lk.top], LEGDYES[lk.legs], tone); S.both(c => hands(c, tone)); S.on(0, c => { eyes(c, 0.054, 0.042, 0.0205); mouth(c, css(mix(tone, -0.72))); }); const tex = texOf(S.e); looms.push({ tex, go: weaver(S.c, S.e, R, 7) }); return tex; // the cloth gets its grain over the next few frames
+  dress(S, R, lk, DYES[lk.top], LEGDYES[lk.legs], tone); S.both(c => hands(c, tone)); S.on(0, c => { eyes(c, 0.054, 0.042, 0.0205); mouth(c, css(mix(tone, -0.72))); }); const tex = texOf(S.e); looms.push({ tex, go: weaver(S.c, S.e, R, 7) }); return tex; // the cloth gets its grain over the next few frames
 }
 export function paintZombie(seed) {
   const R = rng(seed * 991 + 5), tone = R.pick([0xb7d79a, 0xa9d8b0, 0xc3dca0, 0x9fd2a8, 0xb0d6a4]), S = sheet(tone), { on, both } = S, dirt = css(mix(tone, -0.2)), dark = css(mix(tone, -0.38));
-  dress(S, R, seed % 8, mix(R.pick([0xe4e0d6, 0x7d8791, 0x4a6584, 0x7a3f3a, 0x5d7458, 0xa08c62]), -0.14), mix(R.pick(LEGDYES), -0.1), tone);
+  const [shirt, , pants, shoes] = OUTFITS[seed % 8]; dress(S, R, { shirt, pants, shoes }, mix(R.pick([0xe4e0d6, 0x7d8791, 0x4a6584, 0x7a3f3a, 0x5d7458, 0xa08c62]), -0.14), mix(R.pick(LEGDYES), -0.1), tone);
   both(c => {
     hands(c, tone);
     for (let i = 0; i < 60; i++) { c.globalAlpha = 0.22; dot(c, R.range(-0.6, 0.6), R.range(0, 1.7), R.range(0.008, 0.035), R.chance(0.5) ? dirt : '#5d5647'); } c.globalAlpha = 1;

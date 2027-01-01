@@ -1,6 +1,6 @@
 // Peer-to-peer rooms. The first player to reach a room hosts it; everyone else connects to them.
 // Room names are fixed, so pressing Play always lands in the fullest open server.
-const PREFIX = 'irredeemable-3-9-3-s', MAX = 10, CONNECT_MS = 9000;
+const PREFIX = 'irredeemable-3-9-4-s', MAX = 10, CONNECT_MS = 9000;
 
 const q = new URLSearchParams(location.search).get('peer'); // ?peer=host:port uses your own PeerJS server
 function options() {
@@ -14,24 +14,28 @@ const loadLib = () => (lib ||= new Promise((ok, no) => {
   const s = document.createElement('script'); s.src = new URL('../vendor/peerjs.min.js', import.meta.url); s.onload = ok; s.onerror = () => { lib = null; no(new Error('peerjs')); }; document.head.append(s);
 }));
 
+// Everybody knows everybody else's own address, in the order they came (heirs). When the host goes, the first of them
+// leads and the others call them directly, so nobody has to wait for the room's name to come free. The new host takes that
+// name for newcomers as soon as it can.
+const QUIET = 2000, NAP = 900, GONE = 8000, CALL_MS = 3500;
+const wait = ms => new Promise(f => setTimeout(f, ms));
+
 export class Net {
-  // cb: hello(key) client may introduce itself, msg(key, data), left(key), lost()
-  constructor(cb) { this.cb = cb; this.mode = 'solo'; this.room = 0; this.conns = new Map(); this.key = 0; }
+  // cb: intro() what to say first, msg(key, data), left(key), lost() the host is gone, orphan() the others are elsewhere
+  constructor(cb) { this.cb = cb; this.mode = 'solo'; this.room = 0; this.conns = new Map(); this.key = 0; this.heirs = []; }
   close() {
     if (this.mode === 'host') this.send({ t: 'bye' });
-    this.mode = 'solo'; const p = this.peer; this.peer = this.up = null; this.conns.clear(); clearInterval(this.beat);
-    setTimeout(() => { try { p?.destroy(); } catch { /* already closed */ } }, 60); // lets the goodbye leave first
+    this.mode = 'solo'; const old = [this.peer, this.front]; this.peer = this.front = this.up = null; this.heirs = []; this.conns.clear(); clearInterval(this.beat);
+    setTimeout(() => { for (const p of old) try { p?.destroy(); } catch { /* already closed */ } }, 60); // lets the goodbye leave first
   }
-  // claim: take over the room name straight away instead of looking for its host first.
-  async join(first = 1, claim = false) {
+  async join(first = 1) {
     this.close();
     if (!window.RTCPeerConnection) return 'solo';
     try { await loadLib(); } catch { return 'solo'; }
-    for (let i = 0; claim && i < 2; i++) { if (await this.host(first) === 'ok') return 'host'; await new Promise(f => setTimeout(f, 900)); }
     for (let n = first, tries = 0; n < first + 12;) {
       const r = await this.client(n);
       if (r === 'ok') return 'client';
-      if (r === 'none') { const h = await this.host(n); if (h === 'ok') return 'host'; if (h === 'taken' && ++tries < 4) { await new Promise(f => setTimeout(f, 500 + Math.random() * 700)); continue; } if (h === 'err') return 'solo'; }
+      if (r === 'none') { const h = await this.host(n); if (h === 'ok') return 'host'; if (h === 'taken' && ++tries < 4) { await wait(500 + Math.random() * 700); continue; } if (h === 'err') return 'solo'; }
       if (r === 'err') return 'solo';
       n++; tries = 0;
     }
@@ -46,38 +50,70 @@ export class Net {
   }
   async client(n) {
     const [r, peer] = await this.open(); if (r !== 'ok') return 'err';
+    const v = await this.call(peer, PREFIX + n, CONNECT_MS, n); if (v === 'ok') this.listen(peer); else peer.destroy(); return v;
+  }
+  // Connects to whoever has that address and lets itself be welcomed.
+  call(peer, id, ms, room) {
     return new Promise(done => {
-      let settled = false; const end = v => { if (settled) return; settled = true; clearTimeout(t); if (v !== 'ok') peer.destroy(); done(v); };
-      const t = setTimeout(() => end('dead'), CONNECT_MS);
-      peer.on('error', e => end(e.type === 'peer-unavailable' ? 'none' : 'err'));
-      const c = peer.connect(PREFIX + n, { reliable: true });
-      c.on('open', () => { this.up = c; c.send(JSON.stringify(this.cb.intro())); });
+      let settled = false, c; const fail = e => end(e.type === 'peer-unavailable' ? 'none' : e.type === 'webrtc' ? 'dead' : 'err'), end = v => { if (settled) return; settled = true; clearTimeout(t); peer.off('error', fail); if (v !== 'ok') try { c?.close(); } catch { /* never opened */ } done(v); };
+      const t = setTimeout(() => end('dead'), ms); peer.on('error', fail);
+      c = peer.connect(id, { reliable: true }); if (!c) return end('err');
+      const mine = () => this.up === c && this.mode === 'client', lost = bye => { if (!mine()) return; this.up = null; this.mode = 'solo'; clearInterval(this.beat); setTimeout(() => { try { c.close(); } catch { /* gone */ } }, 0); this.bye = bye; this.cb.lost(room); };
+      c.on('open', () => { if (!settled) c.send(JSON.stringify(this.cb.intro())); });
       c.on('data', d => {
         const m = parse(d); if (!m) return; this.heard = performance.now();
-        if (m.t === 'full') return end('full'); if (m.t === 'bye') return lost();
-        if (m.t === 'wel' && !settled) { this.peer = peer; this.room = n; this.mode = 'client'; end('ok'); clearInterval(this.beat); this.beat = setInterval(() => { if (performance.now() - this.heard > 6500) lost(); }, 1000); }
-        this.cb.msg(0, m);
+        if (m.t === 'full' || m.t === 'no') return end(m.t); if (m.t === 'bye') return lost(true);
+        if (m.t === 'nap') { this.nap = true; return; } if (m.t !== 'heirs') this.nap = false; else if (Array.isArray(m.l)) this.heirs = m.l.filter(x => typeof x === 'string').slice(0, MAX); // everyone but the host
+        if (m.t === 'wel' && !settled) { this.up = c; this.peer = peer; this.room = room; this.mode = 'client'; this.nap = false; end('ok'); clearInterval(this.beat); this.beat = setInterval(() => { if (performance.now() - this.heard > (this.nap ? NAP : QUIET)) lost(false); }, 300); }
+        if (mine()) this.cb.msg(0, m);
       });
-      const lost = () => { if (this.up === c && this.mode === 'client') { this.close(); this.cb.lost(n); } };
-      c.on('close', () => { end('dead'); lost(); });
+      c.on('close', () => { end('dead'); lost(false); });
     });
   }
   async host(n) {
     const [r, peer] = await this.open(PREFIX + n); if (r !== 'ok') return r;
-    this.peer = peer; this.room = n; this.mode = 'host'; this.conns.clear();
-    peer.on('disconnected', () => { if (this.peer === peer) setTimeout(() => { try { if (this.peer === peer && peer.disconnected && !peer.destroyed) peer.reconnect(); } catch { /* stays playable for people already here */ } }, 2000); });
+    this.peer = peer; this.room = n; this.listen(peer); this.lead(); return 'ok';
+  }
+  lead() {
+    this.mode = 'host'; this.conns.clear(); clearInterval(this.beat);
+    this.beat = setInterval(() => { for (const o of [...this.conns.values()]) if (performance.now() - o.heard > GONE) { o.bye(); try { o.c.close(); } catch { /* gone */ } } }, 1000);
+  }
+  // Takes calls, for a host or for one who may have to be.
+  listen(peer) {
+    const ours = () => this.peer === peer || this.front === peer;
+    peer.on('disconnected', () => { if (ours()) setTimeout(() => { try { if (ours() && peer.disconnected && !peer.destroyed) peer.reconnect(); } catch { /* stays playable for people already here */ } }, 2000); });
     peer.on('connection', c => {
-      const key = ++this.key, o = { c, heard: performance.now(), in: false };
-      c.on('data', d => {
+      const key = ++this.key, o = { c, id: c.peer, heard: performance.now(), in: false }, no = t => { try { c.send(JSON.stringify({ t })); } catch { /* gone */ } setTimeout(() => c.close(), 800); };
+      c.on('data', async d => {
         const m = parse(d); if (!m) return; o.heard = performance.now();
-        if (!o.in) { if (m.t !== 'hello') return; if (this.conns.size >= MAX - 1) { c.send('{"t":"full"}'); setTimeout(() => c.close(), 800); return; } o.in = true; this.conns.set(key, o); }
+        if (!o.in) {
+          if (m.t !== 'hello' || o.asked) return; o.asked = true;
+          for (let i = 0; i < 30 && this.mode !== 'host' && ours(); i++) await wait(100); // the caller may have noticed first that the host is gone
+          if (this.mode !== 'host' || !ours()) return no('no'); if (this.conns.size >= MAX - 1) return no('full'); if (!c.open) return;
+          o.in = true; o.heard = performance.now(); this.conns.set(key, o); this.cb.msg(key, m); return this.tell();
+        }
         this.cb.msg(key, m);
       });
-      const bye = () => { if (this.conns.get(key) === o) { this.conns.delete(key); this.cb.left(key); } }; o.bye = bye;
+      const bye = () => { if (this.conns.get(key) === o) { this.conns.delete(key); this.cb.left(key); this.tell(); } }; o.bye = bye;
       c.on('close', bye); c.on('error', bye);
     });
-    clearInterval(this.beat); this.beat = setInterval(() => { for (const o of [...this.conns.values()]) if (performance.now() - o.heard > 12000) { o.bye(); try { o.c.close(); } catch { /* gone */ } } }, 2000);
-    return 'ok';
+  }
+  tell() { this.heirs = [...this.conns.values()].map(o => o.id); this.send({ t: 'heirs', l: this.heirs }); }
+  quiet(key) { const o = this.conns.get(key); return !!o && performance.now() - o.heard > 1200; }
+  // The host is gone: lead, or find who does. Nobody has to stand still meanwhile.
+  async succeed(n) {
+    const peer = this.peer, me = this.heirs.indexOf(peer?.id), list = this.heirs, bye = this.bye; if (!peer || peer.destroyed) return this.join(n);
+    for (const id of me < 0 ? list : list.slice(0, me)) { const r = await this.call(peer, id, CALL_MS, n); if (this.peer !== peer) return 'solo'; if (r === 'ok') return 'client'; if (r === 'no') return this.join(n); }
+    if (me < 0) return this.join(n); // never heard who else is here
+    this.room = n; this.lead(); this.claim(n, peer, !bye && list.length > 1); return 'host';
+  }
+  // Newcomers look for the room's name. It may take a while until the matchmaking server lets go of it.
+  async claim(n, peer, doubt) {
+    for (let i = 0; i < 40 && this.peer === peer && this.mode === 'host'; i++) {
+      const [r, p] = await this.open(PREFIX + n); if (r === 'ok') { if (this.peer !== peer || this.mode !== 'host') return p.destroy(); this.front = p; return this.listen(p); }
+      if (r === 'taken' && doubt && i > 1 && !this.conns.size) return this.cb.orphan(n); // nobody came: it is only this one who lost the host
+      await wait(i < 10 ? 1500 : 4000);
+    }
   }
   send(m, key) { // client: to host. host: to one player, or everyone when key is missing
     const s = JSON.stringify(m);
