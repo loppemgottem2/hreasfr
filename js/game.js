@@ -50,7 +50,7 @@ const BITE = { lean: 30, pull: 70, skin: 0.003, press: 0.25, lost: 0.4, jerk: [8
 // Climbing, with the Grab button held: how firmly a hand keeps hold of a wall or the floor (newtons, for each metre it is
 // off, and the damping), and how strong the arm is that hauls the body along.
 const CLIMB = { max: 1100, k: 3600, d: 90, ak: 900, ad: 45, am: 420, len: 0.72 };
-const REACH = 0.3; // s a hand taken off a wall has to get somewhere else before it grabs again
+const REACH = 0.3; // s a hand taken off a wall has to get somewhere else before it grabs again, and s that tell holding the button from a tap
 const FLESH = 1000, BONE = 800; // what a body takes out of a bullet: J for every metre of flesh, and J for a bone in the way
 const WIDEST = [0.085, 0.115, 0.07]; // a crater in the head, the trunk, a limb (m)
 const JUMP = 3.35; // how fast a player's legs push off (m/s)
@@ -566,7 +566,7 @@ export class Game {
     if (first) me.letGo = false; else if (me.letGo) return;
     if (!first) for (const i of [0, 1]) if (input.arm[i] && !me.arms[i].on && this.grip(me.key, i)?.t === 'w') { this.act('let', { h: i }); me.arms[i].next = this.time + REACH; }
     for (const i of used) if (open(i) && (first || me.arms[i].reach <= 0 && !(me.arms[i].next > this.time))) { const h = this.reach(me, i, false, true); if (h) { this.take(me, i, h); got = true; } }
-    if (!used.length) { const free = [1, 0].filter(i => open(i) && (first || me.arms[i].reach <= 0)); for (const i of free) { const h = this.reach(me, i); if (!h || first && (got && !(h.kind === 'obj' && h.ref.d.big || h.kind === 'char' || h.kind === 'gate') || h.kind === 'wall' && free.length < 2)) continue; this.take(me, i, h); got = true; } }
+    if (first) me.press = this.time; if (!used.length && (first || this.time - me.press > REACH)) { const free = [1, 0].filter(i => open(i) && (first || me.arms[i].reach <= 0)); for (const i of free) { const h = this.reach(me, i); if (!h || first && (got && !(h.kind === 'obj' && h.ref.d.big || h.kind === 'char' || h.kind === 'gate') || h.kind === 'wall' && free.length < 2)) continue; this.take(me, i, h); got = true; } }
     if (first && !got) for (const i of used.length ? used : [0, 1]) if (this.grip(me.key, i)) { this.act('let', { h: i }); me.letGo = true; }
   }
   hand(me, i, dt) {
