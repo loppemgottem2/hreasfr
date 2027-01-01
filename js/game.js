@@ -49,7 +49,8 @@ const HIDE = 50; // seconds the last zombie can hide before it shows through the
 const BITE = { lean: 30, pull: 70, skin: 0.003, press: 0.25, lost: 0.4, jerk: [8, 34], rip: 4.3 };
 // Climbing, with the Grab button held: how firmly a hand keeps hold of a wall or the floor (newtons, for each metre it is
 // off, and the damping), and how strong the arm is that hauls the body along.
-const CLIMB = { max: 1100, k: 3600, d: 90, ak: 900, ad: 45, am: 420, len: 0.72 };
+const CLIMB = { max: 1400, k: 3600, d: 90, ak: 1100, ad: 50, am: 525 };
+const STRONG = 1.25; // how much harder a player's hands and arms pull on what they hold than they used to
 const REACH = 0.3; // s a hand taken off a wall has to get somewhere else before it grabs again, and s that tell holding the button from a tap
 const FLESH = 1000, BONE = 800; // what a body takes out of a bullet: J for every metre of flesh, and J for a bone in the way
 const WIDEST = [0.085, 0.115, 0.07]; // a crater in the head, the trunk, a limb (m)
@@ -395,7 +396,7 @@ export class Game {
     for (const [key, g] of this.grips) {
       const c = this.who(g.k); if (!c?.doll || !c.alive) { this.grips.delete(key); continue; } const jaw = g.h === 2, arm = c.doll.bodies[jaw ? 0 : 2 + g.h], hl = jaw ? MOUTH.map(v => v * c.scale) : [0, 0, HAND_Z * c.scale], H = P(arm, hl).clone(), hv = arm.velocityAtPoint(xyz(H)); let b = null, Q, qv = { x: 0, y: 0, z: 0 };
       if (g.t === 'c') { const o = this.who(g.id); if (!o?.doll || !o.alive) { this.grips.delete(key); continue; } b = o.doll.bodies[g.part]; Q = P(b, g.l.map(v => v * o.scale)); } else if (g.t === 'o' || g.t === 'd') { b = this.mover(g.id)?.body; if (!b) { this.grips.delete(key); continue; } Q = P(b, g.l); } else Q = t3.set(...g.l);
-      if (b) qv = b.velocityAtPoint(xyz(Q)); g.T += DT; const z = c.z, haul = !z && (g.t === 'o' || g.t === 'c'), max = Math.min(1, 0.25 + g.T * 2.2) * (jaw ? 95 : z ? 130 : haul ? g.t === 'c' && !this.who(g.id).doll?.up ? BAL.low : BAL.grab : g.t === 'w' && c === this.me && input.grabbing ? CLIMB.max : 330), firm = g.t === 'w' && c === this.me && input.grabbing, kp = haul ? BAL.gk : firm ? CLIMB.k : 700, kd = haul ? BAL.gd : firm ? CLIMB.d : 24, f = V(Q.x - H.x, Q.y - H.y, Q.z - H.z), l = f.length(); f.multiplyScalar(kp); f.x += (qv.x - hv.x) * kd; f.y += (qv.y - hv.y) * kd; f.z += (qv.z - hv.z) * kd;
+      if (b) qv = b.velocityAtPoint(xyz(Q)); g.T += DT; const z = c.z, haul = !z && (g.t === 'o' || g.t === 'c'), max = Math.min(1, 0.25 + g.T * 2.2) * (jaw ? 95 : z ? 130 : haul ? g.t === 'c' && !this.who(g.id).doll?.up ? BAL.low * STRONG : BAL.grab * STRONG : g.t === 'w' && c === this.me && input.grabbing ? CLIMB.max : 330 * STRONG), firm = g.t === 'w' && c === this.me && input.grabbing, kp = haul ? BAL.gk : firm ? CLIMB.k : 700, kd = haul ? BAL.gd : firm ? CLIMB.d : 24, f = V(Q.x - H.x, Q.y - H.y, Q.z - H.z), l = f.length(); f.multiplyScalar(kp); f.x += (qv.x - hv.x) * kd; f.y += (qv.y - hv.y) * kd; f.z += (qv.z - hv.z) * kd;
       f.clampLength(0, max); if (haul) { const o = g.t === 'c' ? this.who(g.id) : this.mover(g.id); slick.add(o); this.link(g, c.doll, arm, hl, b, g.t === 'c' ? g.l.map(v => v * o.scale) : g.l, max, o.doll ? o.doll.up ? 200 * BAL.gv : max : carry(o) ? max : o.d.mass * 9.8 * BAL.gv); }
       const o = !haul ? null : g.t === 'c' ? this.who(g.id) : this.mover(g.id), both = this.grips.get(g.k + ':' + (1 - g.h)), n = both && both.id === g.id ? 2 : 1;
       if (!haul || !o.doll && carry(o)) c.doll.load.add(f); else if (o.doll?.up) c.doll.bear(f, c.ctl, BAL.bp, n, BAL.bi); else c.doll.bear(f, c.ctl, o.doll ? BAL.bd * BAL.slip * 490 : BAL.bo * grit(o) * o.d.mass * 9.8, n);
@@ -498,7 +499,7 @@ export class Game {
       // The stick takes an arm all the way up and down but not over the top, where it would flip and point backwards,
       // and less far to the sides, so it is not wrung round the back.
       const club = held && MELEE[held.kind], o = -st.x * a.side; ty = ay + a.side * o * (o < 0 ? ARM.out : club ? ARM.club : ARM.in); tp = clamp(ap + st.y * (club ? 1.9 : 1.5), -ARM.down, ARM.up); ty = me.face + a.side * clamp(wrapAngle(ty - me.face) * a.side, -ARM.wide, ARM.far);
-      if (club) { k = 480; dm = 18; max = 170; } else if (!gun) { k *= NIMBLE.arm; max *= NIMBLE.force; }
+      if (club) { k = 480; dm = 18; max = 170; } else if (!gun) { const s = g ? STRONG : 1; k *= NIMBLE.arm * s; max *= NIMBLE.force * s; }
     }
     else if (a.reach > 0 || a.sw) { ty = ay; tp = ap; }
     else if (gun) { ty = ay; tp = ap; k = 380; dm = 21; max = 130; } else if (held && MELEE[held.kind] && held.kind !== 'plank') { soft = 1; ty = me.face - a.side * 0.05; tp = -0.55 + (behind ? 0 : me.pitch * 0.4); } else if (held) { soft = 1; ty = me.face + a.side * 0.1; tp = -0.5; k = 130; }

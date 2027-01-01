@@ -1,7 +1,8 @@
 // Two on-screen joysticks plus mouse and keyboard.
 // Left stick: walk, in whatever direction the camera looks. Dragging the view swings the camera, pinching or scrolling zooms. Right stick: the four limbs. Where a finger lands picks the limb (top left arm,
 // top right arm, bottom left leg, bottom right leg), dragging then moves it. Each quarter reaches from the jump button in the
-// middle to the red ring.
+// middle to the red ring. In the gap between two of them a finger moves both: both arms at the top, both legs at the
+// bottom, the arm and the leg of one side at the left and the right.
 // Letting go of an arm takes hold of whatever it points at. The ring fires, swings and uses, and only when the
 // finger lands on it: a limb can be dragged right across it and beyond without setting it off.
 import { clamp } from './util.js';
@@ -22,9 +23,12 @@ function bodyAt(e) {
   B.x = x; B.y = y;
 }
 const sides = x => (x < -0.17 ? [0] : x > 0.17 ? [1] : [0, 1]), INNER = 0.75; // where the red ring begins
+// Which limbs a finger lands on, of the left or right arm, the left or right leg (0 to 3). In the gap that can be seen between
+// two of them it lands on both: MID is half as wide as that gap in index.html (97 to 103 of 200).
+const MID = 0.03, limbsAt = (x, y) => { const a = Math.abs(x), b = Math.abs(y), r = x > 0 ? 1 : 0, d = y > 0 ? 2 : 0; return a < MID ? [d, d + 1] : b < MID ? [r, r + 2] : [r + d]; };
 function padAt(p, e, first) {
   const r = pad.getBoundingClientRect(), k = r.width / 2, x = (e.clientX - r.left - k) / k, y = (e.clientY - r.top - k) / k, l = Math.hypot(x, y);
-  if (first) { p.ring = l > INNER; p.use = p.ring ? sides(x / Math.max(l, 0.01)) : []; p.limbs = p.ring ? [] : [(x > 0 ? 1 : 0) + (y > 0 ? 2 : 0)]; p.x0 = x; p.y0 = y; }
+  if (first) { p.ring = l > INNER; p.use = p.ring ? sides(x / Math.max(l, 0.01)) : []; p.limbs = p.ring ? [] : limbsAt(x, y); p.x0 = x; p.y0 = y; }
   p.dx = clamp((x - p.x0) / 0.55, -1, 1); p.dy = clamp((y - p.y0) / 0.55, -1, 1); if (Math.hypot(p.dx, p.dy) > 0.14) p.moved = true;
   p.nx = clamp(x, -1, 1); p.ny = clamp(y, -1, 1); if (l > 1) { p.nx = x / l; p.ny = y / l; }
 }
