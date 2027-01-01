@@ -535,8 +535,9 @@ export class Game {
   // wherever it is, with nothing in between; only what the thing lies on does not count. The rest goes by the chest.
   // items: only what can be picked up and used. any: the floor will do as well.
   reach(me, i, items, any) {
-    // Climbing or crawling, a hand on its stick takes the furthest hold where it points, for a long pull.
-    if (any === true && input.arm[i] && (this.grip(me.key, 1 - i)?.t === 'w' || me.arms[i].by > this.time - 1)) { const f = this.ahead(me, i, items, true); if (f?.kind === 'wall') return f; }
+    // Climbing or crawling, a hand on its stick goes for the furthest hold where it points, for a long pull. Only when there is
+    // none for a while does it make do with what is near.
+    if (any === true && input.arm[i] && (this.grip(me.key, 1 - i)?.t === 'w' || me.arms[i].by > this.time)) { const f = this.ahead(me, i, items, true); if (f?.kind === 'wall') return f; if (me.arms[i].by > this.time) return null; }
     // What the hand touches comes first. Otherwise a hold close to it beats something else a good deal further off.
     const n = any && this.feel(me, i, any); if (n && n.d < FEEL.touch) return n; const h = this.ahead(me, i, items, any === true); if (!n || !h) return h || n;
     const small = h.kind === 'obj' && !h.ref.d.big; return h.p.distanceTo(this.handPos(me, i)) > n.d + (small ? any === true ? 0.45 : 9 : 0.2) ? n : h;
@@ -586,12 +587,8 @@ export class Game {
   grabAny(me, first) {
     const open = i => !me.arms[i].shut && !this.heldBy(me.key, i) && !this.grip(me.key, i), used = [0, 1].filter(i => (input.arm[i] || input.use[i]) && !this.heldBy(me.key, i)); let got = false;
     if (first) { me.letGo = false; for (const a of me.arms) a.shut = false; } else if (me.letGo) return; // a hand told to let go or drop stays empty until the button is pressed again
-    if (!first) for (const i of [0, 1]) if (input.arm[i] && !me.arms[i].on && this.grip(me.key, i)?.t === 'w') { this.act('let', { h: i }); me.arms[i].next = this.time + REACH; me.arms[i].by = this.time + REACH * 1.4; }
-    // crawling, the hand left behind lets go once the other has hauled the body as far as its arm goes
-    if (!first) for (const i of [0, 1]) { const g = this.grip(me.key, i); if (g?.t === 'w' && !input.arm[i] && input.arm[1 - i] && this.grip(me.key, 1 - i)?.t === 'w' && g.T > 0.3 && g.l_ > 0.06 && g.l[1] < this.world.low(g.l[0], g.l[2], me.y) + 0.15) this.act('let', { h: i }); }
-    // a hand on its way to the next spot gets there first, as far as it can
-    const going = a => a.next > this.time || a.by > this.time && this.armDir(me, me.arms.indexOf(a)).angleTo(fwd(a.ty, a.tp)) > 0.3;
-    for (const i of used) if (open(i) && (first || me.arms[i].reach <= 0 && !going(me.arms[i]))) { const h = this.reach(me, i, false, true); if (h) { this.take(me, i, h); got = true; } }
+    if (!first) for (const i of [0, 1]) if (input.arm[i] && !me.arms[i].on && this.grip(me.key, i)?.t === 'w') { this.act('let', { h: i }); me.arms[i].next = this.time + REACH; me.arms[i].by = this.time + REACH * 3; }
+    for (const i of used) if (open(i) && (first || me.arms[i].reach <= 0 && !(me.arms[i].next > this.time))) { const h = this.reach(me, i, false, true); if (h) { this.take(me, i, h); got = true; } }
     if (first) me.press = this.time; if (!used.length && (first || this.time - me.press > REACH)) { const had = this.grip(me.key, 0) || this.grip(me.key, 1), free = [1, 0].filter(i => open(i) && (first || me.arms[i].reach <= 0)); for (const i of free) { let h = first && !got && this.reach(me, i); if (h?.kind !== 'obj') h = this.reach(me, i, false, 2); if (!h || first && (got && h.kind === 'obj' && !h.ref.d.big || had && h.kind === 'wall')) continue; this.take(me, i, h); got = true; } }
     if (first && !got) for (const i of used.length ? used : [0, 1]) if (this.grip(me.key, i)) { this.act('let', { h: i }); me.letGo = true; }
   }
