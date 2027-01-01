@@ -206,7 +206,7 @@ export class Char {
     const g = this.own[l] ||= (this.stale[l] = true, own(this.geo[l])); this.mesh.geometry = g; if (!this.stale[l]) return; this.stale[l] = false;
     const holes = this.marks.map((m, i) => m[1] <= MK.BITE ? this.u.uMA.value[i] : null).filter(Boolean), b = g.base, B = b.index.array, A = g.index.array, N = b.inner; let n = b.skin;
     if (holes.length) for (let i = 0, k = b.skin; i < N.length; i += 4, k += 3) for (const h of holes) { const x = N[i] - h.x, y = N[i + 1] - h.y, z = N[i + 2] - h.z, r = N[i + 3] + h.w + 0.3; if (x * x + y * y + z * z < r * r) { A[n++] = B[k]; A[n++] = B[k + 1]; A[n++] = B[k + 2]; break; } }
-    g.setDrawRange(0, n); g.index.needsUpdate = true;
+    g.setDrawRange(0, n); g.index.clearUpdateRanges(); g.index.addUpdateRange(b.skin, Math.max(1, n - b.skin)); g.index.needsUpdate = true;
   }
   dispose() {
     for (const g of this.own) if (g) { for (const n of Object.keys(g.attributes)) g.deleteAttribute(n); g.dispose(); } this.own = []; // the corners themselves are everybody's
@@ -224,7 +224,9 @@ export class Char {
   }
   // Flesh and bones are only drawn once there is a hole to see them through.
   open() { this.opened = true; this.geo = GEO.open; this.mesh.material.defines = {}; this.mesh.material.side = T.DoubleSide; this.mesh.material.needsUpdate = true; }
-  sync() { if (!this.opened && this.marks.some(m => m[1] <= MK.BITE)) this.open(); this.marks.forEach((m, i) => { va.set(m[2], m[3], m[4]).applyMatrix4(BIND[m[0]]); vb.set(m[6], m[7], m[8]).transformDirection(BIND[m[0]]); this.u.uMA.value[i].set(va.x, va.y, va.z, m[5]); this.u.uMB.value[i].set(vb.x || 0, vb.y || 0, vb.z || 0, m[0] * 16 + m[1]); this.u.uMR.value[i] = Math.min(0.45, m[5] * (REACH[m[1]] ?? 99)); }); this.u.uN.value = this.marks.length; this.stale = [true, true, true]; this.detail([1e9, 100, 1][this.level]); }
+  sync() { if (!this.opened && this.marks.some(m => m[1] <= MK.BITE)) this.open(); this.marks.forEach((m, i) => { va.set(m[2], m[3], m[4]).applyMatrix4(BIND[m[0]]); vb.set(m[6], m[7], m[8]).transformDirection(BIND[m[0]]); this.u.uMA.value[i].set(va.x, va.y, va.z, m[5]); this.u.uMB.value[i].set(vb.x || 0, vb.y || 0, vb.z || 0, m[0] * 16 + m[1]); this.u.uMR.value[i] = Math.min(0.45, m[5] * (REACH[m[1]] ?? 99)); }); this.u.uN.value = this.marks.length;
+    // What shows inside is worked out when it is next drawn, once for all the holes of that moment.
+    const k = this.marks.filter(m => m[1] <= MK.BITE).join(';'); if (k !== this.holes) { this.holes = k; this.stale = [true, true, true]; } }
   // Follows the ragdoll. A leg passing under the body squashes shorter rather than sinking in the floor.
   pose(pos, rot, s, floor = 0) {
     this.s = s; vc.set(s, s, s);
