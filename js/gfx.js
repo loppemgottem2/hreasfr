@@ -358,17 +358,18 @@ export class Gfx {
     this.pp.needsUpdate = this.pc.needsUpdate = true; } this.fxOn = busy;
     this.pm.uniforms.uH.value = innerHeight * this.scale / (2 * Math.tan(this.cam.fov * Math.PI / 360));
   }
-  // The last zombie, when nobody can find it: drawn once more over the finished picture, so that no wall hides it. First
-  // the body in a see-through tint, then the same body a few points fatter, of which only the rim is left to see. Close by,
-  // whoever the camera follows stays in front of it: body and hair (cover).
+  // The last few zombies, when nobody can find them: drawn once more over the finished picture, so that no wall hides them.
+  // First the bodies in a see-through tint, then the same bodies a few points fatter, of which only the rim is left to see. Close by,
+  // whoever the camera follows stays in front of them: body and hair (cover).
   initLone(skin) {
     const mat = (rim, frag, deep) => new T.ShaderMaterial({ colorWrite: +deep > 0, uniforms: { uB: { value: [0, 1, 2, 3, 4, 5, 6].map(() => new T.Matrix4()) }, uPx: { value: new T.Vector2() } }, side: T.DoubleSide, transparent: true, depthFunc: 2 /* less: every spot is tinted once */, vertexShader: skin + `uniform vec2 uPx; void main(){ mat4 m = skinM(); gl_Position = projectionMatrix * viewMatrix * m * vec4(position, 1.); ${rim ? 'vec2 n = (projectionMatrix * viewMatrix * vec4(mat3(m) * normal, 0.)).xy / uPx; gl_Position.xy += n / max(length(n), 1e-5) * uPx * gl_Position.w;' : ''} }`, fragmentShader: `void main(){ gl_FragColor = ${frag}; gl_FragDepth = ${deep}; }` });
-    this.hot = new T.Scene(); this.lone = [mat(false, 'vec4(0.)', '0.'), mat(false, 'vec4(0.)', '0.'), mat(false, 'vec4(1., .42, .08, .42)', '.1'), mat(true, 'vec4(1., .55, .1, 1.)', '.2')].map((m, i) => { const o = new T.Mesh(new T.BufferGeometry(), m); o.frustumCulled = false; o.renderOrder = i; this.hot.add(o); return o; });
+    this.hot = new T.Scene(); this.lone = [...[0, 1].map(() => mat(false, 'vec4(0.)', '0.')), ...[0, 1, 2].map(() => mat(false, 'vec4(1., .42, .08, .42)', '.1')), ...[0, 1, 2].map(() => mat(true, 'vec4(1., .55, .1, 1.)', '.2'))].map((m, i) => { const o = new T.Mesh(new T.BufferGeometry(), m); o.frustumCulled = false; o.renderOrder = i; this.hot.add(o); return o; });
     this.r.compile(this.hot, this.cam); this.hot.visible = false;
   }
-  reveal(ch, cover) {
-    this.hot.visible = !!ch; if (!ch) return; const put = (o, mesh, bone) => { o.visible = !!mesh; if (mesh) { o.geometry = mesh.geometry; o.material.uniforms.uB.value = bone; } }, [a, b, c, d] = this.lone;
-    put(a, cover?.mesh, cover?.bone); put(b, cover?.top, cover && Array(7).fill(cover.bone[0])); put(c, ch.mesh, ch.bone); put(d, ch.mesh, ch.bone); d.material.uniforms.uPx.value.set(7 / innerWidth, 7 / innerHeight);
+  // chs: up to three of them
+  reveal(chs, cover) {
+    this.hot.visible = chs.length > 0; if (!chs.length) return; const put = (o, mesh, bone) => { o.visible = !!mesh; if (mesh) { o.geometry = mesh.geometry; o.material.uniforms.uB.value = bone; } }, [a, b, ...m] = this.lone;
+    put(a, cover?.mesh, cover?.bone); put(b, cover?.top, cover && Array(7).fill(cover.bone[0])); m.forEach((o, i) => { const ch = chs[i % 3]; put(o, ch?.mesh, ch?.bone); o.material.uniforms.uPx.value.set(7 / innerWidth, 7 / innerHeight); });
   }
   // extra: [mesh, drawn?] pairs that also throw shadows this frame
   render(focus) {
