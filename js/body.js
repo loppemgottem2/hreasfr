@@ -336,7 +336,7 @@ function wearShirt({ on, both }, { R, under, fit, over, wrinkles, hem, edge, T_,
     on(1, c => { line(c, 0.005, g, 0, 1.28, 0, 0.72); line(c, 0.007, gg, 0, 0.72, 0, hem); c.strokeStyle = g; c.lineWidth = 0.005; c.strokeRect(-0.1, 0.785, 0.2, 0.035); for (const s of [-1, 1]) dot(c, s * 0.085, 0.802, 0.009, gg); line(c, 0.005, g, -0.1, 1.255, 0.1, 1.255); }); both(c => sleeve(c, ARM_END - 0.045, ARM_END - 0.039, g));
   }
   if (fit === CAMO) {
-    const b = blotches(R, 0.6, hem - 0.02, 1.36, 46), o = css(mix(ARMY, -0.62)); both(c => camo(c, b)); collar(css(mix(ARMY, -0.25)), o);
+    const b = blotches(R, 0.6, hem - 0.02, 1.36, 46), o = css(mix(ARMY, -0.62)); both(c => { camo(c, b); sleeve(c, ARM_END, ARM_END + 0.16, skinC); }); collar(css(mix(ARMY, -0.25)), o);
     on(0, c => { line(c, 0.012, o, 0, hem, 0, OPEN - 0.005); for (const s of [-1, 1]) for (const [y, h] of [[1.0, 0.09], [0.79, 0.1]]) { c.strokeStyle = o; c.lineWidth = 0.006; c.strokeRect(s * 0.095 - 0.05, y, 0.1, h); line(c, 0.006, o, s * 0.045, y + h * 0.66, s * 0.095, y + h * 0.54, s * 0.145, y + h * 0.66); dot(c, s * 0.095, y + h * 0.66, 0.006, o); } for (const s of [-1, 1]) { poly(c, [[s * 0.045, 1.1], [s * 0.145, 1.1], [s * 0.145, 1.122], [s * 0.045, 1.122]], '#3d4230'); line(c, 0.006, '#a79c6e', s * 0.062, 1.111, s * 0.128, 1.111); } });
     both(c => { sleeve(c, ARM_END - 0.045, ARM_END - 0.038, o); for (const s of [-1, 1]) line(c, 0.006, o, s * 0.15, 1.3, s * 0.155, 1.12); }); on(1, c => line(c, 0.006, o, -0.17, 1.17, 0.17, 1.17));
   }
