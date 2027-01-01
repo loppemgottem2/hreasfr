@@ -12,7 +12,7 @@ export const input = {
   use: [false, false], let: [false, false], drop: [false, false], grab: false, jump: false, cam: false, next: 0, locked: false, touch: false,
 };
 const $ = id => document.getElementById(id);
-let body, pad, bodyNub, padNub, ringL, ringR, zones, canvas;
+let body, pad, bodyNub, nubs, ringL, ringR, zones, canvas;
 const keys = new Set(), KEYED = { KeyQ: 0, KeyE: 1, KeyR: 2, KeyT: 3 };
 let B = null, pinch = 0, looks = new Map(), fingers = new Map(), mouseUse = [false, false], keyLimb = [0, 1, 2, 3].map(() => ({ x: 0, y: 0 }));
 
@@ -30,15 +30,16 @@ function padAt(p, e, first) {
 }
 function refresh() {
   bodyNub.style.transform = B ? `translate(${B.x * 78}%, ${B.y * 78}%)` : ''; body.classList.toggle('on', !!B);
-  let lead = null; const lit = new Set(); for (const p of fingers.values()) { if (!lead || p.limbs.length) lead = p; p.limbs.forEach(i => lit.add(i)); }
-  padNub.style.transform = lead && lead.limbs.length ? `translate(${lead.nx * 208}%, ${lead.ny * 208}%)` : ''; padNub.hidden = !(lead && lead.limbs.length); pad.classList.toggle('on', !!lead); zones.forEach((z, i) => z.classList.toggle('on', lit.has(i)));
+  // Every finger that moves a limb has a ball of its own.
+  const on = [...fingers.values()].filter(p => p.limbs.length), lit = new Set(on.flatMap(p => p.limbs));
+  nubs.forEach((n, i) => { const p = on[i]; n.hidden = !p; n.style.transform = p ? `translate(${p.nx * 208}%, ${p.ny * 208}%)` : ''; }); pad.classList.toggle('on', fingers.size > 0); zones.forEach((z, i) => z.classList.toggle('on', lit.has(i)));
 }
 
 // How far apart two fingers on the view are.
 const spread = () => { const [a, b] = looks.values(); return b ? Math.hypot(a.x - b.x, a.y - b.y) : 0; };
 
 export function initInput(cv) {
-  canvas = cv; body = $('body'); pad = $('arms'); bodyNub = $('bodyNub'); padNub = $('armNub'); ringL = $('ringL'); ringR = $('ringR'); zones = [0, 1, 2, 3].map(i => $('zone' + i));
+  canvas = cv; body = $('body'); pad = $('arms'); bodyNub = $('bodyNub'); nubs = [...pad.querySelectorAll('.nub')]; ringL = $('ringL'); ringR = $('ringR'); zones = [0, 1, 2, 3].map(i => $('zone' + i));
   const hold = (el, down, move, up) => {
     el.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); if (e.pointerType !== 'mouse') input.touch = true; try { el.setPointerCapture(e.pointerId); } catch { /* pointer already gone */ } down(e); refresh(); });
     el.addEventListener('pointermove', e => { move(e); refresh(); });
