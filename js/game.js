@@ -774,7 +774,7 @@ export class Game {
   tug(p) { return [0, 1].some(h => this.grip(p.key, h)?.t === 'c') ? [r2(p.ctl.wx), r2(p.ctl.wz)] : 0; }
   sync(dt) {
     if (this.host) this.share(dt); this.sendT += dt; if (this.sendT < 1 / 15 || this.net.mode === 'solo') return; this.sendT = 0; const me = this.me, mv = [...this.objs.values(), ...this.doors].filter(o => o.body);
-    if (this.net.mode === 'client') { if (me.alive && me.doll) this.net.send({ t: 'p', d: packDoll(me.doll), y: r2(me.yaw), x: r2(me.pitch), w: this.tug(me), B: mv.filter(o => !o.kin && !o.body.isSleeping()).map(o => [o.key, packBody(o.pos, o.quat)]) }); return; }
+    if (this.net.mode === 'client') { if (!me.alive) { if (!(this.hereT > this.time && this.hereT < this.time + 1)) { this.hereT = this.time + 0.5; this.net.send({ t: 'here' }); } } /* the dead who watch stay in the room: a host lets go of whoever it hears nothing from */ else if (me.doll) this.net.send({ t: 'p', d: packDoll(me.doll), y: r2(me.yaw), x: r2(me.pitch), w: this.tug(me), B: mv.filter(o => !o.kin && !o.body.isSleeping()).map(o => [o.key, packBody(o.pos, o.quat)]) }); return; }
     this.tick15 = (this.tick15 || 0) + 1; const all = this.tick15 % 45 === 0;
     this.net.send({ t: 's', P: [...this.players.values()].filter(p => p.alive && p.doll).map(p => [p.pid, packDoll(p.doll), r2(p.yaw), r2(p.pitch), this.tug(p)]), Z: this.zoms.filter(z => z.alive && z.doll).map(z => [z.id, z.st, packDoll(z.doll)]), B: mv.filter(o => all || o.moved || (o.kin ? o.pos.distanceToSquared(o.tp) > 1e-5 || Math.abs(o.quat.dot(o.tq)) < 0.9999 : !o.body.isSleeping())).map(o => { o.moved = false; return [o.key, o.owner, packBody(o.kin ? o.tp : o.pos, o.kin ? o.tq : o.quat)]; }) });
   }
