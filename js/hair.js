@@ -41,12 +41,12 @@ const HAIR = {
   },
   // Yellow blond, blown up at the front, combed over and slicked back. Only the sides are short.
   2(add) {
-    const grows = line([[0, 46], [35, 50], [56, 70], [70, 90], [92, 92], [112, 106], [140, 122], [180, 127]]), Y = 0xe9c04e, slim = d => ease(0.3, 0.68, Math.abs(d[0])) * (1 - ease(0.42, 0.74, d[1]));
-    const thick = (az, k, d) => { const f = Math.max(0, Math.cos(az)), s = Math.abs(Math.sin(az)); return lerp(0.03 + 0.034 * f * k ** 0.7 * (k > 0.9 ? 0.75 : 1) + 0.014 * (1 - k) - 0.008 * s * k - (k > 0.9 ? 0.008 : 0), 0.007, slim(d)); };
-    const comb = (p, az, k) => { if (k > 1) return p; const f = Math.max(0, Math.cos(az)) ** 1.5 * k, wide = 1 - slim(out(p, 1 / len(p))); return [p[0] * (1 + 0.03 * k * wide) + 0.022 * f, p[1] + 0.012 * f + 0.006 * Math.sin(p[0] * 30 + 1) * wide, p[2] - 0.03 * f + 0.02 * Math.max(0, -Math.cos(az)) * k * wide]; };
+    const grows = line([[0, 46], [35, 50], [56, 70], [70, 90], [92, 92], [112, 106], [140, 122], [180, 127]]), Y = 0xe9c04e, low = y => (y > 0.16 ? 0.16 + (y - 0.16) * 0.55 : y), slim = d => ease(0.3, 0.68, Math.abs(d[0])) * (1 - ease(0.42, 0.74, d[1]));
+    const thick = (az, k, d) => { const f = Math.max(0, Math.cos(az)), s = Math.abs(Math.sin(az)); return lerp(0.03 + 0.02 * f * k ** 0.7 * (k > 0.9 ? 0.75 : 1) + 0.014 * (1 - k) - 0.008 * s * k - (k > 0.9 ? 0.008 : 0), 0.007, slim(d)); };
+    const comb = (p, az, k) => { if (k > 1) return p; const f = Math.max(0, Math.cos(az)) ** 1.5 * k, wide = 1 - slim(out(p, 1 / len(p))); return [p[0] * (1 + 0.03 * k * wide) + 0.022 * f, low(p[1] + 0.006 * f + 0.006 * Math.sin(p[0] * 30 + 1) * wide), p[2] - 0.022 * f + 0.02 * Math.max(0, -Math.cos(az)) * k * wide]; };
     cap(add, 30, 9, grows, thick, comb, (p, i, j) => shade(Y, 0.86 + 0.17 * (Math.sin((p[0] - p[2] * 0.3) * 120) > 0 ? 1 : 0) + 0.04 * (j % 2)));
     // the sweep: long locks from the front over to the side and back
-    for (let i = 0; i < 7; i++) { const x = -0.085 + i * 0.027, at = (k, e) => { const q = [x + 0.035 * k + e, 1, lerp(-0.9, 0.95, k) * 0.13], l = Math.min(0.86, len([q[0] / 0.16, 0, q[2] / 0.16])), d = [q[0], Math.sqrt(1 - l * l) * 0.16, q[2]], h = len(d), u = d.map(v => v / h); return out(u, skull(u) + lerp(0.052 + 0.02 * (1 - k), 0.03, slim(u)) + (e ? -0.012 : 0.006)); }; for (let s = 0; s < 6; s++) { const a = s / 6, b = (s + 1) / 6, c = shade(Y, i % 2 ? 1.02 : 0.93), c2 = shade(Y, 0.86); add(at(a, 0), at(b, 0), at(b, 0.02), c); add(at(a, 0), at(b, 0.02), at(a, 0.02), c); add(at(a, 0), at(b, 0), at(b, -0.02), c2); add(at(a, 0), at(b, -0.02), at(a, -0.02), c2); } }
+    for (let i = 0; i < 7; i++) { const x = -0.085 + i * 0.027, at = (k, e) => { const q = [x + 0.035 * k + e, 1, lerp(-0.9, 0.95, k) * 0.13], l = Math.min(0.86, len([q[0] / 0.16, 0, q[2] / 0.16])), d = [q[0], Math.sqrt(1 - l * l) * 0.16, q[2]], h = len(d), u = d.map(v => v / h), o = out(u, skull(u) + lerp(0.05 - 0.004 * (1 - k), 0.03, slim(u)) + (e ? -0.012 : 0.006)); return [o[0], low(o[1]), o[2]]; }; for (let s = 0; s < 6; s++) { const a = s / 6, b = (s + 1) / 6, c = shade(Y, i % 2 ? 1.02 : 0.93), c2 = shade(Y, 0.86); add(at(a, 0), at(b, 0), at(b, 0.02), c); add(at(a, 0), at(b, 0.02), at(a, 0.02), c); add(at(a, 0), at(b, 0), at(b, -0.02), c2); add(at(a, 0), at(b, -0.02), at(a, -0.02), c2); } }
   },
   // Short hair, close to the head, with a side parting.
   3(add, R, c) {
@@ -62,7 +62,7 @@ const HAIR = {
     cap(add, 30, 15, grows, (az, k, d) => (ball(d) - skull(d)) * (1 - 0.8 * ease(0.86, 1.02, k)) + 0.005 * J[(Math.round(az / TAU * 30) * 13 + Math.round(k * 15) * 31) % 500] * (k < 0.99 ? 1 : 0), p => p, (p, i, j) => shade(c, 0.9 + 0.13 * J[(i * 11 + j * 29) % 500]));
   },
 };
-const TOP = [0.004, 0.019, 0.05, 0.016, 0.144]; // how high the hair stands on the crown
+const TOP = [0.004, 0.019, 0.032, 0.016, 0.144]; // how high the hair stands on the crown
 
 const UP = 0.034, lift = l => l.map(([r, y, c]) => [r, y + UP, c]);
 const HATS = {
