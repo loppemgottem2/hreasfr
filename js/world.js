@@ -116,7 +116,7 @@ export class World {
   // ---- navigation. A storey above has a grid of its own behind the first one, and stairs belong to the one below: ups
   // tells which cells at their top lead on to which.
   grid() {
-    const lay = this.lay, n = NW * ND * (lay ? 2 : 1), w = this.wall = new Uint8Array(n), soft = this.soft = new Uint8Array(n), gi = this.gi = new Int16Array(n).fill(-1), m = 0.2, ups = this.ups = new Map();
+    this.flowed = ''; const lay = this.lay, n = NW * ND * (lay ? 2 : 1), w = this.wall = new Uint8Array(n), soft = this.soft = new Uint8Array(n), gi = this.gi = new Int16Array(n).fill(-1), m = 0.2, ups = this.ups = new Map();
     const inside = (r, x, z) => x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1;
     for (let f = 0, o = 0; o < n; f++, o += NW * ND) {
       const y = f ? lay.y : 0;
@@ -138,8 +138,10 @@ export class World {
   // only starts it, and flowing() does a share every step, on a copy that takes over when it is complete.
   flow(targets) {
     for (const g of this.gates) g.cost = plankCount(g) * 5 + g.glass * 3 + (g.doors.some(i => !this.doors[i].off) ? 2 : 0);
+    // Nobody in another spot and nothing opened or boarded up: it would come out the same as last time.
+    const at = targets.map(t => this.open(t.x, t.z, t.y)), key = at + '|' + this.gates.map(g => g.cost); if (key === this.flowed) return; this.flowed = key;
     const F = (this.back ||= new Float32Array(this.field.length)).fill(Infinity); this.Q ||= { k: [], v: [], n: 0 }; this.Q.n = 0; this.busy = true;
-    for (const t of targets) { const k = this.open(t.x, t.z, t.y); F[k] = 0; this.queue(k, 0); }
+    for (const k of at) { F[k] = 0; this.queue(k, 0); }
   }
   queue(k, c) { const { k: K, v: V_ } = this.Q; let i = this.Q.n++; while (i) { const p = (i - 1) >> 1; if (V_[p] <= c) break; K[i] = K[p]; V_[i] = V_[p]; i = p; } K[i] = k; V_[i] = c; }
   flowing(share = Infinity) {

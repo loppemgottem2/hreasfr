@@ -71,8 +71,11 @@ function weight(p) {
 }
 
 let GEO;
-// fine: as smooth as the players are. Zombies, of which there are many, get by with less.
-function build(layers, fine) {
+// How far beyond its radius a mark of each kind can still be seen: what is further off is not touched by it.
+const REACH = { [MK.HOLE]: 2, [MK.BITE]: 2, [MK.BRUISE]: 1.2, [MK.BLOOD]: 2.8, [MK.CLAW]: 1.4 };
+// fine: as smooth as the players are. Zombies, of which there are many, get by with less. far: 1 and 2 are coarser still, for
+// bodies so small on the screen that nobody could tell.
+function build(layers, fine, far = 0) {
   const pos = [], nor = [], wt = [], idx = [];
   const add = (m, lay, w) => { const b = pos.length / 3; m.P.forEach((p, i) => { pos.push(...p); nor.push(...m.N[i]); wt.push(...(w ? w : weight(p)), lay); }); for (const q of m.Q) idx.push(b + q); };
   const ball = (part, c, r, lay, nw = 22, nh = 14) => { const P = [], N = [], Q = [], o = c.clone().applyMatrix4(BIND[part]); for (let j = 0; j <= nh; j++) for (let i = 0; i <= nw; i++) { const a = j / nh * Math.PI, b = i / nw * 6.28319, q = [Math.sin(a) * Math.cos(b), Math.cos(a), Math.sin(a) * Math.sin(b)]; N.push(q); P.push([o.x + q[0] * r, o.y + q[1] * r, o.z + q[2] * r]); } for (let j = 0; j < nh; j++) for (let i = 0; i < nw; i++) { const a = j * (nw + 1) + i, b = a + nw + 1; Q.push(a, a + 1, b + 1, a, b + 1, b); } add({ P, N, Q }, lay, [part, 1]); };
@@ -90,9 +93,10 @@ function build(layers, fine) {
     const P = [], N = [], Q = [], h = 0.02; for (let j = 0; j <= nh; j++) for (let i = 0; i <= nw; i++) { const a = clamp(j / nh * Math.PI, 0.001, Math.PI - 0.001), b = i / nw * 6.28319, u = V(...at(a + h, b)).sub(V(...at(a - h, b))), w = V(...at(a, b + h)).sub(V(...at(a, b - h))), n = w.cross(u).normalize(); P.push(at(a, b)); N.push(n.toArray()); }
     for (let j = 0; j < nh; j++) for (let i = 0; i < nw; i++) { const a = j * (nw + 1) + i, b = a + nw + 1; Q.push(a, a + 1, b + 1, a, b + 1, b); } add({ P, N, Q }, lay, [0, 1]);
   };
-  add(skin(0, fine ? 0.021 : 0.025), 0); for (const p of [2, 3]) ball(p, V(0, 0, -HAND), HAND_R, 0, 16, 11);
+  // (big triangles cut corners, so those bodies start out a hair thicker)
+  add(skin(far > 1 ? -0.0035 : far ? -0.0012 : 0, far > 1 ? 0.066 : far ? 0.04 : fine ? 0.021 : 0.025), 0); for (const p of [2, 3]) ball(p, V(0, 0, -HAND), HAND_R, 0, far > 1 ? 8 : far ? 12 : 16, far > 1 ? 6 : far ? 8 : 11); const outer = idx.length;
   if (layers) {
-    add(skin(0.02, fine ? 0.026 : 0.036), 1); fine ? skull() : skull(26, 18, 3, 0.06, 0.063);
+    add(skin(0.02, far ? 0.05 : fine ? 0.026 : 0.036), 1); fine ? far ? skull(26, 18) : skull() : far ? skull(20, 14, 3, 0.06, 0.063) : skull(26, 18, 3, 0.06, 0.063);
     rod(1, [0, -0.3, 0.05], [0, 0.27, 0.05], 0.026, 2); for (let i = 0; i < 4; i++) for (const s of [-1, 1]) { rod(1, [0, 0.17 - i * 0.075, 0.05], [s * 0.115, 0.15 - i * 0.075, 0], 0.013, 2, 5); rod(1, [s * 0.115, 0.15 - i * 0.075, 0], [0, 0.13 - i * 0.075, -0.085], 0.013, 2, 5); }
     // the spine goes on up through the neck into the skull, and bends with the skin there
     for (let i = 0; i < 4; i++) { const at = k => [0, lerp(1.2, 1.43, k / 4) - BODY_Y, lerp(0.05, 0.008, Math.min(1, k / 3))]; rod(1, at(i), at(i + 1), 0.026, 2, 6, null); }
@@ -106,33 +110,52 @@ function build(layers, fine) {
     for (const p of [2, 3]) { ball(p, V(0, 0, -HAND), HAND_R * 0.82, 1, 10, 8); rod(p, [0, 0, 0.02], [0, 0, -0.4], 0.02, 2); ball(p, V(0, 0, -HAND), 0.03, 2, 8, 6); }
     for (const p of [4, 5]) rod(p, [0, 0.03, 0], [0, -LEG + 0.05, 0], 0.026, 2);
   }
-  const g = new T.BufferGeometry(), at = (n, a, s) => g.setAttribute(n, new T.BufferAttribute(new Float32Array(a), s)); at('position', pos, 3); at('normal', nor, 3); at('wt', wt, 3); g.setIndex(idx); return g;
+  const g = new T.BufferGeometry(), at = (n, a, s) => g.setAttribute(n, new T.BufferAttribute(new Float32Array(a), s)); at('position', pos, 3); at('normal', nor, 3); at('wt', wt, 3); g.setIndex(idx);
+  // How many of the corners belong to the skin, the longest side of its triangles and the flesh's, and where every triangle inside is.
+  const P = i => V(pos[idx[i] * 3], pos[idx[i] * 3 + 1], pos[idx[i] * 3 + 2]), inner = []; let pad = 0;
+  for (let i = 0; i < idx.length; i += 3) { const a = P(i), b = P(i + 1), c = P(i + 2); if (wt[idx[i] * 3 + 2] < 1.5) pad = Math.max(pad, a.distanceTo(b), b.distanceTo(c), c.distanceTo(a)); if (i >= outer) { const m = a.clone().add(b).add(c).divideScalar(3); inner.push(m.x, m.y, m.z, Math.max(m.distanceTo(a), m.distanceTo(b), m.distanceTo(c))); } }
+  g.skin = outer; g.pad = pad; g.inner = new Float32Array(inner); return g;
 }
+// The same body with a list of triangles of its own: all of the skin, and only as much of the flesh and the bones as there are
+// holes to see them through.
+function own(base) { const g = new T.BufferGeometry(); for (const n of ['position', 'normal', 'wt']) g.setAttribute(n, base.getAttribute(n)); g.setIndex(new T.BufferAttribute(base.index.array.slice(), 1)); g.setDrawRange(0, base.skin); g.base = base; g.pad = base.pad; return g; }
 
 export const SKIN = `attribute vec3 wt; uniform mat4 uB[7]; mat4 bone(float p){ return p < .5 ? uB[0] : p < 1.5 ? uB[1] : p < 2.5 ? uB[2] : p < 3.5 ? uB[3] : p < 4.5 ? uB[4] : uB[5]; } mat4 skinM(){ return wt.y > .999 ? bone(wt.x) : wt.x < .5 ? (wt.y < .5 ? uB[1] * (1. - wt.y * 2.) + uB[6] * wt.y * 2. : uB[6] * (2. - wt.y * 2.) + uB[0] * (wt.y * 2. - 1.)) : uB[1] * (1. - wt.y) + bone(wt.x) * wt.y; }`;
-const VERT = SKIN + `varying vec3 vL, vW, vN, vM; varying vec3 vP;
-void main(){ mat4 m = skinM(); vL = position; vM = normal; vP = wt; vec4 w = m * vec4(position, 1.); vW = w.xyz; vN = normalize(mat3(m) * normal); gl_Position = projectionMatrix * viewMatrix * w; }`;
+const PLAIN = SKIN + `void main(){ gl_Position = projectionMatrix * viewMatrix * (skinM() * vec4(position, 1.)); }`; // for its shadow
+// vMk: which marks can reach into this triangle at all, a bit for each, so that nothing else has to be looked at for every pixel.
+const VERT = SKIN + `
+#define NM ${MAXM}
+uniform vec4 uMA[NM], uMB[NM]; uniform float uMR[NM], uPad; uniform int uN; flat varying highp uint vMk; varying vec3 vL, vW, vN, vM; varying vec3 vP;
+void main(){ vMk = 0u; if (wt.z < 1.5) for (int i = 0; i < NM; i++) { if (i >= uN) break; if (wt.z > .5 && mod(uMB[i].w, 16.) > 1.5) continue; if (distance(position, uMA[i].xyz) < uMR[i] + uPad) vMk |= 1u << uint(i); }
+  mat4 m = skinM(); vL = position; vM = normal; vP = wt; vec4 w = m * vec4(position, 1.); vW = w.xyz; vN = normalize(mat3(m) * normal); gl_Position = projectionMatrix * viewMatrix * w; }`;
 const FRAG = LIT + /* glsl */`
 #define NM ${MAXM}
 uniform sampler2D uT; uniform vec4 uMA[NM], uMB[NM]; uniform int uN; uniform float uHide, uGlow;
-varying vec3 vL, vW, vN, vM, vP;
+flat varying highp uint vMk; varying vec3 vL, vW, vN, vM, vP;
 void main(){
   float lay = floor(vP.z + .5), part = vP.y < .5 ? 1. : floor(vP.x + .5);
+#ifndef SHUT
   if (uHide > .5 && part < .5) discard;
+  if (lay > .5) { float q = 9.; for (int i = 0; i < NM; i++) { if (i >= uN) break; if (mod(uMB[i].w, 16.) < 1.5) q = min(q, length(vL - uMA[i].xyz) - uMA[i].w); } if (q > .3) discard; }
+#endif
   vec3 n = normalize(vN);
   vec2 uv = vec2((vL.x + ${PW}) / ${PW * 2}, vL.y / ${PY}); vec2 gx = dFdx(uv) * vec2(.5, 1.), gy = dFdy(uv) * vec2(.5, 1.); uv.x = vM.z < 0. ? .5 - uv.x * .5 : .5 + uv.x * .5; uv.y = 1. - uv.y;
   vec3 c = textureGrad(uT, uv, gx, gy).rgb;
-  float nz = vn(vL.xy * 34. + vL.z * 27.) * .6 + vn(vL.zy * 71. + vL.x * 40.) * .4;
+  float nz = .5; if (lay > .5 || vMk != 0u || !gl_FrontFacing) nz = vn(vL.xy * 34. + vL.z * 27.) * .6 + vn(vL.zy * 71. + vL.x * 40.) * .4;
   if (lay > 1.5) { c = vec3(.88,.83,.7) * (.85 + .25 * nz); // bone; on the skull black eyes, nose and gaps between the teeth
     if (part < .5 && vL.z < 0.) { vec2 f = vec2(abs(vL.x), vL.y - 1.522); float o = min(length((f - (lay > 2.5 ? vec2(.06, .063) : vec2(.053, .05))) / vec2(.031, .034)), length(vec2(f.x + max(0., f.y + .02) * .5, f.y + .02) / vec2(.014, .018))); if (abs(f.y + .076) < .014 && f.x < .047) o = min(o, abs(fract(f.x / .0157 + .5) - .5) > .11 ? 2. : 0.); c = mix(vec3(.015), c, smoothstep(.93, 1.03, o)); } }
   else if (lay > .5) c = mix(vec3(.62,.07,.07), vec3(.82,.24,.2), nz);
-  if (lay > .5) { float q = 9.; for (int i = 0; i < NM; i++) { if (i >= uN) break; q = min(q, length(vL - uMA[i].xyz) - uMA[i].w); } if (q > .3) discard; }
+  highp uint left = vMk;
   for (int i = 0; i < NM; i++) {
-    if (i >= uN) break;
+    if (left == 0u) break; bool on = (left & 1u) != 0u; left >>= 1; if (!on) continue;
     vec4 a = uMA[i], b = uMB[i]; float mp = floor(b.w / 16.), k = b.w - mp * 16.;
     vec3 d = vL - a.xyz; float r = a.w, L = length(d);
     if (L > .45 || (abs(mp - part) > .5 && L > .16)) continue;
-    if (k < 1.5) { float e = L * (1. + .7 * (nz - .5)); if (lay < 1.5 && e < r * (lay < .5 ? 1. : k < .5 ? .85 : .68)) discard; if (lay < .5) c = mix(vec3(.4,.02,.02), c, smoothstep(r * 1.02, r * (1.25 + .5 * nz), e)); }
+    if (k < 1.5) { float e = L * (1. + .7 * (nz - .5)); 
+#ifndef SHUT
+      if (lay < 1.5 && e < r * (lay < .5 ? 1. : k < .5 ? .85 : .68)) discard;
+#endif
+      if (lay < .5) c = mix(vec3(.4,.02,.02), c, smoothstep(r * 1.02, r * (1.25 + .5 * nz), e)); }
     else if (lay < .5) {
       if (k < 3.5) { float t = dot(d, b.xyz); float w = r * .3 * max(0., 1. - t * t / (r * r)); float e = length(d - t * b.xyz) + (nz - .5) * .012; c = mix(vec3(.55,.05,.05), c, smoothstep(w, w + .022, e)); c = mix(vec3(.16,.0,.0), c, smoothstep(w * .35, w * .55, e)); }
       else if (k < 4.5) { float e = L / r + (nz - .5) * .3; c = mix(c, c * vec3(.5,.36,.55) + vec3(.05,.0,.07), .85 * (1. - smoothstep(.45, 1., e))); c = mix(c, vec3(.36,.05,.12), .5 * (1. - smoothstep(.1, .45, e))); }
@@ -163,12 +186,12 @@ void main(){
 const NECK_Y = HEAD_Y - 0.18, qn = new T.Quaternion(), m4 = new T.Matrix4(), va = V(0, 0, 0), vb = V(0, 0, 0), vc = V(0, 0, 0), S1 = V(1, 1, 1);
 export class Char {
   constructor(tex, scene, layered, gfx) {
-    GEO ||= { full: build(true, true), skin: build(false), open: build(true) };
-    this.mats = REST.map(() => new T.Matrix4()); this.inv = REST.map(() => new T.Matrix4()); this.bone = [...REST, 0].map(() => new T.Matrix4()); /* the seventh is the neck */ this.marks = []; this.c = V(0, 0, 0); this.scene = scene; this.s = 1; this.opened = layered;
+    GEO ||= { full: [0, 1, 2].map(f => build(true, true, f)), skin: [0, 1, 2].map(f => build(false, false, f)), open: [0, 1, 2].map(f => build(true, false, f)) };
+    this.mats = REST.map(() => new T.Matrix4()); this.inv = REST.map(() => new T.Matrix4()); this.bone = [...REST, 0].map(() => new T.Matrix4()); /* the seventh is the neck */ this.marks = []; this.c = V(0, 0, 0); this.scene = scene; this.s = 1; this.opened = layered; this.geo = layered ? GEO.full : GEO.skin; this.own = []; this.stale = []; this.level = 0;
     const four = () => Array.from({ length: MAXM }, () => new T.Vector4());
-    this.u = { ...U, uT: { value: tex }, uB: { value: this.bone }, uN: { value: 0 }, uHide: { value: 0 }, uGlow: { value: 0 }, uMA: { value: four() }, uMB: { value: four() } };
-    this.mesh = new T.Mesh(layered ? GEO.full : GEO.skin, new T.ShaderMaterial({ uniforms: this.u, vertexShader: VERT, fragmentShader: FRAG, side: layered ? T.DoubleSide : T.FrontSide }));
-    this.mesh.frustumCulled = false; scene.add(this.mesh); this.gfx = gfx; gfx?.caster(this.mesh, gfx.depthMat(VERT, { uB: this.u.uB }));
+    this.u = { ...U, uT: { value: tex }, uB: { value: this.bone }, uN: { value: 0 }, uHide: { value: 0 }, uGlow: { value: 0 }, uMA: { value: four() }, uMB: { value: four() }, uMR: { value: new Float32Array(MAXM) }, uPad: { value: 0 } };
+    this.mesh = new T.Mesh(GEO.skin[0], new T.ShaderMaterial({ uniforms: this.u, defines: layered ? {} : { SHUT: 1 }, vertexShader: VERT, fragmentShader: FRAG, side: layered ? T.DoubleSide : T.FrontSide })); this.mesh.shade = GEO.skin[1]; this.detail(1e9);
+    this.mesh.frustumCulled = false; scene.add(this.mesh); this.gfx = gfx; gfx?.caster(this.mesh, gfx.depthMat(PLAIN, { uB: this.u.uB }));
   }
   // Puts on the hair and the hat of a look.
   wear(l) {
@@ -177,7 +200,16 @@ export class Char {
   }
   // They are seen, and throw a shadow, whenever the body does.
   match() { if (this.top) { this.top.visible = this.mesh.visible; this.top.layers.mask = this.mesh.layers.mask; } }
+  // Picks the coarsest body that looks the same at this size: px is how many pixels a metre of it covers.
+  detail(px) {
+    const l = px > 125 ? 0 : px > 45 ? 1 : 2; this.level = l; this.u.uPad.value = this.geo[l].pad; if (!this.opened) { this.mesh.geometry = this.geo[l]; return; }
+    const g = this.own[l] ||= (this.stale[l] = true, own(this.geo[l])); this.mesh.geometry = g; if (!this.stale[l]) return; this.stale[l] = false;
+    const holes = this.marks.map((m, i) => m[1] <= MK.BITE ? this.u.uMA.value[i] : null).filter(Boolean), b = g.base, B = b.index.array, A = g.index.array, N = b.inner; let n = b.skin;
+    if (holes.length) for (let i = 0, k = b.skin; i < N.length; i += 4, k += 3) for (const h of holes) { const x = N[i] - h.x, y = N[i + 1] - h.y, z = N[i + 2] - h.z, r = N[i + 3] + h.w + 0.3; if (x * x + y * y + z * z < r * r) { A[n++] = B[k]; A[n++] = B[k + 1]; A[n++] = B[k + 2]; break; } }
+    g.setDrawRange(0, n); g.index.needsUpdate = true;
+  }
   dispose() {
+    for (const g of this.own) if (g) { for (const n of Object.keys(g.attributes)) g.deleteAttribute(n); g.dispose(); } this.own = []; // the corners themselves are everybody's
     if (this.top) { this.gfx?.uncast(this.top); this.scene.remove(this.top); this.gfx ? this.gfx.retire(this.top.material) : this.top.material.dispose(); }
     this.gfx?.uncast(this.mesh); this.scene.remove(this.mesh); this.gfx ? this.gfx.retire(this.mesh.material) : this.mesh.material.dispose();
   }
@@ -191,8 +223,8 @@ export class Char {
     this.marks.push(m); this.sync();
   }
   // Flesh and bones are only drawn once there is a hole to see them through.
-  open() { this.opened = true; this.mesh.geometry = GEO.open; this.mesh.material.side = T.DoubleSide; this.mesh.material.needsUpdate = true; }
-  sync() { if (!this.opened && this.marks.some(m => m[1] <= MK.BITE)) this.open(); this.marks.forEach((m, i) => { va.set(m[2], m[3], m[4]).applyMatrix4(BIND[m[0]]); vb.set(m[6], m[7], m[8]).transformDirection(BIND[m[0]]); this.u.uMA.value[i].set(va.x, va.y, va.z, m[5]); this.u.uMB.value[i].set(vb.x || 0, vb.y || 0, vb.z || 0, m[0] * 16 + m[1]); }); this.u.uN.value = this.marks.length; }
+  open() { this.opened = true; this.geo = GEO.open; this.mesh.material.defines = {}; this.mesh.material.side = T.DoubleSide; this.mesh.material.needsUpdate = true; }
+  sync() { if (!this.opened && this.marks.some(m => m[1] <= MK.BITE)) this.open(); this.marks.forEach((m, i) => { va.set(m[2], m[3], m[4]).applyMatrix4(BIND[m[0]]); vb.set(m[6], m[7], m[8]).transformDirection(BIND[m[0]]); this.u.uMA.value[i].set(va.x, va.y, va.z, m[5]); this.u.uMB.value[i].set(vb.x || 0, vb.y || 0, vb.z || 0, m[0] * 16 + m[1]); this.u.uMR.value[i] = Math.min(0.45, m[5] * (REACH[m[1]] ?? 99)); }); this.u.uN.value = this.marks.length; this.stale = [true, true, true]; this.detail([1e9, 100, 1][this.level]); }
   // Follows the ragdoll. A leg passing under the body squashes shorter rather than sinking in the floor.
   pose(pos, rot, s, floor = 0) {
     this.s = s; vc.set(s, s, s);

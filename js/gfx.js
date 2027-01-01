@@ -67,6 +67,7 @@ export class Gfx {
     const f = this.fr ||= new T.Frustum(), m = this.pv ||= new T.Matrix4(), e = cam.matrixWorld.elements; f.setFromProjectionMatrix(m.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
     this.eye = [e[12], e[13], e[14]]; this.fx = focus.x; this.fz = focus.z; const E = this.eye;
     this.walls = this.hiders.filter(b => !(E[0] > b[0] - 0.2 && E[0] < b[3] + 0.2 && E[1] > b[1] - 0.2 && E[1] < b[4] + 0.2 && E[2] > b[2] - 0.2 && E[2] < b[5] + 0.2));
+    this.walls = this.walls.filter(b => !f.planes.some(({ normal: n, constant: c }) => n.x * (n.x > 0 ? b[3] : b[0]) + n.y * (n.y > 0 ? b[4] : b[1]) + n.z * (n.z > 0 ? b[5] : b[2]) + c < 0)); // one out of the picture hides nothing in it
     for (const [d, b] of this.chunks) d.visible = !b || this.sees(b);
   }
   // Are these boxes [x0, y0, z0, x1, y1, z1], and whatever lies between them, out of the picture?
@@ -89,9 +90,9 @@ export class Gfx {
     const step = cam.r * 2 / rt.width * 4; cam.position.set(Math.round(x / step) * step, y, Math.round(z / step) * step).addScaledVector(SUN, FAR * 0.55); cam.lookAt(cam.position.clone().sub(SUN)); cam.updateMatrixWorld();
     mtx.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(cam.projectionMatrix).multiply(cam.matrixWorldInverse);
     const vis = this.scene.children.map(o => o.visible), back = []; for (const o of this.scene.children) o.visible = false;
-    for (const [m, dm, on] of list) { m.visible = on; back.push([m, m.material]); m.material = dm; }
+    for (const [m, dm, on] of list) { m.visible = on; back.push([m, m.material, m.geometry]); m.material = dm; if (m.shade) m.geometry = m.shade; }
     this.r.setRenderTarget(rt); this.r.clear(); this.r.render(this.scene, cam); this.r.setRenderTarget(null);
-    for (const [m, o] of back) m.material = o; this.scene.children.forEach((o, i) => { o.visible = vis[i]; });
+    for (const [m, o, g] of back) { m.material = o; m.geometry = g; } this.scene.children.forEach((o, i) => { o.visible = vis[i]; });
   }
   sky() {
     const m = new T.ShaderMaterial({
