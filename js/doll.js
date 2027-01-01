@@ -221,12 +221,13 @@ export class Doll {
     if (!Number.isFinite(c.wx + c.wz)) c.wx = c.wz = 0; // a body told to go nowhere sensible would be torn apart by it
     this.level(); if (this.slope) this.limber(true); else if (this.bent && !this.bent[0] && !this.bent[1] && (this.even = (this.even || 0) + dt) > 0.15) { this.even = 0; this.limber(false); } this.stun = Math.max(0, this.stun - dt); const goal = this.stun > 0 ? 0.03 : 1; this.power += clamp(goal - this.power, -dt * 9, dt * 2.5); this.t += dt;
     const P = this.power, up = a.set(0, 1, 0).applyQuaternion(this.rot[BODY]).y, h = (this.pos[BODY].y - this.feel() + (this.bent ? (this.bent[0] + this.bent[1]) / 2 : 0)) / this.s, Y = qa.setFromAxisAngle(UP, c.yaw).clone();
+    this.slack = !!c.limp && h > 0.5 && up > 0.2; // gone limp, but not down yet: the legs can still push off
     this.perch = P > 0.5 && !this.up ? (this.perch || 0) + dt : 0; const low = this.fresh ? (!this.base && h < 0.4) || up < -0.3 || this.high : h < 0.62 || up < 0.4;
     // A leg kept on the stick, not just a quick kick: the body stops stepping in to save itself, so it goes down if you
     // let it, and gives up getting up. Someone who is walking at the same time still wants to stay on their feet. With the
     // unseen hand it takes both legs.
     const led = c.legs && (c.legs[0] || c.legs[1]); this.kept = led ? (this.kept || 0) + dt : 0; this.lax = this.kept > LET && Math.hypot(c.wx, c.wz) < 0.3 && (!this.aid || !!(c.legs[0] && c.legs[1]));
-    if (this.hop && ((this.hop += dt) > 2 || !this.up || this.hop > 0.15 && this.footing())) this.hop = 0; this.air = Math.max(0, (this.air || 0) - dt); if (this.up && (this.air || c.limp || low || P < 0.3 || this.fresh && this.kept > 0.12 && (!this.aid || this.lax))) { this.up = 0; this.gt = 0; this.ready = 0; this.fresh = 0; }
+    if (this.hop && ((this.hop += dt) > 2 || !this.up && !c.limp || this.hop > 0.15 && this.footing())) this.hop = 0; this.air = Math.max(0, (this.air || 0) - dt); if (this.up && (this.air || c.limp || low || P < 0.3 || this.fresh && this.kept > 0.12 && (!this.aid || this.lax))) { this.up = 0; this.gt = 0; this.ready = 0; this.fresh = 0; }
     else if (!this.up && !this.air && !c.limp && !this.k.CRAWL.always && P > 0.5 && !led && (this.ready > this.k.RISE.hold || this.perch > (this.base ? PERCH.tries : PERCH.lean) || (h > 0.8 && up > 0.75))) {
       // Face whichever way standing straight up from here would leave the chest pointing.
       this.up = 1; this.calm = 0; this.eff.f = this.eff.s = 0; this.go = null; this.fresh = 1; this.good = 0; const n = a.set(0, 1, 0).applyQuaternion(this.rot[BODY]).clone(); a.set(0, 0, -1).applyQuaternion(qb.setFromUnitVectors(n, UP).multiply(this.rot[BODY])); this.yaw = Math.atan2(-a.x, -a.z);
@@ -440,7 +441,7 @@ export class Doll {
   footing() { const ray = this.ray ||= new R.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: -1, z: 0 }); return [0, 1].some(i => { const f = this.foot(i, a); ray.origin.x = f.x; ray.origin.y = f.y + 0.12; ray.origin.z = f.z; return !!this.w.castRay(ray, 0.2, true, undefined, FEEL); }); }
   // A jump on the spot or while walking: one push of the legs against whatever the feet are on, upwards at v (m/s). Up in the
   // air nothing pushes it along or holds it up any more, until a foot is down again.
-  spring(v) { if (!this.up || this.fresh || this.hop || this.power < 0.7 || !this.footing()) return false; this.nap(false); const y = Math.max(0, v - Math.max(0, this.cv.y)); for (const o of this.bodies) o.applyImpulse({ x: 0, y: y * o.mass(), z: 0 }, true); this.hop = 1e-3; return true; }
+  spring(v) { if (!this.up && !this.slack || this.fresh || this.hop || this.power < 0.7 || !this.footing()) return false; this.nap(false); const y = Math.max(0, v - Math.max(0, this.cv.y)); for (const o of this.bodies) o.applyImpulse({ x: 0, y: y * o.mass(), z: 0 }, true); this.hop = 1e-3; return true; }
   // Jumps: the legs push the whole body off the ground at once, by so much (m/s). Until air has run out it does not try to
   // stand or get up, so it flies, tumbles and lands as it happens to; only the arms and the neck still do something.
   jump(x, y, z, air) { this.nap(false); for (const o of this.bodies) { const m = o.mass(); o.applyImpulse({ x: x * m, y: y * m, z: z * m }, true); } this.air = air; }
