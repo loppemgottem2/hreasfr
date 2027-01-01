@@ -1,6 +1,7 @@
 // Two on-screen joysticks plus mouse and keyboard.
 // Left stick: walk, in whatever direction the camera looks. Dragging the view swings the camera, pinching or scrolling zooms. Right stick: the four limbs. Where a finger lands picks the limb (top left arm,
-// top right arm, bottom left leg, bottom right leg, middle column = both), dragging then moves it.
+// top right arm, bottom left leg, bottom right leg), dragging then moves it. Each quarter reaches from the jump button in the
+// middle to the red ring.
 // Letting go of an arm takes hold of whatever it points at. The ring fires, swings and uses, and only when the
 // finger lands on it: a limb can be dragged right across it and beyond without setting it off.
 import { clamp } from './util.js';
@@ -8,7 +9,7 @@ import { clamp } from './util.js';
 export const input = {
   move: 0, turn: 0, strafe: 0, lookX: 0, lookY: 0, zoom: 0, // zoom: above 0 is further away
   arm: [null, null], leg: [null, null], // {x, y} in -1..1 while that limb is being steered
-  use: [false, false], let: [false, false], drop: [false, false], grab: false, cam: false, next: 0, locked: false, touch: false,
+  use: [false, false], let: [false, false], drop: [false, false], grab: false, jump: false, cam: false, next: 0, locked: false, touch: false,
 };
 const $ = id => document.getElementById(id);
 let body, pad, bodyNub, padNub, ringL, ringR, zones, canvas;
@@ -20,10 +21,10 @@ function bodyAt(e) {
   const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; }
   B.x = x; B.y = y;
 }
-const sides = x => (x < -0.17 ? [0] : x > 0.17 ? [1] : [0, 1]), INNER = 0.7;
+const sides = x => (x < -0.17 ? [0] : x > 0.17 ? [1] : [0, 1]), INNER = 0.75; // where the red ring begins
 function padAt(p, e, first) {
   const r = pad.getBoundingClientRect(), k = r.width / 2, x = (e.clientX - r.left - k) / k, y = (e.clientY - r.top - k) / k, l = Math.hypot(x, y);
-  if (first) { p.ring = l > INNER; p.use = p.ring ? sides(x / Math.max(l, 0.01)) : []; p.limbs = p.ring ? [] : sides(x).map(i => i + (y > 0.04 ? 2 : 0)); p.x0 = x; p.y0 = y; }
+  if (first) { p.ring = l > INNER; p.use = p.ring ? sides(x / Math.max(l, 0.01)) : []; p.limbs = p.ring ? [] : [(x > 0 ? 1 : 0) + (y > 0 ? 2 : 0)]; p.x0 = x; p.y0 = y; }
   p.dx = clamp((x - p.x0) / 0.55, -1, 1); p.dy = clamp((y - p.y0) / 0.55, -1, 1); if (Math.hypot(p.dx, p.dy) > 0.14) p.moved = true;
   p.nx = clamp(x, -1, 1); p.ny = clamp(y, -1, 1); if (l > 1) { p.nx = x / l; p.ny = y / l; }
 }
@@ -45,6 +46,7 @@ export function initInput(cv) {
   };
   hold(body, e => { B = { id: e.pointerId }; bodyAt(e); }, e => { if (B && B.id === e.pointerId) bodyAt(e); }, e => { if (B && B.id === e.pointerId) B = null; });
   hold(pad, e => { const p = {}; fingers.set(e.pointerId, p); padAt(p, e, true); }, e => { const p = fingers.get(e.pointerId); if (p) padAt(p, e); }, e => { const p = fingers.get(e.pointerId); if (!p) return; fingers.delete(e.pointerId); if (e.type === 'pointerup') for (const i of p.limbs) if (i < 2) input.let[i] = true; });
+  hold($('jump'), () => { input.jump = true; $('jump').classList.add('on'); }, () => {}, () => $('jump').classList.remove('on'));
   hold(canvas, e => {
     if (e.pointerType === 'mouse') { if (input.locked || document.pointerLockElement) { mouseUse[e.button === 2 ? 1 : 0] = true; return; } if (document.body.classList.contains('playing')) try { const q = canvas.requestPointerLock?.(); q?.catch?.(() => {}); } catch { /* dragging still looks around */ } }
     looks.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, t: performance.now() }); pinch = spread();
@@ -62,7 +64,7 @@ export function initInput(cv) {
   addEventListener('contextmenu', e => e.preventDefault());
   addEventListener('keydown', e => {
     if (e.repeat || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return; keys.add(e.code);
-    if (e.code === 'KeyV') input.cam = true; if (e.code === 'KeyZ') input.drop[0] = true; if (e.code === 'KeyX') input.drop[1] = true; if (e.code === 'KeyF') input.grab = true;
+    if (e.code === 'KeyV') input.cam = true; if (e.code === 'KeyZ') input.drop[0] = true; if (e.code === 'KeyX') input.drop[1] = true; if (e.code === 'KeyF') input.grab = true; if (e.code === 'KeyC') input.jump = true;
     if (e.code in KEYED) keyLimb[KEYED[e.code]] = { x: 0, y: 0 };
     if (e.code === 'ArrowLeft') input.next = -1; if (e.code === 'ArrowRight') input.next = 1;
     if (/^Arrow|Space/.test(e.code) && document.body.classList.contains('playing')) e.preventDefault();
@@ -84,4 +86,4 @@ export function readInput() {
 }
 // Lets go of everything, whatever a finger or a key is still holding.
 export function clearInput() { keys.clear(); mouseUse = [false, false]; B = null; fingers.clear(); looks.clear(); if (body) refresh(); endInput(); }
-export function endInput() { input.lookX = input.lookY = input.zoom = 0; input.drop = [false, false]; input.let = [false, false]; input.cam = input.grab = false; input.next = 0; }
+export function endInput() { input.lookX = input.lookY = input.zoom = 0; input.drop = [false, false]; input.let = [false, false]; input.cam = input.grab = input.jump = false; input.next = 0; }

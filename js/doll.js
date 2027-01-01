@@ -225,7 +225,7 @@ export class Doll {
     // let it, and gives up getting up. Someone who is walking at the same time still wants to stay on their feet. With the
     // unseen hand it takes both legs.
     const led = c.legs && (c.legs[0] || c.legs[1]); this.kept = led ? (this.kept || 0) + dt : 0; this.lax = this.kept > LET && Math.hypot(c.wx, c.wz) < 0.3 && (!this.aid || !!(c.legs[0] && c.legs[1]));
-    this.air = Math.max(0, (this.air || 0) - dt); if (this.up && (this.air || low || P < 0.3 || this.fresh && this.kept > 0.12 && (!this.aid || this.lax))) { this.up = 0; this.gt = 0; this.ready = 0; this.fresh = 0; }
+    if (this.hop && ((this.hop += dt) > 2 || !this.up || this.hop > 0.15 && this.footing())) this.hop = 0; this.air = Math.max(0, (this.air || 0) - dt); if (this.up && (this.air || low || P < 0.3 || this.fresh && this.kept > 0.12 && (!this.aid || this.lax))) { this.up = 0; this.gt = 0; this.ready = 0; this.fresh = 0; }
     else if (!this.up && !this.air && !this.k.CRAWL.always && P > 0.5 && !led && (this.ready > this.k.RISE.hold || this.perch > (this.base ? PERCH.tries : PERCH.lean) || (h > 0.8 && up > 0.75))) {
       // Face whichever way standing straight up from here would leave the chest pointing.
       this.up = 1; this.calm = 0; this.eff.f = this.eff.s = 0; this.go = null; this.fresh = 1; this.good = 0; const n = a.set(0, 1, 0).applyQuaternion(this.rot[BODY]).clone(); a.set(0, 0, -1).applyQuaternion(qb.setFromUnitVectors(n, UP).multiply(this.rot[BODY])); this.yaw = Math.atan2(-a.x, -a.z);
@@ -417,6 +417,7 @@ export class Doll {
     const B = this.bodies[BODY], s = this.s, w = B.angvel(), u = a.set(0, 1, 0).applyQuaternion(this.rot[BODY]), t = this.aim, o = this.lean, V = this.cv;
     let x = (u.y * t.z - u.z * t.y) * AID.k - w.x * AID.d, z = (u.x * t.y - u.y * t.x) * AID.k - w.z * AID.d, k = Math.min(1, AID.max / (Math.hypot(x, z) || 1)) * g * dt * s ** 5;
     B.applyTorqueImpulse({ x: x * k, y: 0, z: z * k }, true);
+    if (this.hop) return;
     const N = this.aid > 1 && !this.fresh && !(this.tug > 0) ? NIMBLE : null; o.addScaledVector(this.go, -(N || AID).lead); const far = Math.hypot(o.x, o.z), n = Math.max(0, far - AID.free * s) / (far || 1), on = Math.min(1, n * 4), sink = AID.sag - h;
     x = -o.x * n * AID.hold - (V.x - this.go.x) * AID.slow * on; z = -o.z * n * AID.hold - (V.z - this.go.z) * AID.slow * on; g *= dt * this.mass; k = Math.min(1, AID.push / (Math.hypot(x, z) || 1)) * g; x *= k; z *= k;
     if (N) { // speed and direction both, and facing the right way
@@ -433,6 +434,11 @@ export class Doll {
     if ((this.bag ||= [null, null])[i] === o) return; this.bag[i] = o; const h = o ? o.half : [0, 0, 0], g = o ? o.grip : [0, 0, 0], n = k => m / 3 * (h[(k + 1) % 3] ** 2 + h[(k + 2) % 3] ** 2);
     this.bodies[ARML + i].setAdditionalMassProperties(m, { x: -g[0], y: -g[1], z: z - g[2] }, { x: n(0), y: n(1), z: n(2) }, { x: 0, y: 0, z: 0, w: 1 }, true);
   }
+  // Is a foot on something?
+  footing() { const ray = this.ray ||= new R.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: -1, z: 0 }); return [0, 1].some(i => { const f = this.foot(i, a); ray.origin.x = f.x; ray.origin.y = f.y + 0.12; ray.origin.z = f.z; return !!this.w.castRay(ray, 0.2, true, undefined, FEEL); }); }
+  // A jump on the spot or while walking: one push of the legs against whatever the feet are on, upwards at v (m/s). Up in the
+  // air nothing pushes it along or holds it up any more, until a foot is down again.
+  spring(v) { if (!this.up || this.fresh || this.hop || this.power < 0.7 || !this.footing()) return false; this.nap(false); const y = Math.max(0, v - Math.max(0, this.cv.y)); for (const o of this.bodies) o.applyImpulse({ x: 0, y: y * o.mass(), z: 0 }, true); this.hop = 1e-3; return true; }
   // Jumps: the legs push the whole body off the ground at once, by so much (m/s). Until air has run out it does not try to
   // stand or get up, so it flies, tumbles and lands as it happens to; only the arms and the neck still do something.
   jump(x, y, z, air) { this.nap(false); for (const o of this.bodies) { const m = o.mass(); o.applyImpulse({ x: x * m, y: y * m, z: z * m }, true); } this.air = air; }

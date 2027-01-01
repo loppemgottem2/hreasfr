@@ -47,6 +47,7 @@ const HIDE = 50; // seconds the last zombie can hide before it shows through the
 // close (s), lost: how long it may be off before the bite is over (s), jerk: how hard the head is then thrown back (Ns), and
 // rip: how fast it must get away for a piece to come along (m/s).
 const BITE = { lean: 30, pull: 70, skin: 0.003, press: 0.25, lost: 0.4, jerk: [8, 34], rip: 4.3 };
+const JUMP = 2.9; // how fast a player's legs push off (m/s)
 // Leaping. Whoever comes this near (near to far, m) is leapt at with this chance, and not thought about again for wait
 // seconds. up and over: how fast the legs push off upwards (m/s), on open ground and with something in the way, go: the most
 // forwards, air: how long it stays loose (s), slam: what hitting boards at speed does to them, for every m/s.
@@ -472,6 +473,7 @@ export class Game {
     const cam = this.gfx.cam, d = fwd(me.yaw, me.pitch), s = (this.first ? this.eye : this.piv || this.eye).clone().addScaledVector(d, 0.25), wh = this.world.ray(s.x, s.y, s.z, d.x, d.y, d.z, 60); let t = wh ? wh.t : 60;
     for (const e of this.chars()) if (e !== me && e.alive) { const h = e.ch.ray(s, d, t); if (h) t = h.t; } const aim = s.addScaledVector(d, Math.max(t, 1.3)); me.aim = aim;
     c.arms = [0, 1].map(i => this.arm(me, i, aim, held[i], dt));
+    if (input.jump && me.doll.spring(JUMP)) play('swing', me.x, me.pz, 0.4);
     // legs: up on the stick lifts the leg forward, sideways swings it out
     const L = input.leg; c.legs = L[0] || L[1] ? L.map(l => { if (!l) return null; const a = clamp(Math.hypot(l.x, l.y), 0, 1) * 1.75; return V(0, -Math.cos(a), 0).addScaledVector(f, Math.sin(a) * l.y / (Math.hypot(l.x, l.y) || 1)).addScaledVector(V(-f.z, 0, f.x), Math.sin(a) * l.x / (Math.hypot(l.x, l.y) || 1)).normalize(); }) : null;
   }
