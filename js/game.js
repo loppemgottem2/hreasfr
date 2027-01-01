@@ -42,6 +42,15 @@ const BLOW = { base: 8, k: 1.4, metal: 1.12, most: 85, limb: 30, fell: 20 };
 const ARM = { out: 1.05, in: 1.25, club: 1.5, up: 1.45, down: 1.45, wide: 1.8, far: 1.7 };
 // How much a window pane takes before it falls out: about two pistol shots.
 const HIDE = 50; // seconds the last zombie can hide before it shows through the walls
+// Biting. lean, pull: how hard the head of one that stands is pushed at whoever it is after, and how hard when a hand holds
+// on to them (N), skin: how close counts as touching, for the physics (m), press: how long the face is pressed on before the teeth
+// close (s), lost: how long it may be off before the bite is over (s), jerk: how hard the head is then thrown back (Ns), and
+// rip: how fast it must get away for a piece to come along (m/s).
+const BITE = { lean: 30, pull: 70, skin: 0.003, press: 0.25, lost: 0.4, jerk: [8, 34], rip: 3 };
+// Leaping. Whoever comes this near (near to far, m) is leapt at with this chance, and not thought about again for wait
+// seconds. up and over: how fast the legs push off upwards (m/s), on open ground and with something in the way, go: the most
+// forwards, air: how long it stays loose (s), slam: what hitting boards at speed does to them, for every m/s.
+const LEAP = { near: 1.4, far: 3.1, chance: 0.3, wait: 6, up: 2.3, over: 3.1, go: 4.2, air: 1.1, slam: 9 };
 const GLASS = 30, HOLDS = [0, 1, 2], MOUTH = [0, -0.06, -0.135];
 const xyz = v => ({ x: v.x, y: v.y, z: v.z }), nums = (a, n) => Array.isArray(a) && a.length === n && a.every(Number.isFinite), alive = o => o.alive;
 const t0 = V(), t1 = V(), t2 = V(), t3 = V(), q0 = new T.Quaternion(), S1 = V(1, 1, 1);
@@ -768,6 +777,7 @@ export class Game {
     }
     if (z.wep && z.wep.held?.k !== z.key) z.wep = null; const to = Math.atan2(-(t.x - z.x), -(t.pz - z.pz)), gun = z.wep && GUNS[z.wep.kind], mel = z.wep && MELEE[z.wep.kind], point = (i, p) => { const S = z.ch.world(2 + i, [0, 0, 0]); return [Math.atan2(-(p.x - S.x), -(p.z - S.z)), Math.atan2(p.y - S.y, Math.hypot(p.x - S.x, p.z - S.z))]; };
     c.turn = 0; c.jaw = 0;
+    if (z.leap) { if (this.fly(z, t, d, to, dt, point, A)) return; z.leap = null; } else if (up && !gun && z.aware > 0 && this.leaps(z, t, d, to, dt)) return;
     if (!up) { // even on the floor it scratches and bites whoever is close enough
       z.st = 4; c.wx = c.wz = 0; c.yaw = to;
       if (z.drunk === 3) this.creep(z, t, d, to, dt, pick, point, A);
@@ -832,22 +842,59 @@ export class Game {
     z.yaw = a; c.yaw = a; c.wx = -Math.sin(a) * go; c.wz = -Math.cos(a) * go;
     if (z.aware > 0 && near && d < 0.9) { c.yaw = to; for (const h of [0, 1]) { const H = (z.hands ||= [{ t: 0 }, { t: 0 }])[h], s = h ? 1 : -1, k = (this.time * 1.1 + z.id * 0.37 + h * 0.5) % 1, [y, q] = point(h, t.ch.world(4 + h, [0, -0.2, 0])); H.m = 2; if (k < 0.45) A(h, y - s * 0.5, q + 0.9, 220); else A(h, y + s * 0.4, q - 0.2, 460); } }
   }
+  // Now and then one leaps at somebody in front of it: over what lies in between, or into the boards.
+  leaps(z, t, d, to, dt) {
+    z.leapT = Math.max(0, (z.leapT ?? rand(0, 3)) - dt); if (z.leapT > 0 || d < LEAP.near || d > LEAP.far || t.y - z.y > 0.7 || z.y - t.y > 0.9 || HOLDS.some(h => this.grip(z.key, h)) || Math.abs(wrapAngle(z.doll.yaw - to)) > 0.45) return false;
+    z.leapT = LEAP.wait * rand(0.7, 1.3); if (Math.random() > LEAP.chance) return false; const f = fwd(to), W_ = this.world, high = W_.ray(z.x, z.y + 0.35, z.pz, f.x, 0, f.z, d - 0.2); if (high && !high.gate) { z.leapT = 1; return false; } // a wall
+    const low = W_.ray(z.x, z.y - 0.45, z.pz, f.x, 0, f.z, d - 0.2) || this.dead.some(c => c.doll && c !== z && c.doll.pos.some(p => { const x = p.x - z.x, y = p.z - z.pz, k = x * f.x + y * f.z; return k > 0.2 && k < d && Math.abs(x * f.z - y * f.x) < 0.3; })), up = high || low ? LEAP.over : LEAP.up, go = clamp((d - 0.1) / (up / 4.9 + 0.12), 2.4, LEAP.go);
+    z.leap = { t: 0, v: 0, hit: 0 }; z.doll.jump(f.x * go - z.vx, up, f.z * go - z.vz, LEAP.air); this.cast('groan', { z: z.id }); return true;
+  }
+  // In the air, and for a moment after: loose, but the hands reach out, hold, rip and claw, and the mouth bites what it meets.
+  fly(z, t, d, to, dt, point, A) {
+    const J = z.leap, c = z.ctl, b = z.doll.bodies[1].linvel(), v = Math.hypot(b.x, b.z); J.t += dt; if (!z.doll.air && J.t > 0.2) return false; z.st = 5; z.yaw = c.yaw = to; c.wx = c.wz = 0;
+    if (J.hit < 1) for (const g of this.world.gates) if (g.planks && Math.hypot(g.x - z.x, g.z - z.pz) < g.w / 2 + 0.8 && Math.abs(g.ax ? z.x - g.x : z.pz - g.z) < 0.75 && J.v > 2 && v < J.v * 0.6) { J.hit = 1; this.gate(z, { g: g.id, op: 'dmg', n: J.v * LEAP.slam, gl: 0 }); break; } // slammed into the boards
+    J.v = Math.max(v, J.v - dt * 4); if (d > 1.6) { for (const h of [0, 1]) { const [y, p] = point(h, V(t.x, t.y + 0.1, t.pz)); A(h, y, p, 90); } return true; }
+    for (const h of [0, 1]) {
+      const g = this.grip(z.key, h), s = h ? 1 : -1, [y, q] = point(h, g?.at ? V(...g.at) : V(t.x, t.y + 0.05, t.pz)); if (h && z.wep) { A(h, y, q, 90); continue; }
+      if (g) { g.rip ||= rand(0.7, 1.3); if (g.T < g.rip) A(h, y, q, 90); else { g.yank = 1; A(h, y - s * 0.5, q - 0.9, 420); if (g.T > g.rip + 0.22) { this.cast('let', { k: z.key, h }); this.tear(z, t, { part: g.part, lp: g.l }, 0, 4); } } continue; }
+      A(h, y - s * 0.05, q, 110); const n = z.noGrab > 0 ? null : t.ch.near(this.handPos(z, h)); if (n && n.d < 0.14) this.cast('grip', { k: z.key, h, t: 'c', id: t.key, part: n.part, l: n.lp.map(r3) }); else this.rake(z, t, h, dt);
+    }
+    this.jaws(z, t, dt); return true;
+  }
   // Pounding on whatever closes an opening.
   pound(z, g, yaw, dt) {
     z.gateT += dt; if (z.gateT < 1.25) return; z.gateT = 0; if (gateBlocked(g)) return this.gate(z, { g: g.id, op: 'dmg', n: g.planks ? 22 : 40, gl: g.planks ? 0 : 1 });
     const o = g.doors.map(i => this.doors[i]).filter(o => !o.off)[0]; if (o) this.doorHit({ d: o.id, n: 15, i: [-Math.sin(yaw) * 22, 0, -Math.cos(yaw) * 22] });
   }
-  // The mouth clamps on, works its way in with the head shaking, then jerks back with a piece of whoever it was.
-  jaws(z, p, dt) {
-    const c = z.ctl, g = this.grip(z.key, 2);
-    if (!g) {
-      z.chew = 0; if (z.biteT > 0 || z.noGrab > 0) return; const m = p.ch.near(z.ch.world(0, MOUTH)); if (!m || m.d > 0.5) return; c.jaw = 1; const H = z.ch.world(0, [0, 0, 0]), M = p.ch.world(m.part, m.lp); c.look = clamp(Math.atan2(M.y - H.y, Math.hypot(M.x - H.x, M.z - H.z) + 0.05), -0.8, 0.4);
-      c.turn = clamp(wrapAngle(Math.atan2(-(M.x - H.x), -(M.z - H.z)) - c.yaw), -0.7, 0.7); if (m.d < (this.grip(z.key, 0) || this.grip(z.key, 1) ? 0.27 : 0.21)) { this.cast('grip', { k: z.key, h: 2, t: 'c', id: p.key, part: m.part, l: m.lp.map(r3) }); z.chewT = 0.12; z.chews = 3 + (Math.random() * 3 | 0); } return;
+  // Where the face of z is really up against the body of p right now: { part, lp }, or null. No distance counts here, only
+  // what the physics found to be touching: the head itself, not a hand or the trunk.
+  touch(z, p) {
+    const w = this.world.w, head = z.doll?.cols[0]; if (!head || !p.doll) return null; const by = []; w.contactPairsWith(head, c => by.push(c)); let best = null;
+    for (const c of by) {
+      const b = c.parent(), part = b ? p.doll.bodies.findIndex(q => q.handle === b.handle) : -1; if (part < 0) continue;
+      w.contactPair(head, c, (m, flip) => { for (let k = 0; k < m.numContacts(); k++) { const e = m.contactDist(k), l = flip ? m.localContactPoint2(k) : m.localContactPoint1(k); if (e > BITE.skin || !l || l.z > -0.02 || best && best.e <= e) continue; best = { e, part, l: [l.x, l.y, l.z] }; } });
     }
-    const w = this.time * 11 + z.id, q = z.chewT -= dt; c.jaw = 1;
-    if (z.chew >= z.chews) { g.yank = 1; c.look = 0.7; if (q <= 0) { this.cast('let', { k: z.key, h: 2 }); this.tear(z, p, { part: g.part, lp: g.l }, z.chew, g.part === 0 ? 9 : 7); z.chew = 0; z.biteT = rand(0.7, 1.5); } return; }
-    c.look = -0.12 + Math.sin(w) * 0.28; c.turn = Math.sin(w * 0.63) * 0.45;
-    if (q <= 0) { z.chew++; z.chewT = z.chew >= z.chews ? 0.3 : rand(0.4, 0.6); this.hurt({ k: p.key, m: [this.bite(g.part, g.l, z.chew), [g.part, MK.BLOOD, ...g.l, r3(0.07 + z.chew * 0.012), 0, 0, 0]], d: 2, i: [rand(-6, 6), 1, rand(-6, 6)], pt: g.part, fx: 'chew' }); }
+    if (!best) return null; const P = t0.set(...best.l).applyQuaternion(q0.copy(head.rotation())).add(head.translation()), n = p.ch.near(P, best.part); return n && { part: best.part, lp: n.lp };
+  }
+  // The mouth has to be pressed on for a moment before it clamps down. It works its way in with the head shaking, for as long
+  // as it stays on, then lets go and jerks back. Only a hard jerk takes a piece along.
+  jaws(z, p, dt) {
+    const c = z.ctl, g = this.grip(z.key, 2), on = this.touch(z, p), now = this.time; if (on) z.onT = now;
+    if (!g) {
+      z.chew = 0; const J = z.jerk;
+      if (J) { // the jerk: how fast the mouth gets away from where it bit
+        c.jaw = 1; c.look = 0.65; J.t -= dt; const b = p.doll?.bodies[J.part], Q = b && p.ch.world(J.part, J.lp), M = z.ch.world(0, MOUTH); if (!b) { z.jerk = null; return; }
+        const u = z.doll.bodies[0].velocityAtPoint(xyz(M)), v = b.velocityAtPoint(xyz(Q)); J.v = Math.max(J.v, Math.hypot(u.x - v.x, u.y - v.y, u.z - v.z)); const torn = J.v > BITE.rip; if (!torn && J.t > 0) return; z.jerk = null; z.biteT = rand(0.7, 1.5); if (torn) this.tear(z, p, J, J.n, J.part === 0 ? 9 : 7); return;
+      }
+      z.press = on ? (z.press || 0) + dt : Math.max(0, (z.press || 0) - dt * 2); if (z.biteT > 0 || z.noGrab > 0) { z.press = 0; return; } const m = p.ch.near(z.ch.world(0, MOUTH)); if (!m || m.d > 0.5) return; c.jaw = 1; const H = z.ch.world(0, [0, 0, 0]), M = p.ch.world(m.part, m.lp); c.look = clamp(Math.atan2(M.y - H.y, Math.hypot(M.x - H.x, M.z - H.z) + 0.05), -0.8, 0.4);
+      c.turn = clamp(wrapAngle(Math.atan2(-(M.x - H.x), -(M.z - H.z)) - c.yaw), -0.7, 0.7);
+      if (z.doll.up) { const F = (this.grip(z.key, 0) || this.grip(z.key, 1) ? BITE.pull : BITE.lean) * dt / (M.distanceTo(H) || 1); z.doll.hit(0, [(M.x - H.x) * F, (M.y - H.y) * F, (M.z - H.z) * F]); }
+      if (on && z.press > BITE.press) { z.press = 0; this.cast('grip', { k: z.key, h: 2, t: 'c', id: p.key, part: on.part, l: on.lp.map(r3) }); z.chewT = 0.12; z.chews = 3 + (Math.random() * 3 | 0); } return;
+    }
+    const w = now * 11 + z.id, q = z.chewT -= dt; c.jaw = 1; if (now - z.onT > BITE.lost) { this.cast('let', { k: z.key, h: 2 }); z.biteT = 0.5; z.chew = 0; return; } // it has slipped off
+    c.look = -0.12 + Math.sin(w) * 0.28; c.turn = Math.sin(w * 0.63) * 0.45; if (q > 0) return;
+    if (z.chew >= z.chews) { this.cast('let', { k: z.key, h: 2 }); z.jerk = { t: 0.3, v: 0, part: g.part, lp: g.l, n: z.chew }; const B = z.ch.world(0, [0, 0, 0]).sub(p.ch.world(g.part, g.l)).normalize().multiplyScalar(rand(...BITE.jerk)); z.doll.hit(0, [B.x, B.y * 0.5, B.z]); return; }
+    if (on) { z.chew++; z.chewT = rand(0.4, 0.6); this.hurt({ k: p.key, m: [this.bite(g.part, g.l, z.chew), [g.part, MK.BLOOD, ...g.l, r3(0.07 + z.chew * 0.012), 0, 0, 0]], d: 2, i: [rand(-6, 6), 1, rand(-6, 6)], pt: g.part, fx: 'chew' }); }
   }
   // How far in the teeth are. Arms, legs and heads lose pieces but always stay attached.
   bite(part, l, n) { return [part, MK.BITE, ...l, r3(Math.min(0.03 + n * 0.011, part > 1 ? 0.07 : part ? 0.105 : 0.066)), 0, 0, 0]; }

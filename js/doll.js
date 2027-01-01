@@ -225,8 +225,8 @@ export class Doll {
     // let it, and gives up getting up. Someone who is walking at the same time still wants to stay on their feet. With the
     // unseen hand it takes both legs.
     const led = c.legs && (c.legs[0] || c.legs[1]); this.kept = led ? (this.kept || 0) + dt : 0; this.lax = this.kept > LET && Math.hypot(c.wx, c.wz) < 0.3 && (!this.aid || !!(c.legs[0] && c.legs[1]));
-    if (this.up && (low || P < 0.3 || this.fresh && this.kept > 0.12 && (!this.aid || this.lax))) { this.up = 0; this.gt = 0; this.ready = 0; this.fresh = 0; }
-    else if (!this.up && !this.k.CRAWL.always && P > 0.5 && !led && (this.ready > this.k.RISE.hold || this.perch > (this.base ? PERCH.tries : PERCH.lean) || (h > 0.8 && up > 0.75))) {
+    this.air = Math.max(0, (this.air || 0) - dt); if (this.up && (this.air || low || P < 0.3 || this.fresh && this.kept > 0.12 && (!this.aid || this.lax))) { this.up = 0; this.gt = 0; this.ready = 0; this.fresh = 0; }
+    else if (!this.up && !this.air && !this.k.CRAWL.always && P > 0.5 && !led && (this.ready > this.k.RISE.hold || this.perch > (this.base ? PERCH.tries : PERCH.lean) || (h > 0.8 && up > 0.75))) {
       // Face whichever way standing straight up from here would leave the chest pointing.
       this.up = 1; this.calm = 0; this.eff.f = this.eff.s = 0; this.go = null; this.fresh = 1; this.good = 0; const n = a.set(0, 1, 0).applyQuaternion(this.rot[BODY]).clone(); a.set(0, 0, -1).applyQuaternion(qb.setFromUnitVectors(n, UP).multiply(this.rot[BODY])); this.yaw = Math.atan2(-a.x, -a.z);
       this.stance = this.foot(0, a).distanceTo(this.com) < this.foot(1, X).distanceTo(this.com) ? 0 : 1; this.t = 0;
@@ -348,9 +348,9 @@ export class Doll {
   rise(dt, c, Y, P) {
     // A leg on the stick means staying down: that leg goes where it is steered, the other rests, and the arms do as they are
     // told. Letting go of the stick is what starts getting up.
-    if (c.legs && (c.legs[0] || c.legs[1])) {
+    if (this.air > 0 || c.legs && (c.legs[0] || c.legs[1])) {
       this.gt = this.ready = this.perch = this.lain = 0; const un = qa.copy(this.rot[BODY]).invert().clone();
-      for (let i = 0; i < 2; i++) { this.tucked(i, false); const l = c.legs[i]; if (l) { qb.setFromUnitVectors(DOWN, l).multiply(Y); this.muscle(LEGL + i, qc.copy(un).multiply(qb), 90 * P, 9 * P, 60 * P); } else this.muscle(LEGL + i, qc.identity(), 0, SETTLE.kd, 30); }
+      for (let i = 0; i < 2; i++) { this.tucked(i, false); const l = c.legs?.[i]; if (l) { qb.setFromUnitVectors(DOWN, l).multiply(Y); this.muscle(LEGL + i, qc.copy(un).multiply(qb), 90 * P, 9 * P, 60 * P); } else this.muscle(LEGL + i, qc.identity(), 0, SETTLE.kd, 30); }
       this.armsTo(c, P); return;
     }
     if (!this.base !== !this.onto) { this.onto = this.base; this.fails = 0; } const K = this.k.RISE, C = this.k.CRAWL, r = this.rot[BODY], U_ = X.set(0, 1, 0).applyQuaternion(r).clone(); if (P < 0.5) this.gt = 0; this.gt += dt;
@@ -433,6 +433,9 @@ export class Doll {
     if ((this.bag ||= [null, null])[i] === o) return; this.bag[i] = o; const h = o ? o.half : [0, 0, 0], g = o ? o.grip : [0, 0, 0], n = k => m / 3 * (h[(k + 1) % 3] ** 2 + h[(k + 2) % 3] ** 2);
     this.bodies[ARML + i].setAdditionalMassProperties(m, { x: -g[0], y: -g[1], z: z - g[2] }, { x: n(0), y: n(1), z: n(2) }, { x: 0, y: 0, z: 0, w: 1 }, true);
   }
+  // Jumps: the legs push the whole body off the ground at once, by so much (m/s). Until air has run out it does not try to
+  // stand or get up, so it flies, tumbles and lands as it happens to; only the arms and the neck still do something.
+  jump(x, y, z, air) { this.nap(false); for (const o of this.bodies) { const m = o.mass(); o.applyImpulse({ x: x * m, y: y * m, z: z * m }, true); } this.air = air; }
   hit(part, imp, point) { this.nap(false); if (this.parked) this.park(false); const o = this.bodies[part]; if (point) o.applyImpulseAtPoint({ x: imp[0], y: imp[1], z: imp[2] }, point, true); else o.applyImpulse({ x: imp[0], y: imp[1], z: imp[2] }, true); }
   setKin(k) { this.nap(false); if (this.kin === k) return; this.kin = k; for (const o of this.bodies) o.setBodyType(k ? R.RigidBodyType.KinematicPositionBased : R.RigidBodyType.Dynamic, true); }
   limp() { this.nap(false); this.setKin(false); this.cols.forEach(k => k.setCollisionGroups(GROUPS.limp)); for (const j of this.joints) if (j) motor(j, 0, 0, 0); for (const o of this.bodies) o.setAngularDamping(2.5); }
