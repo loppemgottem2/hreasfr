@@ -47,6 +47,7 @@ const HIDE = 50; // seconds the last zombie can hide before it shows through the
 // close (s), lost: how long it may be off before the bite is over (s), jerk: how hard the head is then thrown back (Ns), and
 // rip: how fast it must get away for a piece to come along (m/s).
 const BITE = { lean: 30, pull: 70, skin: 0.003, press: 0.25, lost: 0.4, jerk: [8, 34], rip: 4.3 };
+const FLESH = 1000, BONE = 800; // what a body takes out of a bullet: J for every metre of flesh, and J for a bone in the way
 const WIDEST = [0.085, 0.115, 0.07]; // a crater in the head, the trunk, a limb (m)
 const JUMP = 2.9; // how fast a player's legs push off (m/s)
 // Leaping. Whoever comes this near (near to far, m) is leapt at with this chance, and not thought about again for wait
@@ -613,22 +614,23 @@ export class Game {
   // Moves one bullet. Energy left over after each surface decides whether it carries on.
   bullet(b, dt) {
     const g = this.gfx; let left = b.v * dt; b.life += dt;
-    const lose = (res, th) => { b.E -= res * th * (600 / b.v) ** 0.8; if (b.E < 25) return true; b.v = Math.sqrt(2000 * b.E / b.G.m); return false; }, push = f => [r2(b.d.x * f), r2(b.d.y * f), r2(b.d.z * f)];
+    const lose = (res, th, more = 0) => { b.E -= res * th * (600 / b.v) ** 0.8 + more; if (b.E < 25) return true; b.v = Math.sqrt(2000 * b.E / b.G.m); return false; }, push = f => [r2(b.d.x * f), r2(b.d.y * f), r2(b.d.z * f)];
     for (let it = 0; it < 14 && left > 0.001; it++) {
       const w = this.world.ray(b.p.x, b.p.y, b.p.z, b.d.x, b.d.y, b.d.z, left); let t = w ? w.t : left, c = null, ch = null, ob = null;
       for (const e of this.chars()) if (e.key !== b.o && e !== b.last && e.ch.mesh.visible) { const h = e.ch.ray(b.p, b.d, t); if (h) { t = h.t; c = e; ch = h; } }
       for (const o of this.objs.values()) if (!o.held && o !== b.last) { const dx = o.pos.x - b.p.x, dy = o.pos.y - b.p.y, dz = o.pos.z - b.p.z, k = dx * b.d.x + dy * b.d.y + dz * b.d.z; if (k < -o.d.rad || k > t + o.d.rad || dx * dx + dy * dy + dz * dz - k * k > o.d.rad * o.d.rad) continue; const h = this.rayObj(o, b, t); if (h) { t = h.t; ob = o; ob.th = h.th; ob.n_ = h.n; c = null; } }
       b.p.addScaledVector(b.d, t); left -= t; const P = b.p, mom = b.G.m * b.v * 0.001;
       if (c) {
-        const th = Math.max(0.05, ch.t1 - ch.t), pow = Math.sqrt(b.E / b.E0); b.last = c;
+        const th = Math.max(0.05, ch.t1 - ch.t), pow = Math.sqrt(b.E / b.E0), bone = c.ch.bony(ch), stop = bone ? BONE : 0; b.last = c;
         if (b.auth) {
           const L = v => v.map(r3), hr = b.G.wound * (0.8 + 0.4 * b.R()), dmg = b.G.dmg * pow * (ch.part === 0 ? 2.3 : ch.part === 1 ? 1 : 0.6) * (c.z && b.o[0] === 'z' ? 0.2 : 1), mk = [];
           // It takes flesh away where it goes in, more of it where it comes out, and now and then a whole chunk there.
-          const out = b.E > 1500 * th * (600 / b.v) ** 0.8, big = Math.random() < b.G.burst[0] * pow ? b.G.burst[1] * rand(0.85, 1.1) : 0, W_ = (l, r) => mk.push([ch.part, MK.HOLE, ...L(l), r3(Math.min(r, WIDEST[ch.part > 1 ? 2 : ch.part])), 0, 0, 0]);
+          // Flesh alone hardly stops it. A bone does, unless there is enough behind it to break the bone and go on.
+          const out = b.E - FLESH * th * (600 / b.v) ** 0.8 - stop >= 25, broke = out && bone ? L(ch.ld) : [0, 0, 0], big = Math.random() < b.G.burst[0] * pow ? b.G.burst[1] * rand(0.85, 1.1) : 0, W_ = (l, r) => mk.push([ch.part, MK.HOLE, ...L(l), r3(Math.min(r, WIDEST[ch.part > 1 ? 2 : ch.part])), ...broke]);
           W_(ch.lp, out ? hr : Math.max(hr, big)); if (out) W_(ch.lp1, Math.max(hr * 1.2, big)); if (b.R() < 0.5) mk.push([ch.part, MK.BLOOD, ...L(ch.lp), r3(0.055 + b.R() * 0.06), 0, 0, 0]);
           this.act('hit', { k: c.key, m: mk, d: dmg, i: push(mom * 6), pt: ch.part });
         }
-        if (lose(1500, th)) return false; continue;
+        if (lose(FLESH, th, stop)) return false; continue;
       }
       if (ob) {
         b.last = ob; const metal = ob.d.mat === M.METAL; g.spray(metal ? 'spark' : ob.d.mat === M.WOOD ? 'wood' : 'dust', P.x, P.y, P.z, ob.n_, metal ? 8 : 6); play(metal ? 'metal' : 'wood', P.x, P.z, 0.7);

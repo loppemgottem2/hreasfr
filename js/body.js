@@ -12,6 +12,12 @@ export const MAXM = 28, HAND_Z = -HAND;
 // Hit shapes per part, as capsules: from, to, radius.
 const TUBES = [[[[0, 0, 0], [0, 0, 0], HEAD_R], [[0, -0.2, 0], [0, -0.1, 0], 0.075]], [[[0, -0.19, 0], [0, 0.17, 0], 0.15], [[-0.12, 0.22, 0], [0.12, 0.22, 0], 0.085]], ...[0, 1].map(() => [[[0, 0, -0.02], [0, 0, -0.38], 0.074], [[0, 0, -HAND], [0, 0, -HAND], HAND_R]]), ...[0, 1].map(() => [[[0, -0.03, 0], [0, -LEG + 0.09, 0], 0.088]])];
 
+// Where the bones are, for bullets: the same ones build() draws further down, measured on their part.
+const BONES = [[[[0, -0.008, 0], [0, -0.008, 0], 0.116]], [[[0, -0.3, 0.05], [0, 0.27, 0.05], 0.026], [[0, 0.27, 0.04], [0, 0.44, 0.008], 0.026],
+  ...[-1, 1].flatMap(s => [...[0, 1, 2, 3].flatMap(i => [[[0, 0.17 - i * 0.075, 0.05], [s * 0.115, 0.15 - i * 0.075, 0], 0.013], [[s * 0.115, 0.15 - i * 0.075, 0], [0, 0.13 - i * 0.075, -0.085], 0.013]]),
+    [[s * 0.01, 0.242, -0.052], [s * 0.172, 0.252, -0.02], 0.012], [[s * 0.085, 0.2, 0.066], [s * 0.062, 0.12, 0.078], 0.03], [[s * 0.04, -0.2, 0.055], [s * 0.095, -0.19, 0.01], 0.035], [[s * 0.1, -0.245, -0.005], [0, -0.285, -0.068], 0.014]])],
+  ...[0, 1].map(() => [[[0, 0, 0.02], [0, 0, -0.4], 0.02], [[0, 0, -HAND], [0, 0, -HAND], 0.03]]), ...[0, 1].map(() => [[[0, 0.03, 0], [0, -LEG + 0.05, 0], 0.026]])];
+
 // ---- bind pose: arms out to the sides, legs slightly apart
 const AA = 0.72, LA = 0.07, V = (x, y, z) => new T.Vector3(x, y, z);
 const BIND = REST.map((r, i) => {
@@ -126,6 +132,8 @@ void main(){
     vec4 a = uMA[i], b = uMB[i]; float mp = floor(b.w / 16.), k = b.w - mp * 16.;
     vec3 d = vL - a.xyz; float r = a.w, L = length(d);
     if (L > .45 || (abs(mp - part) > .5 && L > .16)) continue;
+    // a shot strong enough to break the bone: b is the way it went
+    if (k < .5 && lay > 1.5 && dot(b.xyz, b.xyz) > .5) { vec3 q = d - dot(d, b.xyz) * b.xyz; if (length(q) * (1. + .6 * (nz - .5)) < r * .42) discard; }
     if (k < 1.5) { float e = L * (1. + .7 * (nz - .5)); if (lay < 1.5 && e < r * (lay < .5 ? 1. : k < .5 ? .85 : .68)) discard; if (lay < .5) c = mix(vec3(.4,.02,.02), c, smoothstep(r * 1.02, r * (1.25 + .5 * nz), e)); }
     else if (lay < .5) {
       if (k < 3.5) { float t = dot(d, b.xyz); float w = r * .3 * max(0., 1. - t * t / (r * r)); float e = length(d - t * b.xyz) + (nz - .5) * .012; c = mix(vec3(.55,.05,.05), c, smoothstep(w, w + .022, e)); c = mix(vec3(.16,.0,.0), c, smoothstep(w * .35, w * .55, e)); }
@@ -216,6 +224,8 @@ export class Char {
       for (const [a, b, r] of TUBES[i]) { const x = b[0] - a[0], y = b[1] - a[1], z = b[2] - a[2], q = x * x + y * y + z * z, h = q ? clamp(((l.x - a[0]) * x + (l.y - a[1]) * y + (l.z - a[2]) * z) / q, 0, 1) : 0, c = [a[0] + x * h, a[1] + y * h, a[2] + z * h], u = l.x - c[0], v = l.y - c[1], w = l.z - c[2], n = Math.hypot(u, v, w) || 1e-6, d = Math.max(0, n - r) * this.s; if (!best || d < best.d) best = { d, part: i, lp: [c[0] + u / n * r, c[1] + v / n * r, c[2] + w / n * r], n: [u / n, v / n, w / n] }; } }
     return best;
   }
+  // Does what ray() found run into a bone on its way through?
+  bony(h) { const n = Math.hypot(h.lp1[0] - h.lp[0], h.lp1[1] - h.lp[1], h.lp1[2] - h.lp[2]); return BONES[h.part].some(c => { const q = capsule(h.lp, h.ld, c); return q && q[1] > 0 && q[0] < n; }); }
   world(part, lp) { return V(lp[0], lp[1], lp[2]).applyMatrix4(this.mats[part]); }
 }
 function capsule(o, d, [a, b, r]) {
