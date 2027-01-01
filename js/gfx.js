@@ -358,10 +358,23 @@ export class Gfx {
     this.pp.needsUpdate = this.pc.needsUpdate = true; } this.fxOn = busy;
     this.pm.uniforms.uH.value = innerHeight * this.scale / (2 * Math.tan(this.cam.fov * Math.PI / 360));
   }
+  // The last zombie, when nobody can find it: drawn once more over the finished picture, so that no wall hides it. First
+  // the body in a see-through tint, then the same body a few points fatter, of which only the rim is left to see. Close by,
+  // whoever the camera follows stays in front of it: body and hair (cover).
+  initLone(skin) {
+    const mat = (rim, frag, deep) => new T.ShaderMaterial({ colorWrite: +deep > 0, uniforms: { uB: { value: [0, 1, 2, 3, 4, 5, 6].map(() => new T.Matrix4()) }, uPx: { value: new T.Vector2() } }, side: T.DoubleSide, transparent: true, depthFunc: 2 /* less: every spot is tinted once */, vertexShader: skin + `uniform vec2 uPx; void main(){ mat4 m = skinM(); gl_Position = projectionMatrix * viewMatrix * m * vec4(position, 1.); ${rim ? 'vec2 n = (projectionMatrix * viewMatrix * vec4(mat3(m) * normal, 0.)).xy / uPx; gl_Position.xy += n / max(length(n), 1e-5) * uPx * gl_Position.w;' : ''} }`, fragmentShader: `void main(){ gl_FragColor = ${frag}; gl_FragDepth = ${deep}; }` });
+    this.hot = new T.Scene(); this.lone = [mat(false, 'vec4(0.)', '0.'), mat(false, 'vec4(0.)', '0.'), mat(false, 'vec4(1., .42, .08, .42)', '.1'), mat(true, 'vec4(1., .55, .1, 1.)', '.2')].map((m, i) => { const o = new T.Mesh(new T.BufferGeometry(), m); o.frustumCulled = false; o.renderOrder = i; this.hot.add(o); return o; });
+    this.r.compile(this.hot, this.cam); this.hot.visible = false;
+  }
+  reveal(ch, cover) {
+    this.hot.visible = !!ch; if (!ch) return; const put = (o, mesh, bone) => { o.visible = !!mesh; if (mesh) { o.geometry = mesh.geometry; o.material.uniforms.uB.value = bone; } }, [a, b, c, d] = this.lone;
+    put(a, cover?.mesh, cover?.bone); put(b, cover?.top, cover && Array(7).fill(cover.bone[0])); put(c, ch.mesh, ch.bone); put(d, ch.mesh, ch.bone); d.material.uniforms.uPx.value.set(7 / innerWidth, 7 / innerHeight);
+  }
   // extra: [mesh, drawn?] pairs that also throw shadows this frame
   render(focus) {
     const c = focus || this.cam.position; this.shadowPass(this.sun1, this.sh1, [...this.cast1].map(([m, d]) => [m, d, m.visible && m.count !== 0 && !!(m.layers.mask & 2)]), U.uM1, c.x, 0, c.z);
     this.r.clear(); this.r.render(this.scene, this.cam);
+    if (this.hot.visible) { this.r.clearDepth(); this.r.render(this.hot, this.cam); }
   }
 }
 export { T, M };

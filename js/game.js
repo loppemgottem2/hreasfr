@@ -3,7 +3,7 @@
 import { MAPS, RESIST, M, W, D } from './map.js';
 import { World, gateBlocked, plankCount, boardBox, DT, R } from './world.js';
 import { Gfx, T, U } from './gfx.js';
-import { Char, MK, HAND_Z, paintPlayer, paintZombie, loom, cleanLook } from './body.js';
+import { Char, MK, HAND_Z, paintPlayer, paintZombie, loom, cleanLook, SKIN } from './body.js';
 import { Doll, LEG, HOOKS, BAL, NIMBLE } from './doll.js';
 import { DEF, GUNS, MELEE, BLUNT, MARKS, FRAIL, PIECES, HEFT, FIST, KICK, HEAL, NAMES } from './items.js';
 import { input, readInput, endInput, clearInput } from './input.js';
@@ -41,13 +41,14 @@ const BLUNTLY = { thing: 3, fist: 3.2, load: 2.4, full: 7, late: 0.09, rub: 0.03
 const BLOW = { base: 8, k: 1.4, metal: 1.12, most: 85, limb: 30, fell: 20 };
 const ARM = { out: 1.05, in: 1.25, club: 1.5, up: 1.45, down: 1.45, wide: 1.8, far: 1.7 };
 // How much a window pane takes before it falls out: about two pistol shots.
+const HIDE = 50; // seconds the last zombie can hide before it shows through the walls
 const GLASS = 30, HOLDS = [0, 1, 2], MOUTH = [0, -0.06, -0.135];
 const xyz = v => ({ x: v.x, y: v.y, z: v.z }), nums = (a, n) => Array.isArray(a) && a.length === n && a.every(Number.isFinite), alive = o => o.alive;
 const t0 = V(), t1 = V(), t2 = V(), t3 = V(), q0 = new T.Quaternion(), S1 = V(1, 1, 1);
 
 export class Game {
   constructor(canvas) {
-    this.gfx = new Gfx(canvas); this.objs = new Map(); this.players = new Map(); this.zoms = []; this.bullets = []; this.grips = new Map(); this.dead = [];
+    this.gfx = new Gfx(canvas); this.gfx.initLone(SKIN); this.objs = new Map(); this.players = new Map(); this.zoms = []; this.bullets = []; this.grips = new Map(); this.dead = [];
     this.host = true; this.playing = false; this.zoom = 4; this.first = false; this.time = 0; this.sendT = 0; this.keyPid = new Map(); this.eye = V();
     this.ztex = Array.from({ length: 8 }, (_, i) => paintZombie(i + 1)); this.ptex = new Map();
     this.net = new Net({ intro: () => this.intro(), msg: (k, m) => this.onMsg(k, m), left: k => this.onLeft(k), lost: n => this.onLost(n), orphan: n => this.onLost(n, true) });
@@ -59,7 +60,7 @@ export class Game {
   crowd(n = this.players.size) { return ZOMBIES + EXTRA * (clamp(n, 1, 10) - 1); }
   build(seed, map, count = 0) {
     for (const c of [...this.players.values(), ...this.zoms]) c.ch?.dispose();
-    this.zoms = []; this.objs.clear(); this.bullets = []; this.grips.clear(); this.links = new Map(); this.slick = this.forced = null; this.dead = []; this.over = 0; this.cleared = false; this.time = 0; this.acc = 0; this.seed = seed; this.world?.dispose();
+    this.zoms = []; this.objs.clear(); this.bullets = []; this.grips.clear(); this.links = new Map(); this.slick = this.forced = null; this.dead = []; this.lone = null; this.over = 0; this.cleared = false; this.time = 0; this.acc = 0; this.seed = seed; this.world?.dispose();
     this.mapNo = MAPS[map] ? map : 0; this.map = MAPS[this.mapNo].make(seed); this.world = new World(this.map); this.doors = this.world.doors; this.gfx.level(this.map, ...this.world.bake());
     this.map.objs.forEach((o, i) => { const flat = o.kind in GUNS || o.kind in MELEE, q = new T.Quaternion().setFromEuler(new T.Euler(o.kind in MELEE && o.kind !== 'plank' ? Math.PI / 2 : o.kind === 'plank' ? Math.PI / 2 : 0, o.yaw, o.kind in GUNS ? Math.PI / 2 : 0, 'YXZ')); this.addObj(i, o.kind, [o.x, flat ? o.y : Math.max(o.y, o.y - 0.05 + DEF[o.kind].half[1]), o.z], [q.x, q.y, q.z, q.w]); });
     this.nextObj = 1000; this.more(clamp(count | 0, 0, ZOMBIES + EXTRA * 9));
@@ -149,14 +150,14 @@ export class Game {
     if (p) { p.ghost = 0; } else p = this.addPlayer(pid, m.look);
     if (this.zoms.length < this.crowd() && !this.over && this.zoms.some(alive)) this.cast('more', { n: this.crowd() });
     this.keyPid.set(key, pid); const pose = c => (c.doll ? packDoll(c.doll) : '');
-    const w = { t: 'wel', pid, hp: this.me.pid, seed: this.seed, map: this.mapNo, time: this.time, G: this.world.gates.map(g => [g.id, g.planks, g.glass, g.marks || []]), D: this.doors.map(d => [d.id, r2(d.hp), d.off, packBody(d.pos, d.quat)]), O: [...this.objs.values()].map(o => [o.id, o.kind, packBody(o.pos, o.quat), o.held ? o.held.k : 0, o.held ? o.held.h : 0, o.mag | 0, o.res | 0]), Z: this.zoms.map(z => [z.id, pose(z), r2(z.x), r2(z.pz), Math.round(z.hp), z.alive ? 1 : 0, z.ch.marks]), P: [...this.players.values()].map(q => [q.pid, q.look, q.alive ? 1 : 0, q.ch.marks, r2(q.x), r2(q.pz), r2(q.yaw), pose(q)]) };
+    const w = { t: 'wel', pid, hp: this.me.pid, seed: this.seed, map: this.mapNo, time: this.time, lone: this.lone ?? null, G: this.world.gates.map(g => [g.id, g.planks, g.glass, g.marks || []]), D: this.doors.map(d => [d.id, r2(d.hp), d.off, packBody(d.pos, d.quat)]), O: [...this.objs.values()].map(o => [o.id, o.kind, packBody(o.pos, o.quat), o.held ? o.held.k : 0, o.held ? o.held.h : 0, o.mag | 0, o.res | 0]), Z: this.zoms.map(z => [z.id, pose(z), r2(z.x), r2(z.pz), Math.round(z.hp), z.alive ? 1 : 0, z.ch.marks]), P: [...this.players.values()].map(q => [q.pid, q.look, q.alive ? 1 : 0, q.ch.marks, r2(q.x), r2(q.pz), r2(q.yaw), pose(q)]) };
     this.net.send(w, key);
     for (const k of this.keyPid.keys()) if (k !== key) this.net.send({ t: 'c', k: 'join', d: { pid, look: p.look, marks: p.ch.marks, alive: p.alive ? 1 : 0, x: p.x, z: p.pz } }, k);
     this.ui();
   }
   enter(m) {
     const was = this.keep && this.me?.alive && this.me.doll && this.seed === m.seed ? { d: packDoll(this.me.doll), yaw: this.me.yaw, pitch: this.me.pitch } : null;
-    this.host = false; this.keyPid.clear(); this.me = null; this.build(m.seed, m.map, m.Z.length); this.players.clear(); this.hostPid = m.hp; this.time = m.time;
+    this.host = false; this.keyPid.clear(); this.me = null; this.build(m.seed, m.map, m.Z.length); this.players.clear(); this.hostPid = m.hp; this.time = m.time; this.lone = Number.isFinite(m.lone) ? m.lone : null;
     for (const [id, planks, glass, marks] of m.G) { const g = this.world.gates[id]; Object.assign(g, { planks, glass, marks }); this.world.refresh(g); }
     for (const [id, hp, off, s] of m.D) { const d = this.doors[id]; d.hp = hp; if (off) this.world.unhinge(d); this.jump(d, s); this.own(d, 0); }
     for (const o of [...this.objs.values()]) this.delObj(o);
@@ -713,6 +714,8 @@ export class Game {
   }
 
   // ---- zombies
+  // When a single zombie is left and is still about after a while, everybody gets to see where it is.
+  found() { const z = this.zoms.filter(alive); if (z.length !== 1) { this.lone = null; return null; } this.lone ??= this.time; return this.time - this.lone > HIDE ? z[0].ch : null; }
   noise(x, z, r) { for (const q of this.zoms) if (q.alive && Math.hypot(q.x - x, q.pz - z) < r * 1.3) q.aware = Math.max(q.aware, 12); }
   hostTick(dt) {
     const live = [...this.players.values()].filter(alive), zl = this.zoms.filter(alive).length;
@@ -889,7 +892,7 @@ export class Game {
     for (const c of this.chars()) { const m = c.ch.mesh; if (!c.alive && !c.still && !c.doll) { c.ch.match(); continue; } const p = c.ch.c, b = c.ch.box(), near = p.distanceToSquared(cam.position) < 8100; m.layers.mask = (near && g.sees(b) ? 1 : 0) + (near && g.casts(b) ? 2 : 0); c.ch.u.uHide.value = this.playing && c === this.viewed && (this.gap || 0) < 0.45 ? 1 : 0; c.ch.u.uGlow.value = hz.has(c) ? 0.14 : 0; c.ch.match(); if (near && g.sees([p.x - 1, 0, p.z - 1, p.x + 1, 0.5, p.z + 1])) sh.push([p.x, p.z, 0.95, this.world.low(p.x, p.z, p.y)]); }
     g.shadows(sh);
     this.dots.forEach((m, i) => { const o = this.playing && this.me.alive && this.heldBy(this.me.key, i); m.visible = false; if (!o || !GUNS[o.kind]) return; const d = this.bore(this.me, i), s = this.handPos(this.me, i, V(0, o.d.muzzle[1] - o.d.grip[1], -0.02)), w = this.world.ray(s.x, s.y, s.z, d.x, d.y, d.z, 45); let t = w ? w.t : 45; for (const z of this.zoms) if (z.alive) { const h = z.ch.ray(s, d, t); if (h) t = h.t; } if (t < 0.6) return; s.addScaledVector(d, t - 0.02); m.position.copy(s); m.scale.setScalar(0.0032 * s.distanceTo(cam.position) + 0.004); m.visible = true; });
-    g.update(dt); g.render(this.viewed?.ch.c || this.me.ch.c);
+    { const f = this.playing && this.found(), v = this.viewed?.ch; g.reveal(f, f && v && !v.u.uHide.value && v.c.distanceToSquared(f.c) < 36 ? v : null); } g.update(dt); g.render(this.viewed?.ch.c || this.me.ch.c);
   }
 
   // ---- interface text
