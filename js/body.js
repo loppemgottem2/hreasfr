@@ -367,8 +367,11 @@ function wearShirt({ on, both }, { R, fit, over, wrinkles, hem, edge, T_, D, DD,
     on(0, c => {
       line(c, 0.005, DD, -0.022, hem, -0.022, OPEN - 0.01); line(c, 0.005, DD, 0.022, hem, 0.022, OPEN + 0.015);
       for (const s of [-1, 1]) {
-        c.strokeStyle = DD; c.lineWidth = 0.005; c.strokeRect(s * 0.096 - 0.046, 0.955, 0.092, 0.13); const f = [[s * 0.046, 1.105], [s * 0.15, 1.105], [s * 0.15, 1.062], [s * 0.098, 1.036], [s * 0.046, 1.062]]; poly(c, f, M); line(c, 0.005, DD, ...f.flat(), ...f[0]);
-        c.strokeRect(s * 0.108 - 0.05, 0.615, 0.1, 0.08); poly(c, [[s * 0.056, 0.705], [s * 0.162, 0.705], [s * 0.162, 0.665], [s * 0.056, 0.665]], M); line(c, 0.005, DD, s * 0.056, 0.705, s * 0.162, 0.705, s * 0.162, 0.665, s * 0.056, 0.665, s * 0.056, 0.705);
+// four pockets with flaps, all above the belt: pointed ones on the chest, square ones below
+        const pocket = (x, w, y0, y1, f) => { c.fillStyle = css(mix(topC, -0.05)); c.fillRect(s * x - w, y0, w * 2, y1 - y0); c.strokeStyle = DD; c.lineWidth = 0.0055; c.strokeRect(s * x - w, y0, w * 2, y1 - y0); const e = w + 0.005, p = f.map(([u, v]) => [s * x + u * e, y1 + v]); poly(c, p, M); line(c, 0.0055, DD, ...p.flat(), ...p[0]); };
+        const square = d => [[-1, 0.006], [1, 0.006], [1, -d], [-1, -d]];
+        pocket(0.096, 0.054, 0.935, 1.1, [[-1, 0.006], [1, 0.006], [1, -0.042], [0, -0.07], [-1, -0.042]]);
+        pocket(0.096, 0.054, over ? 0.787 : 0.765, 0.905, square(0.045));
       }
     });
     both(c => {
