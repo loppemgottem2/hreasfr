@@ -9,10 +9,10 @@ import { clamp } from './util.js';
 export const input = {
   move: 0, turn: 0, strafe: 0, lookX: 0, lookY: 0, zoom: 0, // zoom: above 0 is further away
   arm: [null, null], leg: [null, null], // {x, y} in -1..1 while that limb is being steered
-  use: [false, false], let: [false, false], drop: [false, false], grab: false, jump: false, cam: false, next: 0, locked: false, touch: false,
+  use: [false, false], let: [false, false], drop: [false, false], grab: false, grabbing: false, jump: false, cam: false, next: 0, locked: false, touch: false,
 };
 const $ = id => document.getElementById(id);
-let body, pad, bodyNub, nubs, ringL, ringR, zones, canvas;
+let body, pad, bodyNub, nubs, ringL, ringR, zones, canvas, grabbed = false;
 const keys = new Set(), KEYED = { KeyQ: 0, KeyE: 1, KeyR: 2, KeyT: 3 };
 let B = null, pinch = 0, looks = new Map(), fingers = new Map(), mouseUse = [false, false], keyLimb = [0, 1, 2, 3].map(() => ({ x: 0, y: 0 }));
 
@@ -47,6 +47,7 @@ export function initInput(cv) {
   };
   hold(body, e => { B = { id: e.pointerId }; bodyAt(e); }, e => { if (B && B.id === e.pointerId) bodyAt(e); }, e => { if (B && B.id === e.pointerId) B = null; });
   hold(pad, e => { const p = {}; fingers.set(e.pointerId, p); padAt(p, e, true); }, e => { const p = fingers.get(e.pointerId); if (p) padAt(p, e); }, e => { const p = fingers.get(e.pointerId); if (!p) return; fingers.delete(e.pointerId); if (e.type === 'pointerup') for (const i of p.limbs) if (i < 2) input.let[i] = true; });
+  hold($('grab'), () => { input.grab = grabbed = true; }, () => {}, () => { grabbed = false; });
   hold($('jump'), () => { input.jump = true; $('jump').classList.add('on'); }, () => {}, () => $('jump').classList.remove('on'));
   hold(canvas, e => {
     if (e.pointerType === 'mouse') { if (input.locked || document.pointerLockElement) { mouseUse[e.button === 2 ? 1 : 0] = true; return; } if (document.body.classList.contains('playing')) try { const q = canvas.requestPointerLock?.(); q?.catch?.(() => {}); } catch { /* dragging still looks around */ } }
@@ -72,7 +73,7 @@ export function initInput(cv) {
   });
   addEventListener('keyup', e => { keys.delete(e.code); if (KEYED[e.code] < 2) input.let[KEYED[e.code]] = true; });
   addEventListener('blur', clearInput);
-  $('cam').addEventListener('click', () => { input.cam = true; }); $('grab').addEventListener('click', () => { input.grab = true; });
+  $('cam').addEventListener('click', () => { input.cam = true; });
   $('dropL').addEventListener('click', () => { input.drop[0] = true; }); $('dropR').addEventListener('click', () => { input.drop[1] = true; });
   refresh();
 }
@@ -83,8 +84,8 @@ export function readInput() {
   const L = [null, null, null, null], use = [mouseUse[0] || !!k('Space'), mouseUse[1] || !!k('KeyG', 'Space')];
   for (const p of fingers.values()) { for (const i of p.limbs) L[i] = { x: p.dx, y: -p.dy }; for (const i of p.use) use[i] = true; }
   for (const c in KEYED) if (keys.has(c)) L[KEYED[c]] = { x: keyLimb[KEYED[c]].x, y: -keyLimb[KEYED[c]].y };
-  input.arm = [L[0], L[1]]; input.leg = [L[2], L[3]]; input.use = use; ringL.classList.toggle('on', use[0]); ringR.classList.toggle('on', use[1]);
+  input.arm = [L[0], L[1]]; input.leg = [L[2], L[3]]; input.use = use; input.grabbing = grabbed || !!k('KeyF'); ringL.classList.toggle('on', use[0]); ringR.classList.toggle('on', use[1]);
 }
 // Lets go of everything, whatever a finger or a key is still holding.
-export function clearInput() { keys.clear(); mouseUse = [false, false]; B = null; fingers.clear(); looks.clear(); if (body) refresh(); endInput(); }
+export function clearInput() { keys.clear(); mouseUse = [false, false]; B = null; fingers.clear(); looks.clear(); grabbed = input.grabbing = false; if (body) refresh(); endInput(); }
 export function endInput() { input.lookX = input.lookY = input.zoom = 0; input.drop = [false, false]; input.let = [false, false]; input.cam = input.grab = input.jump = false; input.next = 0; }

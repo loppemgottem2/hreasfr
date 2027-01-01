@@ -6,7 +6,8 @@ import { rng, clamp } from './util.js';
 import { headgear, GREEN } from './hair.js';
 import { REST, SH, HIP, LEG, HAND, HAND_R, HEAD_R, HEAD_Y, BODY_Y } from './doll.js';
 
-export const MK = { HOLE: 0, BITE: 1, BULLET: 2, SLASH: 3, BRUISE: 4, BLOOD: 5, SKULL: 6, CLAW: 7 };
+// HOLE (a shot) and BITE really take flesh away, never bone, and what is underneath shows. The rest is painted on.
+export const MK = { HOLE: 0, BITE: 1, SLASH: 3, BRUISE: 4, BLOOD: 5, CLAW: 7 };
 export const MAXM = 28, HAND_Z = -HAND;
 // Hit shapes per part, as capsules: from, to, radius.
 const TUBES = [[[[0, 0, 0], [0, 0, 0], HEAD_R], [[0, -0.2, 0], [0, -0.1, 0], 0.075]], [[[0, -0.19, 0], [0, 0.17, 0], 0.15], [[-0.12, 0.22, 0], [0.12, 0.22, 0], 0.085]], ...[0, 1].map(() => [[[0, 0, -0.02], [0, 0, -0.38], 0.074], [[0, 0, -HAND], [0, 0, -HAND], HAND_R]]), ...[0, 1].map(() => [[[0, -0.03, 0], [0, -LEG + 0.09, 0], 0.088]])];
@@ -69,10 +70,29 @@ function build(layers) {
   const add = (m, lay, w) => { const b = pos.length / 3; m.P.forEach((p, i) => { pos.push(...p); nor.push(...m.N[i]); wt.push(...(w ? w : weight(p)), lay); }); for (const q of m.Q) idx.push(b + q); };
   const ball = (part, c, r, lay, nw = 22, nh = 14) => { const P = [], N = [], Q = [], o = c.clone().applyMatrix4(BIND[part]); for (let j = 0; j <= nh; j++) for (let i = 0; i <= nw; i++) { const a = j / nh * Math.PI, b = i / nw * 6.28319, q = [Math.sin(a) * Math.cos(b), Math.cos(a), Math.sin(a) * Math.sin(b)]; N.push(q); P.push([o.x + q[0] * r, o.y + q[1] * r, o.z + q[2] * r]); } for (let j = 0; j < nh; j++) for (let i = 0; i < nw; i++) { const a = j * (nw + 1) + i, b = a + nw + 1; Q.push(a, a + 1, b + 1, a, b + 1, b); } add({ P, N, Q }, lay, [part, 1]); };
   const rod = (part, a, b, r, lay, n = 6) => { const P = [], N = [], Q = [], A = V(...a).applyMatrix4(BIND[part]), B = V(...b).applyMatrix4(BIND[part]), d = B.clone().sub(A).normalize(), u = V(0, 0, 1).cross(d).normalize(), w = d.clone().cross(u); for (const c of [A, B]) for (let i = 0; i <= n; i++) { const t = i / n * 6.28319, q = u.clone().multiplyScalar(Math.cos(t)).addScaledVector(w, Math.sin(t)); N.push(q.toArray()); P.push(q.multiplyScalar(r).add(c).toArray()); } for (let i = 0; i < n; i++) Q.push(i, i + 1, i + n + 2, i, i + n + 2, i + n + 1); add({ P, N, Q }, lay, [part, 1]); };
+  // A flat bone of the trunk: its outline, and how thick it is towards the front or back.
+  const plate = (L, t) => {
+    const P = [], N = [], Q = [], n = L.length, tri = (a, b, c, d) => { const u = V(...b).sub(V(...a)), w = V(...c).sub(V(...a)), m = u.cross(w).normalize(); if (m.dot(d) < 0) { m.negate(); [b, c] = [c, b]; } for (const p of [a, b, c]) { Q.push(P.length); P.push(p); N.push(m.toArray()); } };
+    const M = L.reduce((a, p) => a.add(V(...p)), V(0, 0, 0)).divideScalar(n), F = L.map(p => [p[0], p[1], p[2] - t / 2]), B = L.map(p => [p[0], p[1], p[2] + t / 2]), at = z => [M.x, M.y, M.z + z];
+    L.forEach((p, i) => { const j = (i + 1) % n, o = V((p[0] + L[j][0]) / 2 - M.x, (p[1] + L[j][1]) / 2 - M.y, 0); tri(at(-t), F[i], F[j], V(0, 0, -1)); tri(at(t), B[i], B[j], V(0, 0, 1)); tri(F[i], F[j], B[j], o); tri(F[i], B[j], B[i], o); }); add({ P, N, Q }, 2, [1, 1]);
+  };
+  // The skull: the head's own shape a little further in, narrower at the jaw, with its eyes and nose sunk in a bit.
+  const skull = (nw = 40, nh = 28) => {
+    const at = (a, b) => { const d = [Math.sin(a) * Math.cos(b), Math.cos(a), Math.sin(a) * Math.sin(b)], e = 2.5, r = ((Math.abs(d[0]) / 0.119) ** e + (Math.abs(d[1]) / 0.129) ** e + (Math.abs(d[2]) / 0.113) ** e) ** (-1 / e), p = d.map(v => v * r), jaw = smooth(0.01, 0.1, -p[1]); p[0] *= 1 - 0.24 * jaw; if (p[2] < 0) p[2] += 0.016 * (1 - smooth(0.6, 1.1, Math.hypot((Math.abs(p[0]) - 0.05) / 0.034, (p[1] - 0.034) / 0.036))) + 0.01 * (1 - smooth(0.5, 1.1, Math.hypot(p[0] / 0.017, (p[1] + 0.02) / 0.02))); return [p[0], p[1] + 1.522, p[2]]; };
+    const P = [], N = [], Q = [], h = 0.02; for (let j = 0; j <= nh; j++) for (let i = 0; i <= nw; i++) { const a = clamp(j / nh * Math.PI, 0.001, Math.PI - 0.001), b = i / nw * 6.28319, u = V(...at(a + h, b)).sub(V(...at(a - h, b))), w = V(...at(a, b + h)).sub(V(...at(a, b - h))), n = w.cross(u).normalize(); P.push(at(a, b)); N.push(n.toArray()); }
+    for (let j = 0; j < nh; j++) for (let i = 0; i < nw; i++) { const a = j * (nw + 1) + i, b = a + nw + 1; Q.push(a, a + 1, b + 1, a, b + 1, b); } add({ P, N, Q }, 2, [0, 1]);
+  };
   add(skin(0, layers ? 0.021 : 0.025), 0); for (const p of [2, 3]) ball(p, V(0, 0, -HAND), HAND_R, 0, 16, 11);
   if (layers) {
-    add(skin(0.02, 0.026), 1); ball(0, V(0, 0, 0), HEAD_R * 0.88, 1); ball(0, V(0, 0, 0), HEAD_R * 0.76, 2);
+    add(skin(0.02, 0.026), 1); skull();
     rod(1, [0, -0.3, 0.05], [0, 0.27, 0.05], 0.026, 2); for (let i = 0; i < 4; i++) for (const s of [-1, 1]) { rod(1, [0, 0.17 - i * 0.075, 0.05], [s * 0.115, 0.15 - i * 0.075, 0], 0.013, 2, 5); rod(1, [s * 0.115, 0.15 - i * 0.075, 0], [0, 0.13 - i * 0.075, -0.085], 0.013, 2, 5); }
+    // collar bones from the top of the chest out to the shoulders, shoulder blades on the back, and the pelvis: two wings that meet at the spine and close in front
+    for (const s of [-1, 1]) {
+      rod(1, [s * 0.008, 1.212 - BODY_Y, -0.052], [s * 0.09, 1.228 - BODY_Y, -0.046], 0.012, 2); rod(1, [s * 0.09, 1.228 - BODY_Y, -0.046], [s * 0.172, 1.222 - BODY_Y, -0.006], 0.012, 2);
+      plate([[0.04, 1.185, 0.074], [0.082, 1.2, 0.068], [0.128, 1.195, 0.046], [0.118, 1.15, 0.058], [0.07, 1.055, 0.08], [0.048, 1.1, 0.082]].map(([x, y, z]) => [s * x, y, z]), 0.012);
+      plate([[0.014, 0.73, 0.06], [0.03, 0.79, 0.062], [0.075, 0.825, 0.04], [0.116, 0.805, 0.0], [0.114, 0.755, -0.01], [0.09, 0.7, 0.0], [0.05, 0.69, 0.035]].map(([x, y, z]) => [s * x, y, z]), 0.018);
+      rod(1, [s * 0.1, 0.725 - BODY_Y, -0.005], [s * 0.05, 0.69 - BODY_Y, -0.06], 0.014, 2); rod(1, [s * 0.05, 0.69 - BODY_Y, -0.06], [0, 0.685 - BODY_Y, -0.068], 0.014, 2);
+    }
     for (const p of [2, 3]) { ball(p, V(0, 0, -HAND), HAND_R * 0.82, 1, 10, 8); rod(p, [0, 0, 0.02], [0, 0, -0.4], 0.02, 2); ball(p, V(0, 0, -HAND), 0.03, 2, 8, 6); }
     for (const p of [4, 5]) rod(p, [0, 0.03, 0], [0, -LEG + 0.05, 0], 0.026, 2);
   }
@@ -93,7 +113,8 @@ void main(){
   vec2 uv = vec2((vL.x + ${PW}) / ${PW * 2}, vL.y / ${PY}); vec2 gx = dFdx(uv) * vec2(.5, 1.), gy = dFdy(uv) * vec2(.5, 1.); uv.x = vM.z < 0. ? .5 - uv.x * .5 : .5 + uv.x * .5; uv.y = 1. - uv.y;
   vec3 c = textureGrad(uT, uv, gx, gy).rgb;
   float nz = vn(vL.xy * 34. + vL.z * 27.) * .6 + vn(vL.zy * 71. + vL.x * 40.) * .4;
-  if (lay > 1.5) c = vec3(.88,.83,.7) * (.85 + .25 * nz);
+  if (lay > 1.5) { c = vec3(.88,.83,.7) * (.85 + .25 * nz); // bone; on the skull black eyes, nose and gaps between the teeth
+    if (part < .5 && vL.z < 0.) { vec2 f = vec2(abs(vL.x), vL.y - 1.522); float o = min(length((f - vec2(.051, .034)) / vec2(.031, .034)), length(vec2(f.x + max(0., f.y + .02) * .5, f.y + .02) / vec2(.014, .018))); if (abs(f.y + .076) < .014 && f.x < .047) o = min(o, abs(fract(f.x / .0157 + .5) - .5) > .11 ? 2. : 0.); c = mix(vec3(.015), c, smoothstep(.93, 1.03, o)); } }
   else if (lay > .5) c = mix(vec3(.62,.07,.07), vec3(.82,.24,.2), nz);
   if (lay > .5) { float q = 9.; for (int i = 0; i < NM; i++) { if (i >= uN) break; q = min(q, length(vL - uMA[i].xyz) - uMA[i].w); } if (q > .3) discard; }
   for (int i = 0; i < NM; i++) {
@@ -101,17 +122,14 @@ void main(){
     vec4 a = uMA[i], b = uMB[i]; float mp = floor(b.w / 16.), k = b.w - mp * 16.;
     vec3 d = vL - a.xyz; float r = a.w, L = length(d);
     if (L > .45 || (abs(mp - part) > .5 && L > .16)) continue;
-    if (k < .5) { vec3 q = d - dot(d, b.xyz) * b.xyz; float e = length(q) * (1. + .5 * (nz - .5)); if (e < r) discard; c = mix(mix(vec3(.26,.0,.01), vec3(.6,.05,.05), nz), c, smoothstep(r * 1.15, r * (1.6 + nz), e)); }
-    else if (k < 1.5) { float e = L * (1. + .7 * (nz - .5)); if (lay < 1.5 && e < r * (lay < .5 ? 1. : .68)) discard; if (lay < .5) c = mix(vec3(.4,.02,.02), c, smoothstep(r * 1.02, r * (1.25 + .5 * nz), e)); }
+    if (k < 1.5) { float e = L * (1. + .7 * (nz - .5)); if (lay < 1.5 && e < r * (lay < .5 ? 1. : k < .5 ? .85 : .68)) discard; if (lay < .5) c = mix(vec3(.4,.02,.02), c, smoothstep(r * 1.02, r * (1.25 + .5 * nz), e)); }
     else if (lay < .5) {
-      if (k < 2.5) { float s = L * (1. + .8 * (nz - .5)); c = mix(vec3(.5,.03,.03), c, smoothstep(r * 1.4, r * 2.4, s)); c = mix(vec3(.05,.0,.0), c, smoothstep(r * .75, r, L)); }
-      else if (k < 3.5) { float t = dot(d, b.xyz); float w = r * .3 * max(0., 1. - t * t / (r * r)); float e = length(d - t * b.xyz) + (nz - .5) * .012; c = mix(vec3(.55,.05,.05), c, smoothstep(w, w + .022, e)); c = mix(vec3(.16,.0,.0), c, smoothstep(w * .35, w * .55, e)); c = mix(c, vec3(.86,.8,.66), (1. - smoothstep(0., w * .16, e)) * step(.4, w / (r * .3))); }
+      if (k < 3.5) { float t = dot(d, b.xyz); float w = r * .3 * max(0., 1. - t * t / (r * r)); float e = length(d - t * b.xyz) + (nz - .5) * .012; c = mix(vec3(.55,.05,.05), c, smoothstep(w, w + .022, e)); c = mix(vec3(.16,.0,.0), c, smoothstep(w * .35, w * .55, e)); }
       else if (k < 4.5) { float e = L / r + (nz - .5) * .3; c = mix(c, c * vec3(.5,.36,.55) + vec3(.05,.0,.07), .85 * (1. - smoothstep(.45, 1., e))); c = mix(c, vec3(.36,.05,.12), .5 * (1. - smoothstep(.1, .45, e))); }
       else if (k < 5.5) { vec3 q = d; if (q.y < 0.) q.y *= .45; float e = length(q) / r + (nz - .5) * 1.1; c = mix(vec3(.47,.03,.03) * (.8 + .3 * nz), c, smoothstep(.55, .68, e)); }
-      else if (k > 6.5) { // four nails dragged across, each a little longer or shorter than the next
+      else { // four nails dragged across, each a little longer or shorter than the next
         float q = dot(d, b.xyz), x = q / (r * .23) + .12 * (nz - .5), i4 = clamp(floor(x + 2.), 0., 3.), t = sqrt(max(0., L * L - q * q)) / (r * (.72 + .4 * fract(i4 * .618))), w = .34 * max(0., 1. - t * t), e = w > .01 ? abs(x - (i4 - 1.5)) + (nz - .5) * .14 : 9.;
         c = mix(vec3(.58,.05,.05), c, smoothstep(w, w + .2, e)); c = mix(vec3(.2,.0,.01), c, smoothstep(w * .3, w * .6, e)); }
-      else { float e = L / r + (nz - .5) * .55; vec2 f = vec2(abs(vL.x), vL.y - ${HEAD_Y}); vec3 sk = vec3(.89,.85,.73) * (.86 + .2 * nz); if (vM.z < 0.) { sk = mix(vec3(.08,.03,.03), sk, smoothstep(.024, .03, length((f - vec2(.07, .012)) * vec2(1., .85)))); sk = mix(vec3(.08,.03,.03), sk, smoothstep(.008, .013, length((f - vec2(0., -.03)) * vec2(1.4, 1.)))); if (abs(f.y + .073) < .02 && f.x < .055) sk = mix(vec3(.15,.05,.04), vec3(.95,.91,.8), step(.22, fract(f.x * 62.)) * step(.004, abs(f.y + .073))); } c = mix(sk, mix(vec3(.5,.05,.05), c, smoothstep(.95, 1.12, e)), smoothstep(.78, .86, e)); }
     }
   }
   if (!gl_FrontFacing) { n = -n; if (lay < .5 && uN > 0) c = mix(vec3(.4,.03,.04), vec3(.62,.12,.1), nz); }
@@ -127,7 +145,7 @@ uniform vec4 uMA[NM], uMB[NM]; uniform int uN; uniform float uHide, uGlow; varyi
 void main(){
   if (uHide > .5) discard;
   for (int i = 0; i < NM; i++) { if (i >= uN) break; vec4 a = uMA[i], b = uMB[i]; float mp = floor(b.w / 16.), k = b.w - mp * 16.; if (mp > .5) continue; vec3 d = vL - a.xyz;
-    if (k < .5) { if (length(d - dot(d, b.xyz) * b.xyz) < a.w) discard; } else if (k < 1.5 || k > 5.5 && k < 6.5) { if (length(d) < a.w * 1.1) discard; } }
+    if (k < 1.5) { if (length(d) < a.w * 1.1) discard; } }
   vec3 n = normalize(vN); if (dot(n, cameraPosition - vW) < 0.) n = -n;
   gl_FragColor = vec4(fogged(shade(vC, vW, n, 0.) + vC * uGlow, vW), 1.);
 }`;
@@ -136,7 +154,7 @@ const NECK_Y = HEAD_Y - 0.18, qn = new T.Quaternion(), m4 = new T.Matrix4(), va 
 export class Char {
   constructor(tex, scene, layered, gfx) {
     GEO ||= { full: build(true), skin: build(false) };
-    this.mats = REST.map(() => new T.Matrix4()); this.inv = REST.map(() => new T.Matrix4()); this.bone = [...REST, 0].map(() => new T.Matrix4()); /* the seventh is the neck */ this.marks = []; this.c = V(0, 0, 0); this.scene = scene; this.s = 1;
+    this.mats = REST.map(() => new T.Matrix4()); this.inv = REST.map(() => new T.Matrix4()); this.bone = [...REST, 0].map(() => new T.Matrix4()); /* the seventh is the neck */ this.marks = []; this.c = V(0, 0, 0); this.scene = scene; this.s = 1; this.opened = layered;
     const four = () => Array.from({ length: MAXM }, () => new T.Vector4());
     this.u = { ...U, uT: { value: tex }, uB: { value: this.bone }, uN: { value: 0 }, uHide: { value: 0 }, uGlow: { value: 0 }, uMA: { value: four() }, uMB: { value: four() } };
     this.mesh = new T.Mesh(layered ? GEO.full : GEO.skin, new T.ShaderMaterial({ uniforms: this.u, vertexShader: VERT, fragmentShader: FRAG, side: layered ? T.DoubleSide : T.FrontSide }));
@@ -159,10 +177,12 @@ export class Char {
   mark(m) {
     // Chewing on the same spot makes one bite bigger instead of adding another.
     if (m[1] === MK.BITE) { const o = this.marks.find(o => o[1] === MK.BITE && o[0] === m[0] && Math.hypot(o[2] - m[2], o[3] - m[3], o[4] - m[4]) < 0.045); if (o) { o[5] = Math.max(o[5], m[5]); return this.sync(); } }
-    if (this.marks.length >= MAXM) { let i = this.marks.findIndex(o => o[1] === MK.BLOOD || o[1] === MK.BRUISE); if (i < 0) i = this.marks.findIndex(o => o[1] === MK.CLAW); if (i < 0) i = this.marks.findIndex(o => o[1] !== MK.SKULL); this.marks.splice(Math.max(0, i), 1); }
+    if (this.marks.length >= MAXM) { let i = this.marks.findIndex(o => o[1] === MK.BLOOD || o[1] === MK.BRUISE); if (i < 0) i = this.marks.findIndex(o => o[1] === MK.CLAW); this.marks.splice(Math.max(0, i), 1); }
     this.marks.push(m); this.sync();
   }
-  sync() { this.marks.forEach((m, i) => { va.set(m[2], m[3], m[4]).applyMatrix4(BIND[m[0]]); vb.set(m[6], m[7], m[8]).transformDirection(BIND[m[0]]); this.u.uMA.value[i].set(va.x, va.y, va.z, m[5]); this.u.uMB.value[i].set(vb.x || 0, vb.y || 0, vb.z || 0, m[0] * 16 + m[1]); }); this.u.uN.value = this.marks.length; }
+  // Flesh and bones are only drawn once there is a hole to see them through.
+  open() { this.opened = true; this.mesh.geometry = GEO.full; this.mesh.material.side = T.DoubleSide; this.mesh.material.needsUpdate = true; }
+  sync() { if (!this.opened && this.marks.some(m => m[1] <= MK.BITE)) this.open(); this.marks.forEach((m, i) => { va.set(m[2], m[3], m[4]).applyMatrix4(BIND[m[0]]); vb.set(m[6], m[7], m[8]).transformDirection(BIND[m[0]]); this.u.uMA.value[i].set(va.x, va.y, va.z, m[5]); this.u.uMB.value[i].set(vb.x || 0, vb.y || 0, vb.z || 0, m[0] * 16 + m[1]); }); this.u.uN.value = this.marks.length; }
   // Follows the ragdoll. A leg passing under the body squashes shorter rather than sinking in the floor.
   pose(pos, rot, s, floor = 0) {
     this.s = s; vc.set(s, s, s);

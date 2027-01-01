@@ -1,15 +1,16 @@
 // Everything that can be picked up, thrown, fired, swung or shoved around.
 import { M } from './map.js';
 
-// Guns: m = bullet mass (g), v = muzzle velocity (m/s). Together they decide what a bullet gets through.
+// Guns: m = bullet mass (g), v = muzzle velocity (m/s). Together they decide what a bullet gets through. hole = the hole it
+// leaves in things, wound = in a body (radius, m). burst = how often it tears out a whole chunk, and how big.
 export const GUNS = {
-  pistol: { m: 8, v: 360, dmg: 34, rate: 0.26, mag: 12, res: 24, spread: 0.012, kick: 3.2, loud: 22, hole: 0.03 },
-  smg: { m: 8, v: 400, dmg: 24, rate: 0.085, mag: 28, res: 56, spread: 0.03, kick: 1.5, loud: 24, hole: 0.027, auto: 1 },
-  shotgun: { m: 3.5, v: 400, dmg: 17, rate: 0.85, mag: 6, res: 12, spread: 0.055, kick: 11, loud: 34, hole: 0.024, pellets: 8 },
-  sawnoff: { m: 3.5, v: 360, dmg: 16, rate: 0.42, mag: 2, res: 14, spread: 0.12, kick: 14, loud: 34, hole: 0.024, pellets: 10 },
-  revolver: { m: 15.5, v: 440, dmg: 72, rate: 0.52, mag: 6, res: 12, spread: 0.008, kick: 7, loud: 30, hole: 0.042 },
-  rifle: { m: 4, v: 900, dmg: 40, rate: 0.115, mag: 30, res: 30, spread: 0.014, kick: 2.2, loud: 34, hole: 0.032, auto: 1 },
-  sniper: { m: 11, v: 980, dmg: 150, rate: 1.25, mag: 5, res: 10, spread: 0.001, kick: 12, loud: 42, hole: 0.05 },
+  pistol: { m: 8, v: 360, dmg: 34, rate: 0.26, mag: 12, res: 24, spread: 0.012, kick: 3.2, loud: 22, hole: 0.03, wound: 0.034, burst: [0.08, 0.05] },
+  smg: { m: 8, v: 400, dmg: 24, rate: 0.085, mag: 28, res: 56, spread: 0.03, kick: 1.5, loud: 24, hole: 0.027, wound: 0.032, burst: [0.06, 0.05], auto: 1 },
+  shotgun: { m: 3.5, v: 400, dmg: 17, rate: 0.85, mag: 6, res: 12, spread: 0.055, kick: 11, loud: 34, hole: 0.024, wound: 0.03, burst: [0.2, 0.065], pellets: 8 },
+  sawnoff: { m: 3.5, v: 360, dmg: 16, rate: 0.42, mag: 2, res: 14, spread: 0.12, kick: 14, loud: 34, hole: 0.024, wound: 0.03, burst: [0.2, 0.065], pellets: 10 },
+  revolver: { m: 15.5, v: 440, dmg: 72, rate: 0.52, mag: 6, res: 12, spread: 0.008, kick: 7, loud: 30, hole: 0.042, wound: 0.054, burst: [0.5, 0.085] },
+  rifle: { m: 4, v: 900, dmg: 40, rate: 0.115, mag: 30, res: 30, spread: 0.014, kick: 2.2, loud: 34, hole: 0.032, wound: 0.042, burst: [0.35, 0.075], auto: 1 },
+  sniper: { m: 11, v: 980, dmg: 150, rate: 1.25, mag: 5, res: 10, spread: 0.001, kick: 12, loud: 42, hole: 0.05, wound: 0.066, burst: [0.85, 0.11] },
 };
 // Melee: kind is the mark it leaves (3 cut, 4 bruise), gate is the damage it does to boards (45 breaks
 // one) and doors (75): an axe chops through in no time, a crowbar soon, a hammer slowly, a gun butt hardly ever.

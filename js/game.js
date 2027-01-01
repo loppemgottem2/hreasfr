@@ -47,6 +47,7 @@ const HIDE = 50; // seconds the last zombie can hide before it shows through the
 // close (s), lost: how long it may be off before the bite is over (s), jerk: how hard the head is then thrown back (Ns), and
 // rip: how fast it must get away for a piece to come along (m/s).
 const BITE = { lean: 30, pull: 70, skin: 0.003, press: 0.25, lost: 0.4, jerk: [8, 34], rip: 4.3 };
+const WIDEST = [0.085, 0.115, 0.07]; // a crater in the head, the trunk, a limb (m)
 const JUMP = 2.9; // how fast a player's legs push off (m/s)
 // Leaping. Whoever comes this near (near to far, m) is leapt at with this chance, and not thought about again for wait
 // seconds. up and over: how fast the legs push off upwards (m/s), on open ground and with something in the way, go: the most
@@ -78,7 +79,7 @@ export class Game {
   // Zombies up to a total of `count`. Everyone works out the same ones from the seed.
   more(count) {
     for (let i = this.zoms.length; i < count; i++) {
-      const G = rng((this.seed ^ 0x5bd1e995) + i * 7919), s = this.den(i), z = { id: i, key: 'z' + i, z: true, drunk: this.sway(i), aid: this.helped(i), x: s.x, y: 1, pz: s.z, yaw: G.range(-3, 3), hp: G.range(75, 130), scale: G.range(0.94, 1.08), spd: G.chance(0.2) ? G.range(2, 2.5) : G.range(1.1, 1.7), alive: true, arms: newArms(), ctl: { yaw: 0, wx: 0, wz: 0, arms: [null, null], legs: null, look: 0 }, st: 0, aware: 0, think: G(), biteT: 0, gateT: 0, moved: 1, headHurt: 0, fireT: 1, groan: G.range(2, 9), net: newPose(), vx: 0, vz: 0 };
+      const G = rng((this.seed ^ 0x5bd1e995) + i * 7919), s = this.den(i), z = { id: i, key: 'z' + i, z: true, drunk: this.sway(i), aid: this.helped(i), x: s.x, y: 1, pz: s.z, yaw: G.range(-3, 3), hp: G.range(75, 130), scale: G.range(0.94, 1.08), spd: G.chance(0.2) ? G.range(2, 2.5) : G.range(1.1, 1.7), alive: true, arms: newArms(), ctl: { yaw: 0, wx: 0, wz: 0, arms: [null, null], legs: null, look: 0 }, st: 0, aware: 0, think: G(), biteT: 0, gateT: 0, moved: 1, fireT: 1, groan: G.range(2, 9), net: newPose(), vx: 0, vz: 0 };
       if (z.drunk === 3) this.lay(z); this.body(z); z.ch = new Char(this.ztex[G.int(0, 7)], this.gfx.scene, false, this.gfx); this.zoms.push(z);
     }
   }
@@ -278,7 +279,7 @@ export class Game {
     const c = this.who(d.k); if (!c || !Array.isArray(d.m) || d.m.length > 6 || !d.m.every(m => nums(m, 9))) return;
     const imp = nums(d.i, 3) ? d.i.map(v => clamp(v, -90, 90)) : [0, 0, 0], part = clamp(d.pt | 0, 0, 5), dmg = clamp(+d.d || 0, 0, 400);
     if (c.alive) {
-      if (c.z) { if (part === 0) { c.headHurt += dmg; if (c.headHurt > 34 && !c.ch.marks.some(m => m[1] === MK.SKULL)) { const m = d.m[0]; d.m.push([0, MK.SKULL, m[2], m[3], m[4], r3(rand(0.1, 0.14)), 0, 0, 0]); } } c.aware = 14; for (const h of HOLDS) { const g = this.grip(c.key, h); if (g && (dmg > 20 || (g.slip = (g.slip || 0) + dmg * 0.03) > 0.45)) this.cast('let', { k: c.key, h }); } }
+      if (c.z) { c.aware = 14; for (const h of HOLDS) { const g = this.grip(c.key, h); if (g && (dmg > 20 || (g.slip = (g.slip || 0) + dmg * 0.03) > 0.45)) this.cast('let', { k: c.key, h }); } }
       c.hp -= dmg;
     }
     this.cast('mk', { k: d.k, m: d.m, hp: Math.round(c.hp), i: imp.map(r2), pt: part, fx: d.fx, d: Math.round(dmg), kn: Number.isFinite(d.kn) ? clamp(d.kn, 0, BLOW.most) : undefined });
@@ -344,7 +345,7 @@ export class Game {
     if (this.host) this.hostTick(dt);
     for (const p of this.players.values()) if (p !== me) this.remote(p, dt);
     if (me.alive) this.steer(me, dt);
-    this.physics(dt); if (me.alive) { this.camera(me, dt); for (let i = 0; i < 2; i++) this.hand(me, i, dt); if (input.grab) this.grabAny(me); this.kicks(me, dt); } else this.spectate(dt);
+    this.physics(dt); if (me.alive) { this.camera(me, dt); for (let i = 0; i < 2; i++) this.hand(me, i, dt); if (input.grab || input.grabbing) this.grabAny(me, input.grab); this.kicks(me, dt); } else this.spectate(dt);
     this.stepBullets(dt); this.sync(dt); this.draw(dt); this.hud(); endInput();
     if (this.wait && !--this.wait) { $('fade').classList.remove('on'); this.title(); }
   }
@@ -517,7 +518,8 @@ export class Game {
   clear(c, p) { const q = V(p.x - c.x, p.y - c.y - 0.2, p.z - c.pz), n = q.length() || 1; q.divideScalar(n); return !this.world.ray(c.x, c.y + 0.2, c.pz, q.x, q.y, q.z, n - 0.02); }
   // What an empty hand would take hold of right now. A thing lying about has to be in a straight line from that very hand,
   // wherever it is, with nothing in between; only what the thing lies on does not count. The rest goes by the chest.
-  reach(me, i) {
+  // items: only what can be picked up and used. any: the floor will do as well.
+  reach(me, i, items, any) {
     const st = input.arm[i], at = st ? this.armDir(me, i) : Math.abs(wrapAngle(me.yaw - me.face)) < 0.8 ? fwd(me.yaw, me.pitch) : fwd(me.face, -0.5), S = st ? me.ch.world(2 + i, [0, 0, 0]) : this.first ? this.eye : me.ch.world(0, [0, 0, 0]), C = V(me.x, me.y + 0.2, me.pz), H = this.handPos(me, i), J = me.ch.world(2 + i, [0, 0, 0]); let best = null;
     const open = (a, p, over, less = 0.02) => { const q = p.clone().sub(a), n = q.length(); if (n < less + 0.01) return true; q.divideScalar(n); return !this.world.ray(a.x, a.y, a.z, q.x, q.y, q.z, n - less, false, over); };
     const see = (p, k) => { const q = p.clone().sub(C), n = q.length() || 1; q.divideScalar(n); const h = this.world.ray(C.x, C.y, C.z, q.x, q.y, q.z, n - 0.02); return !h || h.gate && h.gate === k && !h.glass || h.door && h.door === k; };
@@ -529,11 +531,13 @@ export class Game {
       const s = (st ? n : l) * 0.6 + g * 1.7 + (st && n < 0.5 ? -0.6 : 0) + (o.d.weapon ? -0.35 : 0) + (o.d.big ? 0.35 : 0); if ((!best || s < best.s) && open(H, p, p) && open(J, H, p, 0)) best = { s, kind: 'obj', ref: o, p };
     };
     const offer = (kind, ref, p, max, bias, x = {}) => { const l = p.distanceTo(C); if (l > max) return; const q = p.clone().sub(S), g = Math.acos(clamp(q.dot(at) / (q.length() || 1), -1, 1)), flat = Math.hypot(p.x - me.x, p.z - me.pz); if (g > (flat < 0.6 ? 1.2 : 0.75)) return; const s = l * 0.6 + g * 1.7 + bias; if ((!best || s < best.s) && see(p, ref)) best = { s, kind, ref, p, ...x }; };
-    for (const o of this.objs.values()) if (!o.held && !o.d.scrap && Math.abs(o.pos.x - me.x) < 2.2 && Math.abs(o.pos.z - me.pz) < 2.2) pick(o);
+    for (const o of this.objs.values()) if (!o.held && !o.d.scrap && !(items && o.d.big) && Math.abs(o.pos.x - me.x) < 2.2 && Math.abs(o.pos.z - me.pz) < 2.2) pick(o);
+    if (items) return best;
     for (const g of this.world.gates) if (g.planks && Math.abs(g.x - me.x) < 2 && Math.abs(g.z - me.pz) < 2) for (let q = 0; q < 4; q++) if (g.planks >> q & 1) { const b = boardBox(g, q), p = V(b[0], b[1], b[2]); if (g.ax) p.z = clamp(S.z + at.z * 0.7, b[2] - b[5], b[2] + b[5]); else p.x = clamp(S.x + at.x * 0.7, b[0] - b[3], b[0] + b[3]); offer('gate', g, p, 1.2, 0.1, { q }); }
     for (const d of this.doors) if (d.pos.distanceTo(C) < 2) { const l = C.clone().sub(d.pos).applyQuaternion(d.quat.clone().invert()), h = d.half, e = h[0] > h[2] ? 0 : 2, far = d.ax ? d.dir * d.w * 0.4 : d.dir * d.w * 0.4; l.set(e === 0 ? far : clamp(l.x, -h[0], h[0]), 0.02, e === 2 ? far : clamp(l.z, -h[2], h[2])); offer('door', d, l.clone().applyQuaternion(d.quat).add(d.pos), 1.25, 0.15, { l: l.toArray() }); }
     for (const z of this.chars()) if (z !== me && z.alive && Math.hypot(z.x - me.x, z.pz - me.pz) < 1.5) { const h = z.ch.near(S.clone().addScaledVector(at, 0.75)); if (h) offer('char', z, z.ch.world(h.part, h.lp), 1.05, -0.3, { part: h.part, l: h.lp }); }
-    if (!best) { const A = me.ch.world(2 + i, [0, 0, 0]), h = this.world.ray(A.x, A.y, A.z, at.x, at.y, at.z, 0.72, true); if (h && !h.glass && !h.floor) best = { kind: 'wall', p: A.addScaledVector(at, h.t - 0.05) }; }
+    // a surface: where the arm points, or else straight ahead
+    if (!best) for (const q of any ? [at, fwd(me.face)] : [at]) { const A = me.ch.world(2 + i, [0, 0, 0]), h = this.world.ray(A.x, A.y, A.z, q.x, q.y, q.z, any ? 0.8 : 0.72, true); if (h && !h.glass && (any || !h.floor)) { best = { kind: 'wall', p: A.addScaledVector(q, h.t - 0.05) }; break; } }
     return best;
   }
   take(me, i, h) {
@@ -543,9 +547,14 @@ export class Game {
     else if (h.kind === 'door') this.act('grip', { h: i, t: 'd', id: h.ref.key, l: L(h.l) }); else if (h.kind === 'char') this.act('grip', { h: i, t: 'c', id: h.ref.key, part: h.part, l: L(h.l) }); else if (h.kind === 'gate') this.act('grip', { h: i, t: 'b', id: h.ref.id, part: h.q, l: L(h.p.toArray()) }); else this.act('grip', { h: i, t: 'w', id: 0, l: L(h.p.toArray()) });
   }
   // The Grab button: fill free hands with whatever is in front, or let go when there is nothing.
-  grabAny(me) {
-    const free = [1, 0].filter(i => !this.heldBy(me.key, i) && !this.grip(me.key, i)); let got = false; for (const i of free) { const h = this.reach(me, i); if (!h || got && !(h.kind === 'obj' && h.ref.d.big || h.kind === 'char' || h.kind === 'gate')) continue; if (h.kind === 'wall' && free.length < 2) continue; this.take(me, i, h); got = true; }
-    if (!got) for (const i of [0, 1]) if (this.grip(me.key, i)) this.act('let', { h: i });
+  // The Grab button. A hand that is in use, on its stick or on the ring, grabs whatever it is at, and both do if both are; for
+  // as long as the button is held it keeps trying. With neither in use, whichever hand is free takes what is in front.
+  grabAny(me, first) {
+    const open = i => !this.heldBy(me.key, i) && !this.grip(me.key, i), used = [0, 1].filter(i => (input.arm[i] || input.use[i]) && !this.heldBy(me.key, i)); let got = false;
+    if (first) me.letGo = false; else if (me.letGo) return;
+    for (const i of used) if (open(i) && (first || me.arms[i].reach <= 0)) { const h = this.reach(me, i, false, true); if (h) { this.take(me, i, h); got = true; } } if (got || !first && used.length) return;
+    if (!used.length) { if (!first) return; const free = [1, 0].filter(open); for (const i of free) { const h = this.reach(me, i); if (!h || got && !(h.kind === 'obj' && h.ref.d.big || h.kind === 'char' || h.kind === 'gate')) continue; if (h.kind === 'wall' && free.length < 2) continue; this.take(me, i, h); got = true; } }
+    if (!got) for (const i of used.length ? used : [0, 1]) if (this.grip(me.key, i)) { this.act('let', { h: i }); me.letGo = true; }
   }
   hand(me, i, dt) {
     const a = me.arms[i], raw = input.use[i], o = this.heldBy(me.key, i), g = this.grip(me.key, i); let edge = raw && !a.was, use = raw; a.was = raw; if (!raw) a.lock = false; a.hover = null;
@@ -566,7 +575,7 @@ export class Game {
     } else if (o && HEAL[o.kind]) { if (edge) { a.lock = true; a.reach = 0.3; a.target = me.ch.world(1, [0, 0.1, -0.2]); this.act('heal', { o: o.id }); } }
     else if (o) { if (edge) this.toss(me, i, o, 9); }
     else {
-      const h = a.hover = this.reach(me, i); if (h && (input.let[i] || edge && h.kind !== 'wall')) this.take(me, i, h);
+      const h = a.hover = this.reach(me, i), n = edge && !input.let[i] ? this.reach(me, i, true) : h; if (n && (input.let[i] || edge)) this.take(me, i, n); // the ring only picks things up
       else if (use && !a.lock && !a.sw && a.cool <= 0) { a.sw = { t: 0, T: FIST.time, fist: true }; a.cool = 0.4; a.hit.clear(); a.wall = false; play('swing', me.x, me.pz, 0.6); }
     }
     a.held = use; if (g) this.heave(me, i, g, dt); else this.strike(me, i, o ? MELEE[o.kind] || BLUNT[o.kind] : FIST, o, dt);
@@ -613,8 +622,10 @@ export class Game {
       if (c) {
         const th = Math.max(0.05, ch.t1 - ch.t), pow = Math.sqrt(b.E / b.E0); b.last = c;
         if (b.auth) {
-          const L = v => v.map(r3), hr = b.G.hole * (0.8 + 0.4 * b.R()), dmg = b.G.dmg * pow * (ch.part === 0 ? 2.3 : ch.part === 1 ? 1 : 0.6) * (c.z && b.o[0] === 'z' ? 0.2 : 1), mk = c.z ? [[ch.part, MK.BULLET, ...L(ch.lp), r3(hr * 0.8), 0, 0, 0]] : [[ch.part, MK.HOLE, ...L(ch.lp), r3(hr), ...L(ch.ld)]];
-          const loss = 1500 * th * (600 / b.v) ** 0.8; if (c.z && b.E > loss) mk.push([ch.part, MK.BULLET, ...L(ch.lp1), r3(hr * 1.1), 0, 0, 0]); if (b.R() < 0.5) mk.push([ch.part, MK.BLOOD, ...L(ch.lp), r3(0.055 + b.R() * 0.06), 0, 0, 0]);
+          const L = v => v.map(r3), hr = b.G.wound * (0.8 + 0.4 * b.R()), dmg = b.G.dmg * pow * (ch.part === 0 ? 2.3 : ch.part === 1 ? 1 : 0.6) * (c.z && b.o[0] === 'z' ? 0.2 : 1), mk = [];
+          // It takes flesh away where it goes in, more of it where it comes out, and now and then a whole chunk there.
+          const out = b.E > 1500 * th * (600 / b.v) ** 0.8, big = Math.random() < b.G.burst[0] * pow ? b.G.burst[1] * rand(0.85, 1.1) : 0, W_ = (l, r) => mk.push([ch.part, MK.HOLE, ...L(l), r3(Math.min(r, WIDEST[ch.part > 1 ? 2 : ch.part])), 0, 0, 0]);
+          W_(ch.lp, out ? hr : Math.max(hr, big)); if (out) W_(ch.lp1, Math.max(hr * 1.2, big)); if (b.R() < 0.5) mk.push([ch.part, MK.BLOOD, ...L(ch.lp), r3(0.055 + b.R() * 0.06), 0, 0, 0]);
           this.act('hit', { k: c.key, m: mk, d: dmg, i: push(mom * 6), pt: ch.part });
         }
         if (lose(1500, th)) return false; continue;
@@ -646,7 +657,7 @@ export class Game {
   // ---- axes, bats, fists and feet: whatever the moving limb actually passes through gets hit
   wound(me, e, h, w, vel, dir, force, o, sp = 0) {
     const e4 = e.ch.inv[h.part].elements, v = vel.clone().add(V(rand(-2, 2), 0, rand(-2, 2))), tl = V(e4[0] * v.x + e4[4] * v.y + e4[8] * v.z, e4[1] * v.x + e4[5] * v.y + e4[9] * v.z, e4[2] * v.x + e4[6] * v.y + e4[10] * v.z).normalize().toArray().map(r3), L = h.lp.map(r3), cut = w.kind === 3;
-    const m = [[h.part, w.kind, ...L, r3(w.r * rand(0.85, 1.2)), ...tl]]; if (cut && !e.z) m.unshift([h.part, MK.BITE, ...L, r3(rand(0.04, 0.06)), 0, 0, 0]); if (cut || Math.random() < (o ? 0.5 : 0.2)) m.push([h.part, MK.BLOOD, ...L, r3(rand(0.06, 0.12)), 0, 0, 0]);
+    const m = [[h.part, w.kind, ...L, r3(w.r * rand(0.85, 1.2)), ...tl]]; if (cut) m.unshift([h.part, MK.BITE, ...L, r3(rand(0.04, 0.06)), 0, 0, 0]); if (cut || Math.random() < (o ? 0.5 : 0.2)) m.push([h.part, MK.BLOOD, ...L, r3(rand(0.06, 0.12)), 0, 0, 0]);
     const kn = o ? clamp(BLOW.base + o.d.mass * sp * BLOW.k * (o.d.mat === M.METAL ? BLOW.metal : 1), 0, BLOW.most) : undefined, f = kn ?? (w === KICK ? 38 : 13) * force; this.act('hit', { k: e.key, m, d: w.dmg * force * (h.part === 0 ? 1.9 : 1), i: [r2(dir.x * f), r2(dir.y * f + 2), r2(dir.z * f)], pt: h.part, kn: kn && r2(kn), fx: cut || o && Math.random() < 0.5 ? undefined : 'dull' });
   }
   // How fast something goes into a body at the spot h, at most, over the last moment.
@@ -937,7 +948,7 @@ export class Game {
   }
   draw(dt) {
     const g = this.gfx, cam = g.cam; cam.updateMatrixWorld(); g.look(cam, this.viewed?.ch.c || this.me.ch.c); const sh = [], box = (x, y, z, r) => [x - r, Math.max(0, y - r), z - r, x + r, y + r, z + r], seen = (p, r, b = box(p.x, p.y, p.z, r)) => g.sees(b) || g.casts(b);
-    const hot = new Set(), hz = new Set(); let gl = -1, gq = -1; if (this.playing && this.me.alive) for (const a of this.me.arms) { const h = a.hover; if (h?.kind === 'obj') hot.add(h.ref.id); if (h?.kind === 'door') hot.add(h.ref.key); if (h?.kind === 'gate') { gl = h.ref.id; gq = h.q ?? -1; } if (h?.kind === 'char') hz.add(h.ref); }
+    const hot = new Set(), hz = new Set(); let gl = -1, gq = -1; if (this.playing && this.me.alive) for (const a of this.me.arms) { const h = a.hover; if (h?.kind === 'obj' && h.ref.kind !== 'chair') hot.add(h.ref.id); if (h?.kind === 'door') hot.add(h.ref.key); if (h?.kind === 'gate') { gl = h.ref.id; gq = h.q ?? -1; } if (h?.kind === 'char') hz.add(h.ref); }
     g.beginItems(); for (const o of this.objs.values()) if (seen(t0.setFromMatrixPosition(o.mat), o.d.rad + 0.3) && t0.distanceToSquared(cam.position) < 4900) g.item(o.kind, o.mat, hot.has(o.id));
     const mm = new T.Matrix4(), part = (m, x, y, z, a, b, c, col, glow) => g.slab(mm.makeScale(a, b, c).setPosition(x, y, z).premultiply(m), col, glow), solid = new T.Matrix4(), q = new T.Quaternion(), e = new T.Euler();
     for (const d of this.doors) if (seen(d.vp || d.pos, 1.5)) {
