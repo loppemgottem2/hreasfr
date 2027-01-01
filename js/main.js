@@ -9,8 +9,10 @@ const $ = id => document.getElementById(id), KEY = 'irredeemable-look-2';
 let look, busy = false;
 try { look = JSON.parse(localStorage.getItem(KEY)); } catch { /* private window */ }
 if (look?.shirt !== undefined && !look.n) look.tail = 1; // 3.9.4 let shirts hang out that used to end at the waist
-look = look ? cleanLook(look) : randomLook();
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ ...look, fit: look.shirt, n: 2 })); } catch { /* private window */ } };
+// Every hair that can be coloured remembers its own colour. The scientist's is white to begin with.
+const dyes = { 1: 9, 3: 0, 4: 0, ...look?.dyes }; if (look?.hair === 1 && !look.dyes) look.dye = dyes[1];
+look = look ? cleanLook(look) : randomLook(); dyes[look.hair] = look.dye;
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ ...look, fit: look.shirt, n: 2, dyes })); } catch { /* private window */ } };
 
 let game; await R.init();
 try { game = new Game($('view')); } catch (e) { console.error(e); $('nogl').hidden = false; $('loading').remove(); throw e; }
@@ -19,11 +21,11 @@ initInput($('view'));
 const css = h => '#' + h.toString(16).padStart(6, '0');
 function wardrobe() {
   $('opts').replaceChildren(...LOOK_KEYS.map(k => {
-    const f = document.createElement('fieldset'), l = document.createElement('legend'), o = LOOK[k]; l.textContent = o.label; f.append(l); f.hidden = !!o.when && !o.when(look); f.show = () => { f.hidden = !!o.when && !o.when(look); };
+    const f = document.createElement('fieldset'), l = document.createElement('legend'), o = LOOK[k]; l.textContent = o.label; f.append(l); f.hidden = !!o.when && !o.when(look); f.show = () => { f.hidden = !!o.when && !o.when(look); f.querySelectorAll('button').forEach((q, j) => q.setAttribute('aria-pressed', j === look[k])); };
     (o.names || o.colors).forEach((v, i) => {
       const b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-pressed', look[k] === i);
       if (o.colors) { b.className = 'dye'; b.style.background = css(v); b.setAttribute('aria-label', `${o.label} ${i + 1}`); } else b.textContent = v;
-      b.onclick = () => { look[k] = i; game.setLook(look); save(); f.querySelectorAll('button').forEach((q, j) => q.setAttribute('aria-pressed', j === i)); for (const q of $('opts').children) q.show(); }; f.append(b);
+      b.onclick = () => { look[k] = i; if (k === 'hair') look.dye = dyes[i] ?? look.dye; dyes[look.hair] = look.dye; game.setLook(look); save(); for (const q of $('opts').children) q.show(); }; f.append(b);
     });
     return f;
   }));
@@ -38,7 +40,7 @@ async function start(online) {
 function leave() { game.run = (game.run || 0) + 1; document.exitPointerLock?.(); document.body.classList.remove('playing', 'dead'); $('win').hidden = true; $('fade').classList.remove('on'); game.turn = 0; game.menu(); }
 
 $('play').onclick = () => start(true); $('solo').onclick = () => start(false); $('leave').onclick = leave;
-$('dice').onclick = () => { look = randomLook(); game.setLook(look); save(); wardrobe(); };
+$('dice').onclick = () => { look = randomLook(); dyes[look.hair] = look.dye; game.setLook(look); save(); wardrobe(); };
 $('how').onclick = () => $('help').showModal(); $('helpClose').onclick = () => $('help').close();
 addEventListener('pagehide', () => game.net.close());
 addEventListener('resize', () => game.gfx.resize());

@@ -27,9 +27,9 @@ function turned(add, n, rings, bend = p => p) {
 const ease = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
 // All but the afro lie close to the head.
 const HAIR = {
-  // White and slept on: thick locks tossed every which way.
-  1(add, R, _, hat) {
-    const W = 0xf4f3ee, J = Array.from({ length: 300 }, () => R.range(-1, 1)); cap(add, 24, 8, GROWS, (az, k) => (k > 0.9 ? 0.007 : 0.014 + 0.005 * J[(Math.round(az / TAU * 24) * 7 + Math.round(k * 8) * 3) % 300]), p => p, (p, i, j) => shade(W, 0.9 + 0.05 * ((i * 2 + j) % 3)));
+  // Slept on, white to begin with: thick locks tossed every which way.
+  1(add, R, W, hat) {
+    const J = Array.from({ length: 300 }, () => R.range(-1, 1)); cap(add, 24, 8, GROWS, (az, k) => (k > 0.9 ? 0.007 : 0.014 + 0.005 * J[(Math.round(az / TAU * 24) * 7 + Math.round(k * 8) * 3) % 300]), p => p, (p, i, j) => shade(W, 0.9 + 0.05 * ((i * 2 + j) % 3)));
     const lock = (az, k, l, w, turn, rise) => {
       const d = way(az, GROWS(az) * k), b = out(d, skull(d) + 0.002); if (hat(b, d)) return;
       // it starts out along the scalp in the direction turn, lifts off and curls over sideways
@@ -39,19 +39,14 @@ const HAIR = {
     };
     for (const [n, k, l, rise] of [[3, 0.14, 0.12, 0.62], [7, 0.4, 0.115, 0.55], [10, 0.68, 0.1, 0.45], [9, 0.9, 0.085, 0.38]]) for (let i = 0; i < n; i++) lock((i + R.range(-0.3, 0.3)) / n * TAU + k * 5, k + R.range(-0.05, 0.05), l * R.range(0.75, 1.2), R.range(0.024, 0.032), R.range(0, TAU), rise * R.range(0.7, 1.25));
   },
-  // Blond, swept out over the forehead and back, the sides combed straight back, longer down the neck.
+  // Yellow blond, blown up at the front, combed over and slicked back. Only the sides are short.
   2(add) {
-    const grows = line([[0, 46], [35, 50], [56, 70], [70, 90], [92, 92], [112, 108], [140, 129], [180, 138]]), Y = 0xeccb72, low = y => (y > 0.16 ? 0.16 + (y - 0.16) * 0.55 : y), slim = d => ease(0.3, 0.68, Math.abs(d[0])) * (1 - ease(0.42, 0.74, d[1]));
-    const thick = (az, k, d) => { const f = Math.max(0, Math.cos(az)), s = Math.abs(Math.sin(az)); return lerp(0.03 - 0.012 * Math.max(0, -Math.cos(az)) * k + 0.02 * f * k ** 0.7 * (k > 0.9 ? 0.75 : 1) + 0.014 * (1 - k) - 0.008 * s * k - (k > 0.9 ? 0.008 : 0), 0.007, slim(d)); };
-    const comb = (p, az, k) => { if (k > 1) return p; const f = Math.max(0, Math.cos(az)) ** 1.5 * k, wide = 1 - slim(out(p, 1 / len(p))); return [p[0] * (1 + 0.03 * k * wide) + 0.022 * f, low(p[1] + 0.006 * f + 0.006 * Math.sin(p[0] * 30 + 1) * wide), p[2] - 0.036 * f + 0.01 * Math.max(0, -Math.cos(az)) * k * wide + 0.024 * ease(0.72, 1, k) * Math.max(0, -Math.cos(az))]; };
-    cap(add, 30, 9, grows, thick, comb, (p, i, j) => shade(Y, 0.94 + 0.05 * (i % 2)));
+    const grows = line([[0, 46], [35, 50], [56, 70], [70, 90], [92, 92], [112, 106], [140, 122], [180, 127]]), Y = 0xe9c04e, slim = d => ease(0.3, 0.68, Math.abs(d[0])) * (1 - ease(0.42, 0.74, d[1]));
+    const thick = (az, k, d) => { const f = Math.max(0, Math.cos(az)), s = Math.abs(Math.sin(az)); return lerp(0.03 + 0.034 * f * k ** 0.7 * (k > 0.9 ? 0.75 : 1) + 0.014 * (1 - k) - 0.008 * s * k - (k > 0.9 ? 0.008 : 0), 0.007, slim(d)); };
+    const comb = (p, az, k) => { if (k > 1) return p; const f = Math.max(0, Math.cos(az)) ** 1.5 * k, wide = 1 - slim(out(p, 1 / len(p))); return [p[0] * (1 + 0.03 * k * wide) + 0.022 * f, p[1] + 0.012 * f + 0.006 * Math.sin(p[0] * 30 + 1) * wide, p[2] - 0.03 * f + 0.02 * Math.max(0, -Math.cos(az)) * k * wide]; };
+    cap(add, 30, 9, grows, thick, comb, (p, i, j) => shade(Y, 0.86 + 0.17 * (Math.sin((p[0] - p[2] * 0.3) * 120) > 0 ? 1 : 0) + 0.04 * (j % 2)));
     // the sweep: long locks from the front over to the side and back
-    for (let i = 0; i < 7; i++) { const x = -0.085 + i * 0.027, at = (k, e) => { const q = [x + 0.035 * k + e, 1, lerp(-0.9, 0.95, k) * 0.13], l = Math.min(0.86, len([q[0] / 0.16, 0, q[2] / 0.16])), d = [q[0], Math.sqrt(1 - l * l) * 0.16, q[2]], h = len(d), u = d.map(v => v / h), o = out(u, skull(u) + lerp(0.05 - 0.004 * (1 - k), 0.03, slim(u)) + (e ? -0.012 : 0.006)); return [o[0], low(o[1]), o[2] - 0.03 * (1 - k) ** 2]; }; for (let s = 0; s < 6; s++) { const a = s / 6, b = (s + 1) / 6, c = shade(Y, i % 2 ? 1.02 : 0.93), c2 = shade(Y, 0.86); add(at(a, 0), at(b, 0), at(b, 0.02), c); add(at(a, 0), at(b, 0.02), at(a, 0.02), c); add(at(a, 0), at(b, 0), at(b, -0.02), c2); add(at(a, 0), at(b, -0.02), at(a, -0.02), c2); } }
-    // the sides: flat locks from the temple back over where an ear would be and down the neck, darker low down
-    for (const m of [-1, 1]) for (let i = 0; i < 7; i++) {
-      const u = i / 6, at = (t, e) => { const a = lerp(lerp(44, 76, u), 177 - 3 * (i % 2), t), ph = Math.min(lerp(lerp(56, 84, u), lerp(84, 134, u), t ** 1.2) + e * 6.5 * (1 - 0.5 * t ** 3), grows(a * D) / D + 1), z = a * m * D, d = way(z, ph * D), k = Math.min(1, ph * D / grows(z)); return comb(out(d, skull(d) + thick(z, k, d) + (e ? -0.001 : 0.0055)), z, k); };
-      for (let q = 0; q < 7; q++) { const a = q / 7, b = (q + 1) / 7, k = [0.98, 1.04, 0.93, 1.03, 0.76, 0.99, 0.8][i]; for (const e of [-1, 1]) { const c = shade(Y, k * (e < 0 ? 1.02 : 0.95)), A = at(a, 0), B = at(b, 0), C = at(b, e), G = at(a, e); if (e * m > 0) { add(A, C, B, c); add(A, G, C, c); } else { add(A, B, C, c); add(A, C, G, c); } } }
-    }
+    for (let i = 0; i < 7; i++) { const x = -0.085 + i * 0.027, at = (k, e) => { const q = [x + 0.035 * k + e, 1, lerp(-0.9, 0.95, k) * 0.13], l = Math.min(0.86, len([q[0] / 0.16, 0, q[2] / 0.16])), d = [q[0], Math.sqrt(1 - l * l) * 0.16, q[2]], h = len(d), u = d.map(v => v / h); return out(u, skull(u) + lerp(0.052 + 0.02 * (1 - k), 0.03, slim(u)) + (e ? -0.012 : 0.006)); }; for (let s = 0; s < 6; s++) { const a = s / 6, b = (s + 1) / 6, c = shade(Y, i % 2 ? 1.02 : 0.93), c2 = shade(Y, 0.86); add(at(a, 0), at(b, 0), at(b, 0.02), c); add(at(a, 0), at(b, 0.02), at(a, 0.02), c); add(at(a, 0), at(b, 0), at(b, -0.02), c2); add(at(a, 0), at(b, -0.02), at(a, -0.02), c2); } }
   },
   // Short hair, close to the head, with a side parting.
   3(add, R, c) {
@@ -67,7 +62,7 @@ const HAIR = {
     cap(add, 30, 15, grows, (az, k, d) => (ball(d) - skull(d)) * (1 - 0.8 * ease(0.86, 1.02, k)) + 0.005 * J[(Math.round(az / TAU * 30) * 13 + Math.round(k * 15) * 31) % 500] * (k < 0.99 ? 1 : 0), p => p, (p, i, j) => shade(c, 0.9 + 0.13 * J[(i * 11 + j * 29) % 500]));
   },
 };
-const TOP = [0.004, 0.019, 0.032, 0.016, 0.144]; // how high the hair stands on the crown
+const TOP = [0.004, 0.019, 0.05, 0.016, 0.144]; // how high the hair stands on the crown
 
 const UP = 0.034, lift = l => l.map(([r, y, c]) => [r, y + UP, c]);
 const HATS = {
@@ -98,7 +93,7 @@ const BRIM = [0, 0.096, 0.096]; // where a hat that covers the top of the head b
 const made = new Map();
 // The model for this hair, hair colour and hat. Hair under a hat is pressed flat.
 export function headgear(hair, color, hat) {
-  const key = `${hair},${hair > 2 ? color : 0},${hat}`; if (made.has(key)) return made.get(key);
+  const key = `${hair},${hair === 1 || hair > 2 ? color : 0},${hat}`; if (made.has(key)) return made.get(key);
   const P = [], N = [], C = [], add = (a, b, c, col) => {
     const u = b.map((v, i) => v - a[i]), w = c.map((v, i) => v - a[i]), n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]], l = len(n); if (l < 1e-9) return; const s = (n[0] * (a[0] + b[0] + c[0]) + n[1] * (a[1] + b[1] + c[1]) + n[2] * (a[2] + b[2] + c[2]) < 0 ? -1 : 1) / l;
     for (const p of [a, b, c]) { const o = add.soft / len(p), f = (1 - add.soft) * s; P.push(p[0], p[1] + MID, p[2]); N.push(n[0] * f + p[0] * o, n[1] * f + p[1] * o, n[2] * f + p[2] * o); C.push(...col); }
