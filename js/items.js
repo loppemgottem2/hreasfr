@@ -14,15 +14,15 @@ export const GUNS = {
 // Melee: kind is the mark it leaves (3 cut, 4 bruise), gate is the damage it does to boards (45 breaks
 // one) and doors (75): an axe chops through in no time, a crowbar soon, a hammer slowly, a gun butt hardly ever.
 export const MELEE = {
-  axe: { dmg: 48, kind: 3, r: 0.12, time: 0.52, tip: 0.5, metal: true, gate: 45 },
-  machete: { dmg: 38, kind: 3, r: 0.13, time: 0.38, tip: 0.5, metal: true, gate: 11 },
-  bat: { dmg: 26, kind: 4, r: 0.11, time: 0.42, tip: 0.55, gate: 7 },
+  axe: { dmg: 56, kind: 3, r: 0.12, time: 0.52, tip: 0.5, metal: true, gate: 45 },
+  machete: { dmg: 45, kind: 3, r: 0.13, time: 0.38, tip: 0.5, metal: true, gate: 11 },
+  bat: { dmg: 31, kind: 4, r: 0.11, time: 0.42, tip: 0.55, gate: 7 },
   crowbar: { dmg: 30, kind: 4, r: 0.085, time: 0.44, tip: 0.46, metal: true, gate: 22 },
   hammer: { dmg: 28, kind: 4, r: 0.065, time: 0.34, tip: 0.26, metal: true, gate: 9 },
   wrench: { dmg: 27, kind: 4, r: 0.07, time: 0.36, tip: 0.3, metal: true, gate: 6 },
   pan: { dmg: 24, kind: 4, r: 0.12, time: 0.4, tip: 0.34, metal: true, gate: 4 },
   pipe: { dmg: 29, kind: 4, r: 0.09, time: 0.44, tip: 0.5, metal: true, gate: 9 },
-  shovel: { dmg: 34, kind: 3, r: 0.12, time: 0.56, tip: 0.75, metal: true, gate: 14 },
+  shovel: { dmg: 40, kind: 3, r: 0.12, time: 0.56, tip: 0.75, metal: true, gate: 14 },
   plank: { dmg: 14, kind: 4, r: 0.12, time: 0.64, tip: 0.7, gate: 3 },
 };
 // Swung in the hand, anything hard hurts: a gun butt or barrel, a tin, a bottle, a box. dmg as for melee; where it hits from
