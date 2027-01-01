@@ -326,7 +326,7 @@ function wearShirt({ on, both }, { R, under, fit, over, wrinkles, hem, edge, T_,
     flaps(0.735, D, css(mix(topC, -0.12)));
   }
   if (fit === COAT) {
-    lapels(1.0, css(mix(topC, -0.16)), DD, W); on(0, c => { poly(c, [[-0.06, 1.34], [0.06, 1.34], [0.05, 1.255], [-0.05, 1.255]], '#dcd8cc'); line(c, 0.004, '#c3beb0', -0.055, 1.262, 0.055, 1.262); for (const s of [-1, 1]) for (const y of [0.96, 0.87, 0.78]) { dot(c, s * 0.048, y, 0.0135, DD); dot(c, s * 0.048 + 0.003, y + 0.003, 0.0045, Lt); } line(c, 0.006, DD, 0.082, 1.0, 0.082, hem); });
+    lapels(1.0, css(mix(topC, -0.16)), DD, W); on(0, c => { for (const s of [-1, 1]) for (const y of [0.96, 0.87, 0.78]) { dot(c, s * 0.048, y, 0.0135, DD); dot(c, s * 0.048 + 0.003, y + 0.003, 0.0045, Lt); } line(c, 0.006, DD, 0.082, 1.0, 0.082, hem); });
     flaps(0.69, DD, css(mix(topC, -0.16))); on(1, c => { line(c, 0.006, D, 0, 1.28, 0, 0.72); line(c, 0.007, DD, 0, 0.72, 0, hem); poly(c, [[-0.1, 0.775], [0.1, 0.775], [0.1, 0.815], [-0.1, 0.815]], css(mix(topC, -0.16))); for (const s of [-1, 1]) dot(c, s * 0.085, 0.795, 0.0105, DD); poly(c, [[-0.1, 1.24], [0.1, 1.24], [0.09, 1.34], [-0.09, 1.34]], css(mix(topC, -0.16))); });
     both(c => { sleeve(c, ARM_END - 0.075, ARM_END - 0.068, DD); });
   }
