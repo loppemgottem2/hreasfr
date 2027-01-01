@@ -19,11 +19,11 @@ initInput($('view'));
 const css = h => '#' + h.toString(16).padStart(6, '0');
 function wardrobe() {
   $('opts').replaceChildren(...LOOK_KEYS.map(k => {
-    const f = document.createElement('fieldset'), l = document.createElement('legend'), o = LOOK[k]; l.textContent = o.label; f.append(l);
+    const f = document.createElement('fieldset'), l = document.createElement('legend'), o = LOOK[k]; l.textContent = o.label; f.append(l); f.hidden = !!o.when && !o.when(look); f.show = () => { f.hidden = !!o.when && !o.when(look); };
     (o.names || o.colors).forEach((v, i) => {
       const b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-pressed', look[k] === i);
       if (o.colors) { b.className = 'dye'; b.style.background = css(v); b.setAttribute('aria-label', `${o.label} ${i + 1}`); } else b.textContent = v;
-      b.onclick = () => { look[k] = i; game.setLook(look); save(); f.querySelectorAll('button').forEach((q, j) => q.setAttribute('aria-pressed', j === i)); }; f.append(b);
+      b.onclick = () => { look[k] = i; game.setLook(look); save(); f.querySelectorAll('button').forEach((q, j) => q.setAttribute('aria-pressed', j === i)); for (const q of $('opts').children) q.show(); }; f.append(b);
     });
     return f;
   }));

@@ -1,5 +1,6 @@
 [
-  {"v":"3.9.5","name":"Clothes look like the originals again","date":"2027-01-01","path":""},
+  {"v":"3.9.6","name":"Hair and hats","date":"2027-01-01","path":""},
+  {"v":"3.9.5","name":"Clothes look like the originals again","date":"2027-01-01","path":"versions/3.9.5/"},
   {"v":"3.9.4","name":"Shirts, pants and shoes, and a quick change of host","date":"2027-01-01","path":"versions/3.9.4/"},
   {"v":"3.9.3","name":"Easier grabbing, and crawlers that always crawl","date":"2026-12-31","path":"versions/3.9.3/"},
   {"v":"3.9.2","name":"Zombies wander about, no more flickering frames","date":"2026-12-31","path":"versions/3.9.2/"},

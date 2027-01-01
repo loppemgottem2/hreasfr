@@ -3,6 +3,7 @@
 // Clothes and wounds live in the "bind pose", a paper-doll view of the body, so nothing slides about.
 import { T, U, LIT } from './gfx.js';
 import { rng, clamp } from './util.js';
+import { headgear } from './hair.js';
 import { REST, SH, HIP, LEG, HAND, HAND_R, HEAD_R, HEAD_Y, BODY_Y } from './doll.js';
 
 export const MK = { HOLE: 0, BITE: 1, BULLET: 2, SLASH: 3, BRUISE: 4, BLOOD: 5, SKULL: 6, CLAW: 7 };
@@ -118,6 +119,19 @@ void main(){
   gl_FragColor = vec4(fogged(c, vW), 1.);
 }`;
 
+// Hair and hat: flat coloured triangles on the head. What takes a piece out of the head takes it out of them too.
+const TOPV = `attribute vec3 tint; uniform mat4 uB[7]; varying vec3 vL, vW, vN, vC; void main(){ vL = position; vC = tint; vec4 w = uB[0] * vec4(position, 1.); vW = w.xyz; vN = normalize(mat3(uB[0]) * normal); gl_Position = projectionMatrix * viewMatrix * w; }`;
+const TOPF = LIT + `
+#define NM ${MAXM}
+uniform vec4 uMA[NM], uMB[NM]; uniform int uN; uniform float uHide, uGlow; varying vec3 vL, vW, vN, vC;
+void main(){
+  if (uHide > .5) discard;
+  for (int i = 0; i < NM; i++) { if (i >= uN) break; vec4 a = uMA[i], b = uMB[i]; float mp = floor(b.w / 16.), k = b.w - mp * 16.; if (mp > .5) continue; vec3 d = vL - a.xyz;
+    if (k < .5) { if (length(d - dot(d, b.xyz) * b.xyz) < a.w) discard; } else if (k < 1.5 || k > 5.5 && k < 6.5) { if (length(d) < a.w * 1.1) discard; } }
+  vec3 n = normalize(vN); if (dot(n, cameraPosition - vW) < 0.) n = -n;
+  gl_FragColor = vec4(fogged(shade(vC, vW, n, 0.) + vC * uGlow, vW), 1.);
+}`;
+
 const NECK_Y = HEAD_Y - 0.18, qn = new T.Quaternion(), m4 = new T.Matrix4(), va = V(0, 0, 0), vb = V(0, 0, 0), vc = V(0, 0, 0), S1 = V(1, 1, 1);
 export class Char {
   constructor(tex, scene, layered, gfx) {
@@ -128,7 +142,17 @@ export class Char {
     this.mesh = new T.Mesh(layered ? GEO.full : GEO.skin, new T.ShaderMaterial({ uniforms: this.u, vertexShader: VERT, fragmentShader: FRAG, side: layered ? T.DoubleSide : T.FrontSide }));
     this.mesh.frustumCulled = false; scene.add(this.mesh); this.gfx = gfx; gfx?.caster(this.mesh, gfx.depthMat(VERT, { uB: this.u.uB }));
   }
-  dispose() { this.gfx?.uncast(this.mesh); this.scene.remove(this.mesh); this.gfx ? this.gfx.retire(this.mesh.material) : this.mesh.material.dispose(); }
+  // Puts on the hair and the hat of a look.
+  wear(l) {
+    const g = headgear(l.hair, HAIRDYES[l.dye], l.hat); if (this.top) { this.top.geometry = g; return; }
+    const u = this.u; this.top = new T.Mesh(g, new T.ShaderMaterial({ uniforms: u, vertexShader: TOPV, fragmentShader: TOPF, side: T.DoubleSide })); this.top.frustumCulled = false; this.scene.add(this.top); this.gfx?.caster(this.top, this.gfx.depthMat(TOPV, { uB: u.uB }));
+  }
+  // They are seen, and throw a shadow, whenever the body does.
+  match() { if (this.top) { this.top.visible = this.mesh.visible; this.top.layers.mask = this.mesh.layers.mask; } }
+  dispose() {
+    if (this.top) { this.gfx?.uncast(this.top); this.scene.remove(this.top); this.gfx ? this.gfx.retire(this.top.material) : this.top.material.dispose(); }
+    this.gfx?.uncast(this.mesh); this.scene.remove(this.mesh); this.gfx ? this.gfx.retire(this.mesh.material) : this.mesh.material.dispose();
+  }
   // The box all of it is in, with every limb wherever it points.
   box() { const o = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9]; this.mats.forEach((m, i) => { const e = m.elements, r = (i < 2 ? 0.42 : 0.72) * Math.hypot(e[0], e[1], e[2]); for (let k = 0; k < 3; k++) { o[k] = Math.min(o[k], e[12 + k] - r); o[k + 3] = Math.max(o[k + 3], e[12 + k] + r); } }); o[1] = Math.max(0, o[1]); return o; }
   // mark: [part, kind, x, y, z, radius, ax, ay, az] measured on that part
@@ -183,8 +207,11 @@ const mix = (h, k) => { const f = v => clamp(Math.round(k < 0 ? v * (1 + k) : v 
 export const TONES = [0xf3d2b8, 0xe6b893, 0xcf9a70, 0xb07a50, 0x855535, 0x5a3825];
 export const DYES = [0xf1efe9, 0x2f3338, 0x7d8791, 0x35527a, 0x7fa3c4, 0x4d6b4a, 0x8a3b36, 0xc9a765];
 export const LEGDYES = [0x34445e, 0x2f3135, 0x8a8069, 0x5b6148, 0x6b6e73, 0x5d4636];
+export const HAIRDYES = [0x6b4226, 0x3a2519, 0x1f1b1a, 0xd9b25f, 0xa94f24, 0x8d8f92, 0x3f6fb5, 0xc65a8e];
 export const LOOK = {
   tone: { label: 'Skin', colors: TONES },
+  hair: { label: 'Hairs', names: ['Bald', 'Crazy scientist', 'Presidential', 'Normal', 'Afro'] }, dye: { label: 'Hair colour', colors: HAIRDYES, when: l => l.hair > 2 },
+  hat: { label: 'Hats', names: ['None', 'Black fedora', 'Black top hat', 'White kippah'] },
   shirt: { label: 'Shirts', names: ['T-shirt', 'Dress shirt', 'Suit jacket', 'Hoodie', 'Flannel', 'Field jacket', 'Tank top', 'Work vest'] }, top: { label: 'Shirt colour', colors: DYES }, tail: { label: 'Wear the shirt', names: ['Over the pants', 'Tucked in'] },
   pants: { label: 'Pants', names: ['Shorts', 'Dress pants', 'Suit pants', 'Jeans', 'Belted jeans', 'Cargo pants'] }, legs: { label: 'Pants colour', colors: LEGDYES }, cuff: { label: 'Wear the pants', names: ['Over the shoes', 'Tucked into the shoes'] },
   shoes: { label: 'Shoes', names: ['Sneakers', 'Dress shoes', 'Brown boots'] },
