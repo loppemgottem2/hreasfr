@@ -64,6 +64,7 @@ const HAIR = {
 };
 const TOP = [0.004, 0.019, 0.05, 0.016, 0.144]; // how high the hair stands on the crown
 
+export const GREEN = 0x4d6b4a; // the militant's cap and jacket
 const UP = 0.034, lift = l => l.map(([r, y, c]) => [r, y + UP, c]);
 const HATS = {
   // Pinched crown, a band, a brim that dips at the front.
@@ -87,8 +88,16 @@ const HATS = {
     const W = 0xf7f6f1, H = [0.013, 0.0125, 0.0105, 0.008, 0.0055]; for (let j = 0; j < 4; j++) for (let i = 0; i < n; i++) { const a = i / n * TAU, b = (i + 1) / n * TAU, seam = i % 4 === 0 ? 0.9 : 1, c = shade(W, j === 3 ? 0.87 : seam), A = lay(a, j / 4, H[j]), B = lay(b, j / 4, H[j]), C = lay(b, (j + 1) / 4, H[j + 1]), G = lay(a, (j + 1) / 4, H[j + 1]); if (j) add(A, B, C, c); add(A, C, G, c); if (j === 3) { const u = lay(a, 1.01, -0.006), v = lay(b, 1.01, -0.006); add(G, C, v, shade(W, 0.8)); add(G, v, u, shade(W, 0.8)); } }
     HATS.where = { r, tilt };
   },
+  // A soldier's cap: a low drum a little higher in front, a sewn band, and a short curved peak.
+  4(add) {
+    const G = shade(GREEN, 0.98), G2 = shade(GREEN, 0.9), S = shade(GREEN, 0.6), T_ = shade(GREEN, 1.06), y0 = 0.088, drum = p => [p[0], p[1] + Math.max(0, (p[1] - y0) * 1.4) * (-p[2] * 0.9), p[2] * 1.03];
+    turned(add, 32, [[0.15, y0 - 0.002, S], [0.1535, y0, G2], [0.1545, y0 + 0.03, S], [0.154, y0 + 0.033, G], [0.157, y0 + 0.07, (i, k) => shade(GREEN, i % 8 === 0 ? 0.9 : 1)], [0.155, y0 + 0.106, S], [0.1515, y0 + 0.111, T_], [0.08, y0 + 0.119, T_], [0, y0 + 0.121]], drum);
+    const m = 14, w = 1.14, at = (i, k, h) => { const u = i / m * 2 - 1, a = u * w, f = Math.sqrt(Math.max(0, 1 - Math.abs(u) ** 2.6)) * k; return [Math.sin(a) * (0.151 + 0.006 * f), y0 + 0.006 + h - f * 0.02 - 0.012 * k * u * u, -Math.cos(a) * 0.155 - 0.074 * f]; };
+    for (let i = 0; i < m; i++) for (const [a, b, c] of [[0, 0.82, G], [0.82, 1, G2]]) { for (const [h, q] of [[0.004, c], [-0.003, S]]) { const A = at(i, a, h), B = at(i + 1, a, h), C = at(i + 1, b, h), D_ = at(i, b, h); add(A, B, C, q); add(A, C, D_, q); } if (b === 1) { const A = at(i, 1, 0.004), B = at(i + 1, 1, 0.004), C = at(i + 1, 1, -0.003), D_ = at(i, 1, -0.003); add(A, B, C, S); add(A, C, D_, S); } }
+    for (const s of [-1, 1]) for (const z of [-0.03, 0.03]) { const a = Math.atan2(s, -z * 7), q = (e, f) => drum([Math.sin(a + e) * 0.1585, y0 + 0.075 + f, -Math.cos(a + e) * 0.1585]); add(q(-0.025, 0), q(0.025, 0), q(0, 0.008), S); add(q(-0.025, 0), q(0.025, 0), q(0, -0.008), S); } // air holes
+  },
 };
-const BRIM = [0, 0.096, 0.096]; // where a hat that covers the top of the head begins
+const BRIM = [0, 0.096, 0.096, 0, 0.1]; // where a hat that covers the top of the head begins
 
 const made = new Map();
 // The model for this hair, hair colour and hat. Hair under a hat is pressed flat.
