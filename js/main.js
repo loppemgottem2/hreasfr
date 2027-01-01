@@ -8,8 +8,9 @@ import { unlock } from './audio.js';
 const $ = id => document.getElementById(id), KEY = 'irredeemable-look-2';
 let look, busy = false;
 try { look = JSON.parse(localStorage.getItem(KEY)); } catch { /* private window */ }
+if (look?.shirt !== undefined && !look.n) look.tail = 1; // 3.9.4 let shirts hang out that used to end at the waist
 look = look ? cleanLook(look) : randomLook();
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ ...look, fit: look.shirt })); } catch { /* private window */ } };
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ ...look, fit: look.shirt, n: 2 })); } catch { /* private window */ } };
 
 let game; await R.init();
 try { game = new Game($('view')); } catch (e) { console.error(e); $('nogl').hidden = false; $('loading').remove(); throw e; }
