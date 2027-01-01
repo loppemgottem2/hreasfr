@@ -213,7 +213,7 @@ export const LOOK = {
   tone: { label: 'Skin', colors: TONES },
   hair: { label: 'Hairs', names: ['Bald', 'Crazy scientist', 'Presidential', 'Normal', 'Afro'] }, dye: { label: 'Hair colour', colors: HAIRDYES, when: l => l.hair === 1 || l.hair > 2 },
   hat: { label: 'Hats', names: ['None', 'Black fedora', 'Black top hat', 'White kippah'] },
-  shirt: { label: 'Shirts', names: ['T-shirt', 'Dress shirt', 'Suit jacket', 'Hoodie', 'Flannel', 'Field jacket', 'Tank top', 'Work vest', 'Raincoat', 'Coat', 'Lab coat', 'Camo army jacket'] }, top: { label: 'Shirt colour', colors: DYES, when: l => l.shirt !== CAMO }, tail: { label: 'Wear the shirt', names: ['Over the pants', 'Tucked in'], when: l => !LONG[l.shirt] },
+  shirt: { label: 'Shirts', names: ['T-shirt', 'Dress shirt', 'Suit jacket', 'Hoodie', 'Flannel', 'Field jacket', 'Tank top', 'Work vest', 'Raincoat', 'Coat', 'Lab coat', 'Camo army jacket'] }, top: { label: 'Shirt colour', colors: DYES, when: l => l.shirt !== CAMO }, tail: { label: 'Wear the shirt', names: ['Over the pants', 'Tucked in'] },
   pants: { label: 'Pants', names: ['Shorts', 'Dress pants', 'Suit pants', 'Jeans', 'Belted jeans', 'Cargo pants', 'Camo army pants', 'Sweatpants'] }, legs: { label: 'Pants colour', colors: LEGDYES, when: l => l.pants !== 6 }, cuff: { label: 'Wear the pants', names: ['Over the shoes', 'Tucked into the shoes'] },
   shoes: { label: 'Shoes', names: ['Sneakers', 'Dress shoes', 'Brown boots'] },
 };
@@ -272,7 +272,7 @@ const SOLES = [0x3b3d42, 0x2b2523, 0x4a3a2e], SHAFT = [0.105, 0.1, 0.16];
 function dress(S, R, w, dyeC, legDye, tone) {
   const topC = { [LAB]: 0xf3f4f1, [CAMO]: ARMY }[w.shirt] ?? dyeC, legC = w.pants === 6 ? ARMY : legDye;
   const { on, both } = S, T_ = css(topC), D = css(mix(topC, -0.25)), DD = css(mix(topC, -0.45)), Lt = css(mix(topC, topC > 0xd00000 ? 0.5 : 0.28)), P = css(legC), PD = css(mix(legC, -0.28)), PL = css(mix(legC, 0.18)), skinC = css(tone), W = '#efece4';
-  const fit = w.shirt, shorts = !w.pants, shoe = css(SOLES[w.shoes]), over = w.tail === 0 || !!LONG[w.shirt], hem = LONG[w.shirt] ?? (over ? WAIST - 0.045 : WAIST), wrinkles = [0, 1].map(() => [creases(R, [-0.2, 0.2, 0.2, 0.6], 12), creases(R, [-0.15, 0.8, 0.15, 1.1], 14)]);
+  const fit = w.shirt, shorts = !w.pants, shoe = css(SOLES[w.shoes]), over = w.tail === 0, hem = over ? LONG[w.shirt] ?? WAIST - 0.045 : WAIST, wrinkles = [0, 1].map(() => [creases(R, [-0.2, 0.2, 0.2, 0.6], 12), creases(R, [-0.15, 0.8, 0.15, 1.1], 14)]);
   const belt = (col = '#33291f') => { both(c => trunk(c, WAIST - 0.026, WAIST + 0.004, col)); on(0, c => { c.strokeStyle = '#cdb878'; c.lineWidth = 0.006; c.strokeRect(-0.017, WAIST - 0.024, 0.034, 0.026); }); };
   const pockets = () => { on(0, c => { for (const s of [-1, 1]) line(c, 0.006, PD, s * 0.16, 0.7, s * 0.1, 0.665); }); on(1, c => { for (const s of [-1, 1]) { c.strokeStyle = PD; c.lineWidth = 0.005; c.strokeRect(s * 0.1 - 0.04, 0.59, 0.08, 0.08); } }); };
   const spots = w.pants === 6 && blotches(R, 0.24, 0.04, 0.76, 20);
@@ -297,7 +297,7 @@ function dress(S, R, w, dyeC, legDye, tone) {
   // The shirt, no further down than its hem. Shirt tails are longer in the middle.
   const round = over && (fit === 1 || fit === 4) ? 0.015 : 0, edge = [-0.24, -0.16, -0.08, 0, 0.08, 0.16, 0.24].flatMap(x => [x, hem + round * (x / 0.17) ** 2]);
   if (over) both(c => { c.globalAlpha = 0.45; line(c, 0.02, css(mix(legC, -0.6)), ...edge.map((v, i) => (i % 2 ? v - 0.006 : v))); c.globalAlpha = 1; });
-  const shirt = over ? S.within(edge) : S; wearShirt(shirt, { R, under: css(dyeC), fit, over, wrinkles, hem, edge, T_, D, DD, Lt, skinC, W, topC });
+  const shirt = over || LONG[w.shirt] ? S.within(edge) : S; wearShirt(shirt, { R, under: css(dyeC), fit, over, wrinkles, hem, edge, T_, D, DD, Lt, skinC, W, topC });
   if (!over) { if (w.pants === 1 || w.pants === 4) belt(); else if (w.pants === 5 || w.pants === 6) belt('#4b4334'); }
   both(c => poly(c, [[-0.2, 1.32], [0.2, 1.32], [0.2, 1.75], [-0.2, 1.75]], skinC));
 }
