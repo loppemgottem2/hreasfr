@@ -207,7 +207,7 @@ const mix = (h, k) => { const f = v => clamp(Math.round(k < 0 ? v * (1 + k) : v 
 export const TONES = [0xf3d2b8, 0xe6b893, 0xcf9a70, 0xb07a50, 0x855535, 0x5a3825];
 export const DYES = [0xf1efe9, 0x2f3338, 0x7d8791, 0x35527a, 0x7fa3c4, 0x4d6b4a, 0x8a3b36, 0xc9a765];
 export const LEGDYES = [0x34445e, 0x2f3135, 0x8a8069, 0x5b6148, 0x6b6e73, 0x5d4636];
-export const HAIRDYES = [0x6b4226, 0x3a2519, 0x1f1b1a, 0xd9b25f, 0xa94f24, 0x8d8f92, 0x3f6fb5, 0xc65a8e];
+export const HAIRDYES = [0x6b4226, 0x3a2519, 0x1f1b1a, 0xd9b25f, 0xa94f24, 0x8d8f92, 0x3f6fb5, 0xc65a8e, 0xeee9da, 0xffffff];
 export const LOOK = {
   tone: { label: 'Skin', colors: TONES },
   hair: { label: 'Hairs', names: ['Bald', 'Crazy scientist', 'Presidential', 'Normal', 'Afro'] }, dye: { label: 'Hair colour', colors: HAIRDYES, when: l => l.hair > 2 },
