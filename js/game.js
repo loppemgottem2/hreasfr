@@ -464,6 +464,7 @@ export class Game {
 
   // ---- you
   steer(me, dt) {
+    if (input.limp) me.limp = !me.limp; me.ctl.limp = !!me.limp; // the Ragdoll button: no balance and no getting up until it is pressed again
     const held = [0, 1].map(i => this.heldBy(me.key, i)), c = me.ctl, tight = [...this.grips.values()].some(g => g.id === me.key && g.k[0] === 'z');
     this.gaze(me, dt); const body = me.doll.yaw, busy = input.use.some(Boolean) || input.arm.some(Boolean) || input.leg.some(Boolean) || me.arms.some(a => a.want > 0 || a.sw);
     // me.yaw is where the camera looks, me.face where the body does. The body turns to where it walks, and
@@ -497,6 +498,7 @@ export class Game {
   arm(me, i, aim, held, dt) {
     const a = me.arms[i], st = input.arm[i], gun = held && GUNS[held.kind], weapon = held && (gun || MELEE[held.kind]), g = this.grip(me.key, i);
     a.cool = Math.max(0, a.cool - dt); a.reach = Math.max(0, a.reach - dt); a.kick *= Math.exp(-dt * 9); a.busy = false;
+    if (me.limp && !st && !a.sw && !(a.reach > 0) && !input.use[i]) { a.haul = null; return null; }
     const S = t0.copy(me.ch.world(2 + i, [0, 0, 0])), to = a.reach > 0 && a.target ? a.target : aim, d = t1.copy(to).sub(S), turn = wrapAngle(Math.atan2(-d.x, -d.z) - me.face), behind = !(a.reach > 0) && Math.abs(turn) > 1.9, ay = me.face + (behind ? 0 : clamp(turn, -1.5, 1.5)), ap = behind ? -0.25 : Math.atan2(d.y, Math.hypot(d.x, d.z)); let ty, tp, k = 240, dm = 15, max = 95, soft = 0;
     if (st) {
       // The stick takes an arm all the way up and down but not over the top, where it would flip and point backwards,
@@ -533,6 +535,8 @@ export class Game {
   // wherever it is, with nothing in between; only what the thing lies on does not count. The rest goes by the chest.
   // items: only what can be picked up and used. any: the floor will do as well.
   reach(me, i, items, any) {
+    // Climbing or crawling, a hand on its stick takes the furthest hold where it points, for a long pull.
+    if (any === true && input.arm[i] && (this.grip(me.key, 1 - i)?.t === 'w' || me.arms[i].by > this.time - 1)) { const f = this.ahead(me, i, items, true); if (f?.kind === 'wall') return f; }
     // What the hand touches comes first. Otherwise a hold close to it beats something else a good deal further off.
     const n = any && this.feel(me, i, any); if (n && n.d < FEEL.touch) return n; const h = this.ahead(me, i, items, any === true); if (!n || !h) return h || n;
     const small = h.kind === 'obj' && !h.ref.d.big; return h.p.distanceTo(this.handPos(me, i)) > n.d + (small ? any === true ? 0.45 : 9 : 0.2) ? n : h;
@@ -582,8 +586,12 @@ export class Game {
   grabAny(me, first) {
     const open = i => !me.arms[i].shut && !this.heldBy(me.key, i) && !this.grip(me.key, i), used = [0, 1].filter(i => (input.arm[i] || input.use[i]) && !this.heldBy(me.key, i)); let got = false;
     if (first) { me.letGo = false; for (const a of me.arms) a.shut = false; } else if (me.letGo) return; // a hand told to let go or drop stays empty until the button is pressed again
-    if (!first) for (const i of [0, 1]) if (input.arm[i] && !me.arms[i].on && this.grip(me.key, i)?.t === 'w') { this.act('let', { h: i }); me.arms[i].next = this.time + REACH; }
-    for (const i of used) if (open(i) && (first || me.arms[i].reach <= 0 && !(me.arms[i].next > this.time))) { const h = this.reach(me, i, false, true); if (h) { this.take(me, i, h); got = true; } }
+    if (!first) for (const i of [0, 1]) if (input.arm[i] && !me.arms[i].on && this.grip(me.key, i)?.t === 'w') { this.act('let', { h: i }); me.arms[i].next = this.time + REACH; me.arms[i].by = this.time + REACH * 1.4; }
+    // crawling, the hand left behind lets go once the other has hauled the body as far as its arm goes
+    if (!first) for (const i of [0, 1]) { const g = this.grip(me.key, i); if (g?.t === 'w' && !input.arm[i] && input.arm[1 - i] && this.grip(me.key, 1 - i)?.t === 'w' && g.T > 0.3 && g.l_ > 0.06 && g.l[1] < this.world.low(g.l[0], g.l[2], me.y) + 0.15) this.act('let', { h: i }); }
+    // a hand on its way to the next spot gets there first, as far as it can
+    const going = a => a.next > this.time || a.by > this.time && this.armDir(me, me.arms.indexOf(a)).angleTo(fwd(a.ty, a.tp)) > 0.3;
+    for (const i of used) if (open(i) && (first || me.arms[i].reach <= 0 && !going(me.arms[i]))) { const h = this.reach(me, i, false, true); if (h) { this.take(me, i, h); got = true; } }
     if (first) me.press = this.time; if (!used.length && (first || this.time - me.press > REACH)) { const had = this.grip(me.key, 0) || this.grip(me.key, 1), free = [1, 0].filter(i => open(i) && (first || me.arms[i].reach <= 0)); for (const i of free) { let h = first && !got && this.reach(me, i); if (h?.kind !== 'obj') h = this.reach(me, i, false, 2); if (!h || first && (got && h.kind === 'obj' && !h.ref.d.big || had && h.kind === 'wall')) continue; this.take(me, i, h); got = true; } }
     if (first && !got) for (const i of used.length ? used : [0, 1]) if (this.grip(me.key, i)) { this.act('let', { h: i }); me.letGo = true; }
   }
@@ -1000,6 +1008,6 @@ export class Game {
   ui() { const n = this.players.size; $('server').textContent = this.moving ? 'Reconnecting' : this.net.mode === 'solo' ? 'Solo' : `Server ${this.net.room}, ${n} of 10 players`; }
   hud() {
     const me = this.me; ['dropL', 'dropR'].forEach((id, i) => { const o = me.alive && this.heldBy(me.key, i), z = this.grip(me.key, i), e = $(id), n = o && (NAMES[o.kind] || o.kind), s = o ? (GUNS[o.kind] ? `Drop ${n}, ${me.arms[i].rel > 0 ? 'loading' : `${o.mag} | ${o.res}`}` : `Drop ${n}`) : z ? 'Let go' : ''; if (e.dataset.s !== s) { e.dataset.s = s; e.textContent = s; e.hidden = !s; } });
-    const dead = !me.alive; if (this.wasDead !== dead) { this.wasDead = dead; document.body.classList.toggle('dead', dead); }
+    const dead = !me.alive; if (this.wasDead !== dead) { this.wasDead = dead; document.body.classList.toggle('dead', dead); } if (dead) me.limp = false; if (this.wasLimp !== !!me.limp) { this.wasLimp = !!me.limp; $('limp').classList.toggle('on', this.wasLimp); $('limp').setAttribute('aria-pressed', this.wasLimp); }
   }
 }

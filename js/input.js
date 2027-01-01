@@ -10,7 +10,7 @@ import { clamp } from './util.js';
 export const input = {
   move: 0, turn: 0, strafe: 0, lookX: 0, lookY: 0, zoom: 0, // zoom: above 0 is further away
   arm: [null, null], leg: [null, null], // {x, y} in -1..1 while that limb is being steered
-  use: [false, false], let: [false, false], drop: [false, false], grab: false, grabbing: false, jump: false, jumping: false, cam: false, next: 0, locked: false, touch: false,
+  use: [false, false], let: [false, false], drop: [false, false], grab: false, grabbing: false, jump: false, jumping: false, limp: false, cam: false, next: 0, locked: false, touch: false,
 };
 const $ = id => document.getElementById(id);
 let body, pad, bodyNub, nubs, ringL, ringR, zones, canvas, grabbed = false, jumping = false;
@@ -70,7 +70,7 @@ export function initInput(cv) {
   addEventListener('contextmenu', e => e.preventDefault());
   addEventListener('keydown', e => {
     if (e.repeat || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return; keys.add(e.code);
-    if (e.code === 'KeyV') input.cam = true; if (e.code === 'KeyZ') input.drop[0] = true; if (e.code === 'KeyX') input.drop[1] = true; if (e.code === 'KeyF') input.grab = true; if (e.code === 'KeyC') input.jump = true;
+    if (e.code === 'KeyV') input.cam = true; if (e.code === 'KeyZ') input.drop[0] = true; if (e.code === 'KeyX') input.drop[1] = true; if (e.code === 'KeyF') input.grab = true; if (e.code === 'KeyC') input.jump = true; if (e.code === 'KeyB') input.limp = true;
     if (e.code in KEYED) keyLimb[KEYED[e.code]] = { x: 0, y: 0 };
     if (e.code === 'ArrowLeft') input.next = -1; if (e.code === 'ArrowRight') input.next = 1;
     if (/^Arrow|Space/.test(e.code) && document.body.classList.contains('playing')) e.preventDefault();
@@ -79,7 +79,7 @@ export function initInput(cv) {
   addEventListener('blur', clearInput);
   // These work the moment they are touched: a phone sends no clicks while other fingers are down. A click without a press
   // before it comes from a keyboard or a screen reader.
-  for (const [id, go] of [['cam', () => { input.cam = true; }], ['dropL', () => { input.drop[0] = true; }], ['dropR', () => { input.drop[1] = true; }]]) { hold($(id), go, () => {}, () => {}); $(id).addEventListener('click', e => { if (!e.detail) go(); }); }
+  for (const [id, go] of [['cam', () => { input.cam = true; }], ['limp', () => { input.limp = true; }], ['dropL', () => { input.drop[0] = true; }], ['dropR', () => { input.drop[1] = true; }]]) { hold($(id), go, () => {}, () => {}); $(id).addEventListener('click', e => { if (!e.detail) go(); }); }
   refresh();
 }
 export function readInput() {
@@ -93,4 +93,4 @@ export function readInput() {
 }
 // Lets go of everything, whatever a finger or a key is still holding.
 export function clearInput() { keys.clear(); mouseUse = [false, false]; B = null; fingers.clear(); looks.clear(); grabbed = input.grabbing = jumping = input.jumping = false; if (body) refresh(); endInput(); }
-export function endInput() { input.lookX = input.lookY = input.zoom = 0; input.drop = [false, false]; input.let = [false, false]; input.cam = input.grab = input.jump = false; input.next = 0; }
+export function endInput() { input.lookX = input.lookY = input.zoom = 0; input.drop = [false, false]; input.let = [false, false]; input.cam = input.grab = input.jump = input.limp = false; input.next = 0; }

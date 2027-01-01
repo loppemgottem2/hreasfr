@@ -226,8 +226,8 @@ export class Doll {
     // let it, and gives up getting up. Someone who is walking at the same time still wants to stay on their feet. With the
     // unseen hand it takes both legs.
     const led = c.legs && (c.legs[0] || c.legs[1]); this.kept = led ? (this.kept || 0) + dt : 0; this.lax = this.kept > LET && Math.hypot(c.wx, c.wz) < 0.3 && (!this.aid || !!(c.legs[0] && c.legs[1]));
-    if (this.hop && ((this.hop += dt) > 2 || !this.up || this.hop > 0.15 && this.footing())) this.hop = 0; this.air = Math.max(0, (this.air || 0) - dt); if (this.up && (this.air || low || P < 0.3 || this.fresh && this.kept > 0.12 && (!this.aid || this.lax))) { this.up = 0; this.gt = 0; this.ready = 0; this.fresh = 0; }
-    else if (!this.up && !this.air && !this.k.CRAWL.always && P > 0.5 && !led && (this.ready > this.k.RISE.hold || this.perch > (this.base ? PERCH.tries : PERCH.lean) || (h > 0.8 && up > 0.75))) {
+    if (this.hop && ((this.hop += dt) > 2 || !this.up || this.hop > 0.15 && this.footing())) this.hop = 0; this.air = Math.max(0, (this.air || 0) - dt); if (this.up && (this.air || c.limp || low || P < 0.3 || this.fresh && this.kept > 0.12 && (!this.aid || this.lax))) { this.up = 0; this.gt = 0; this.ready = 0; this.fresh = 0; }
+    else if (!this.up && !this.air && !c.limp && !this.k.CRAWL.always && P > 0.5 && !led && (this.ready > this.k.RISE.hold || this.perch > (this.base ? PERCH.tries : PERCH.lean) || (h > 0.8 && up > 0.75))) {
       // Face whichever way standing straight up from here would leave the chest pointing.
       this.up = 1; this.calm = 0; this.eff.f = this.eff.s = 0; this.go = null; this.fresh = 1; this.good = 0; const n = a.set(0, 1, 0).applyQuaternion(this.rot[BODY]).clone(); a.set(0, 0, -1).applyQuaternion(qb.setFromUnitVectors(n, UP).multiply(this.rot[BODY])); this.yaw = Math.atan2(-a.x, -a.z);
       this.stance = this.foot(0, a).distanceTo(this.com) < this.foot(1, X).distanceTo(this.com) ? 0 : 1; this.t = 0;
@@ -242,7 +242,7 @@ export class Doll {
       const f = a.set(0, 0, -1).applyQuaternion(this.rot[BODY]), by = Math.hypot(f.x, f.z) > 0.3 ? Math.atan2(-f.x, -f.z) : c.yaw, far = NECK.turn * 0.85, y = by + clamp(wrapAngle(c.yaw + (c.turn || 0) - by), -far, far), k = c.jaw ? 2.4 : 1;
       this.muscle(HEAD, this.rel(qb.setFromAxisAngle(a.set(Math.cos(y), 0, -Math.sin(y)), clamp(c.look || 0, -0.65, 0.65)).multiply(qn.setFromAxisAngle(UP, y))), 26 * P * k, 1.6 * P * k + 0.3, 14 * k);
     }
-    else this.muscle(HEAD, qb.identity(), 20 * P, 1.6 * P + 0.3, 12); // on the floor the neck just follows the back
+    else this.muscle(HEAD, qb.identity(), (c.limp ? 5 : 20) * P, 1.6 * P + 0.3, 12); // on the floor the neck just follows the back
     if (this.up) this.stand(dt, c, Y, P); else { for (const i of [0, 1]) this.bend(i, 0, dt); this.rise(dt, c, Y, P); }
     if (this.aid && this.up && !this.lax) this.steady(dt, P, h);
     this.unpin(P);
@@ -347,9 +347,10 @@ export class Doll {
   // On the floor: hands and feet press down until the trunk is off the ground, then the hips swing it up
   // over the feet. If that topples, the body flops, shifts its limbs a little and has another go.
   rise(dt, c, Y, P) {
+    // Somebody who went limp on purpose (c.limp) lies as they fall, and only moves what is steered.
     // A leg on the stick means staying down: that leg goes where it is steered, the other rests, and the arms do as they are
     // told. Letting go of the stick is what starts getting up.
-    if (this.air > 0 || c.legs && (c.legs[0] || c.legs[1])) {
+    if (this.air > 0 || c.limp || c.legs && (c.legs[0] || c.legs[1])) {
       this.gt = this.ready = this.perch = this.lain = 0; const un = qa.copy(this.rot[BODY]).invert().clone();
       for (let i = 0; i < 2; i++) { this.tucked(i, false); const l = c.legs?.[i]; if (l) { qb.setFromUnitVectors(DOWN, l).multiply(Y); this.muscle(LEGL + i, qc.copy(un).multiply(qb), 90 * P, 9 * P, 60 * P); } else this.muscle(LEGL + i, qc.identity(), 0, SETTLE.kd, 30); }
       this.armsTo(c, P); return;
