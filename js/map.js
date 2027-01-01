@@ -285,14 +285,22 @@ function suburbia(seed) {
   for (const [x, z] of [[33, 47.6], [50, 50], [60, 47], [24, 44], [70, 45], [28, 62], [56, 62], [80, 65], [10, 65], [40, 60], [34, 20.6], [44, 16], [58, 22], [70, 20], [38, 8], [54, 9], [19.6, 20], [76, 30], [14, 47], [86, 47]]) spot(x, 0.1, z, 'any');
   prop('crate', [58.6, 42.6], [59.4, 42.9], [28.2, 11.6], [68, 30], [25.4, 38]); prop('barrel', [65.2, 29.2], [72.6, 38.4], [23.4, 7.4]); prop('tyre', [57.2, 36.4], [57.2, 36.5, 0.8], [59, 40]); prop('chair', [49.6, 37.7], [51.6, 37.7], [49.7, 40.5], [51.5, 40.6], [47.4, 21.2], [50.4, 21.6], [35.8, 25.6]); prop('cone', [57, 59], [46, 61], [33, 65]);
   prop('bin', [66.8, 46], [67.5, 46.1], [41.8, 55], [53.9, 24.9], [36, 57.4]); prop('carton', [58.2, 43.2], [65.2, 40.8], [31.2, 33.2], [44.4, 25], [47, 33.2], [40.3, 35]); prop('jerry', [57.2, 39], [28, 9.8]); prop('plank', [60.4, 41.6], [54, 35.4], [35, 41.6], [33, 42.6], [61.4, 41.2], [58.6, 30.6], [52, 26.4], [50, 23], [33.8, 26.6], [28.6, 42]);
-  // What there is to find: mostly supplies, lying about in every room, and heaps of empties and junk in corners, never in the
-  // same ones twice. The few guns are in there somewhere, under the bottles.
-  const SUP = ['ammo', 'medkit', 'bandage', 'bandage', 'soda', 'can', 'can', 'bottle', 'soda'], MEL = ['bat', 'crowbar', 'hammer', 'wrench', 'pan', 'pipe', 'machete', 'axe', 'shovel'];
-  R.shuffle(spots); spots.forEach((s, i) => { const p = R(); if (p < 0.42) add(R.pick(SUP), s.x, s.y + 0.06, s.z); else if (p < 0.6 && s.k !== 'small') add(R.pick(MEL), s.x, s.y + 0.06, s.z); });
+  // More places for things to lie, on top of the furniture: beds, sofas, toilets, shelves, dressers, worktops. [x, z, height],
+  // and 't' where it is too tight for a long gun.
+  for (const [x, z, y, k] of [[37.3, 38.8, 0.46], [31.6, 35.3, 0.44], [31.7, 30.7, 0.67], [40.4, 25.6, 0.44, 't'], [38.6, 24.6, 0.58], [50.6, 39.2, 0.8], [55.45, 30, 0.97, 't'], [55.45, 33.3, 0.97, 't'], [65.5, 35.5, 0.88], [65.5, 33.8, 1.58], [35.6, 11, 0.76], [61.4, 14, 0.92, 't']]) spot(x, y + 0.02, z, k || 'top');
+  K.up = F; for (const [x, z, y, k] of [[54.3, 37.6, 0.64], [54.5, 36.7, 0.64], [55.55, 35, 0.8, 't'], [55.4, 38.7, 0.51, 't'], [31.6, 42.1, 0.64], [31.6, 35.1, 0.64], [36.2, 34.4, 0.74, 't'], [39.3, 34.3, 1.51, 't'], [31.7, 25.3, 0.64], [36.8, 33.55, 0.9, 't'], [48.7, 24.7, 0.57], [50.02, 29.8, 0.89, 't'], [49.88, 27, 0.43, 't'], [55.5, 25.4, 1.36], [55.5, 27.8, 1.36], [50.8, 30, 0.91]]) spot(x, y + 0.02, z, k || 'top'); K.up = 0;
+  // What there is to find: about half the guns and weapons of the gas station, never in the same places twice. Guns lie on
+  // something, all over the house, the garage and the garden. Supplies are in between, and a corner or three holds a heap of empties.
+  const GUN = ['pistol', 'pistol', 'pistol', 'revolver', 'shotgun', 'sawnoff', 'smg', 'rifle', 'sniper'], MEL = ['bat', 'crowbar', 'hammer', 'wrench', 'pan', 'pipe', 'machete', 'axe', 'shovel'];
+  const SUP = ['ammo', 'ammo', 'medkit', 'bandage', 'bandage', 'bandage', 'soda', 'soda', 'soda', 'can', 'can', 'can']; let guns = R.range(5, 9) | 0, arms = R.range(5, 10) | 0;
+  for (const s of R.shuffle(spots)) {
+    const tight = s.k === 't' || s.k === 'small'; let k = null;
+    if (guns && s.y > 0.3) { guns--; do k = R.pick(GUN); while (tight && ['shotgun', 'rifle', 'sniper'].includes(k)); } else if (arms && !tight) { arms--; k = R.pick(MEL); } else if (R.chance(0.42)) k = R.pick(SUP);
+    if (k) add(k, s.x, s.y + 0.06, s.z);
+  }
   const down = [[31.2, 41.6], [40.2, 40.2], [31, 25.2], [35.6, 28.6], [40.2, 31.6], [46.4, 36.2], [54.8, 43], [54.6, 35.2], [53.8, 25.6], [47, 33], [41.9, 25], [46.2, 43.2], [64.4, 42.8], [57.6, 40.6], [64.8, 30]].map(q => [...q, 0]);
   const above = [[31.4, 38.4], [40.2, 42.8], [34.2, 25.2], [31.2, 32.6], [39.8, 24.8], [44.4, 24.8], [44.2, 43], [41.8, 43.2], [54.8, 42.6], [46.4, 35], [50.8, 43], [46, 32.8], [49.4, 33], [52, 24.8], [54.6, 32.6], [53.4, 30.4]].map(q => [...q, F]), shed = [[28, 9.4, 0], [25.6, 12.2, 0]];
-  const heaps = [...R.shuffle(down).slice(0, 4), ...R.shuffle(above).slice(0, 5), R.pick(shed)], guns = R.shuffle([R.pick(['pistol', 'revolver']), R.pick(['shotgun', 'sawnoff']), R.pick(['pistol', 'smg']), R.pick(['rifle', 'sniper', 'revolver', 'pistol'])]);
-  R.shuffle(heaps).forEach(([x, z, y], i) => { const g = guns[i], junk = i % 3 === 0 ? ['bottle', 'bottle', 'bottle', 'bottle', 'bottle', 'bottle', 'soda'] : i % 3 === 1 ? ['bottle', 'can', 'soda', 'bottle', 'can', 'can', 'bottle'] : ['bottle', 'bandage', 'can', 'bottle', 'medkit', 'soda', 'ammo']; pile(x, y, z, g ? [g, ...junk, 'bottle', 'bottle', R.pick(['can', 'bottle', 'soda'])] : [...junk, R.pick(SUP)], g ? 0.17 : 0.2); });
+  R.shuffle([...down, ...above, ...shed]).slice(0, R.range(1, 4) | 0).forEach(([x, z, y], i) => pile(x, y, z, [...(i % 3 === 0 ? ['bottle', 'bottle', 'bottle', 'bottle', 'bottle', 'bottle', 'soda'] : i % 3 === 1 ? ['bottle', 'can', 'soda', 'bottle', 'can', 'can', 'bottle'] : ['bottle', 'bandage', 'can', 'bottle', 'medkit', 'soda', 'ammo']), R.pick(SUP)]));
   add('bat', 33.2, 0.2, 41.2); add('axe', 58.4, 1.2, 28.5); for (const h of heavy) add(h.kind, h.x, h.y, h.z, h.yaw);
 
   const spawns = [[42.6, 40.4], [41.9, 38], [34, 41], [38.4, 35.4], [33, 37.4], [47.2, 38.8], [53.8, 40.6], [47.6, 31.2], [53.6, 31.6], [41.9, 34.4]].map(([x, z]) => ({ x, z }));
