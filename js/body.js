@@ -2,7 +2,7 @@
 // blend of tubes), head included, that bends with the ragdoll. Only the hands are separate spheres.
 // Clothes and wounds live in the "bind pose", a paper-doll view of the body, so nothing slides about.
 import { T, U, LIT } from './gfx.js';
-import { rng, clamp } from './util.js';
+import { rng, clamp, lerp } from './util.js';
 import { headgear, GREEN } from './hair.js';
 import { REST, SH, HIP, LEG, HAND, HAND_R, HEAD_R, HEAD_Y, BODY_Y } from './doll.js';
 
@@ -69,7 +69,7 @@ function build(layers) {
   const pos = [], nor = [], wt = [], idx = [];
   const add = (m, lay, w) => { const b = pos.length / 3; m.P.forEach((p, i) => { pos.push(...p); nor.push(...m.N[i]); wt.push(...(w ? w : weight(p)), lay); }); for (const q of m.Q) idx.push(b + q); };
   const ball = (part, c, r, lay, nw = 22, nh = 14) => { const P = [], N = [], Q = [], o = c.clone().applyMatrix4(BIND[part]); for (let j = 0; j <= nh; j++) for (let i = 0; i <= nw; i++) { const a = j / nh * Math.PI, b = i / nw * 6.28319, q = [Math.sin(a) * Math.cos(b), Math.cos(a), Math.sin(a) * Math.sin(b)]; N.push(q); P.push([o.x + q[0] * r, o.y + q[1] * r, o.z + q[2] * r]); } for (let j = 0; j < nh; j++) for (let i = 0; i < nw; i++) { const a = j * (nw + 1) + i, b = a + nw + 1; Q.push(a, a + 1, b + 1, a, b + 1, b); } add({ P, N, Q }, lay, [part, 1]); };
-  const rod = (part, a, b, r, lay, n = 6) => { const P = [], N = [], Q = [], A = V(...a).applyMatrix4(BIND[part]), B = V(...b).applyMatrix4(BIND[part]), d = B.clone().sub(A).normalize(), u = V(0, 0, 1).cross(d).normalize(), w = d.clone().cross(u); for (const c of [A, B]) for (let i = 0; i <= n; i++) { const t = i / n * 6.28319, q = u.clone().multiplyScalar(Math.cos(t)).addScaledVector(w, Math.sin(t)); N.push(q.toArray()); P.push(q.multiplyScalar(r).add(c).toArray()); } for (let i = 0; i < n; i++) Q.push(i, i + 1, i + n + 2, i, i + n + 2, i + n + 1); add({ P, N, Q }, lay, [part, 1]); };
+  const rod = (part, a, b, r, lay, n = 6, w_ = [part, 1]) => { const P = [], N = [], Q = [], A = V(...a).applyMatrix4(BIND[part]), B = V(...b).applyMatrix4(BIND[part]), d = B.clone().sub(A).normalize(), u = V(0, 0, 1).cross(d).normalize(), w = d.clone().cross(u); for (const c of [A, B]) for (let i = 0; i <= n; i++) { const t = i / n * 6.28319, q = u.clone().multiplyScalar(Math.cos(t)).addScaledVector(w, Math.sin(t)); N.push(q.toArray()); P.push(q.multiplyScalar(r).add(c).toArray()); } for (let i = 0; i < n; i++) Q.push(i, i + 1, i + n + 2, i, i + n + 2, i + n + 1); add({ P, N, Q }, lay, w_); };
   // A flat bone of the trunk: its outline, and how thick it is towards the front or back.
   const plate = (L, t) => {
     const P = [], N = [], Q = [], n = L.length, tri = (a, b, c, d) => { const u = V(...b).sub(V(...a)), w = V(...c).sub(V(...a)), m = u.cross(w).normalize(); if (m.dot(d) < 0) { m.negate(); [b, c] = [c, b]; } for (const p of [a, b, c]) { Q.push(P.length); P.push(p); N.push(m.toArray()); } };
@@ -86,6 +86,8 @@ function build(layers) {
   if (layers) {
     add(skin(0.02, 0.026), 1); skull();
     rod(1, [0, -0.3, 0.05], [0, 0.27, 0.05], 0.026, 2); for (let i = 0; i < 4; i++) for (const s of [-1, 1]) { rod(1, [0, 0.17 - i * 0.075, 0.05], [s * 0.115, 0.15 - i * 0.075, 0], 0.013, 2, 5); rod(1, [s * 0.115, 0.15 - i * 0.075, 0], [0, 0.13 - i * 0.075, -0.085], 0.013, 2, 5); }
+    // the spine goes on up through the neck into the skull, and bends with the skin there
+    for (let i = 0; i < 4; i++) { const at = k => [0, lerp(1.2, 1.43, k / 4) - BODY_Y, lerp(0.05, 0.008, Math.min(1, k / 3))]; rod(1, at(i), at(i + 1), 0.026, 2, 6, null); }
     // collar bones from the top of the chest out to the shoulders, shoulder blades on the back, and the pelvis: two wings that meet at the spine and close in front
     for (const s of [-1, 1]) {
       rod(1, [s * 0.008, 1.212 - BODY_Y, -0.052], [s * 0.09, 1.228 - BODY_Y, -0.046], 0.012, 2); rod(1, [s * 0.09, 1.228 - BODY_Y, -0.046], [s * 0.172, 1.222 - BODY_Y, -0.006], 0.012, 2);
