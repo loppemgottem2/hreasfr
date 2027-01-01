@@ -47,9 +47,13 @@ const HIDE = 50; // seconds the last zombie can hide before it shows through the
 // close (s), lost: how long it may be off before the bite is over (s), jerk: how hard the head is then thrown back (Ns), and
 // rip: how fast it must get away for a piece to come along (m/s).
 const BITE = { lean: 30, pull: 70, skin: 0.003, press: 0.25, lost: 0.4, jerk: [8, 34], rip: 4.3 };
+// Climbing, with the Grab button held: how firmly a hand keeps hold of a wall or the floor (newtons, for each metre it is
+// off, and the damping), and how strong the arm is that hauls the body along.
+const CLIMB = { max: 1100, k: 3600, d: 90, ak: 900, ad: 45, am: 420, len: 0.72 };
+const REACH = 0.3; // s a hand taken off a wall has to get somewhere else before it grabs again
 const FLESH = 1000, BONE = 800; // what a body takes out of a bullet: J for every metre of flesh, and J for a bone in the way
 const WIDEST = [0.085, 0.115, 0.07]; // a crater in the head, the trunk, a limb (m)
-const JUMP = 2.9; // how fast a player's legs push off (m/s)
+const JUMP = 3.35; // how fast a player's legs push off (m/s)
 // Leaping. Whoever comes this near (near to far, m) is leapt at with this chance, and not thought about again for wait
 // seconds. up and over: how fast the legs push off upwards (m/s), on open ground and with something in the way, go: the most
 // forwards, air: how long it stays loose (s), slam: what hitting boards at speed does to them, for every m/s.
@@ -346,7 +350,7 @@ export class Game {
     if (this.host) this.hostTick(dt);
     for (const p of this.players.values()) if (p !== me) this.remote(p, dt);
     if (me.alive) this.steer(me, dt);
-    this.physics(dt); if (me.alive) { this.camera(me, dt); for (let i = 0; i < 2; i++) this.hand(me, i, dt); if (input.grab || input.grabbing) this.grabAny(me, input.grab); this.kicks(me, dt); } else this.spectate(dt);
+    this.physics(dt); if (me.alive) { this.camera(me, dt); for (let i = 0; i < 2; i++) this.hand(me, i, dt); if (input.grab || input.grabbing) this.grabAny(me, input.grab); for (let i = 0; i < 2; i++) me.arms[i].on = !!input.arm[i]; this.kicks(me, dt); } else this.spectate(dt);
     this.stepBullets(dt); this.sync(dt); this.draw(dt); this.hud(); endInput();
     if (this.wait && !--this.wait) { $('fade').classList.remove('on'); this.title(); }
   }
@@ -391,7 +395,7 @@ export class Game {
     for (const [key, g] of this.grips) {
       const c = this.who(g.k); if (!c?.doll || !c.alive) { this.grips.delete(key); continue; } const jaw = g.h === 2, arm = c.doll.bodies[jaw ? 0 : 2 + g.h], hl = jaw ? MOUTH.map(v => v * c.scale) : [0, 0, HAND_Z * c.scale], H = P(arm, hl).clone(), hv = arm.velocityAtPoint(xyz(H)); let b = null, Q, qv = { x: 0, y: 0, z: 0 };
       if (g.t === 'c') { const o = this.who(g.id); if (!o?.doll || !o.alive) { this.grips.delete(key); continue; } b = o.doll.bodies[g.part]; Q = P(b, g.l.map(v => v * o.scale)); } else if (g.t === 'o' || g.t === 'd') { b = this.mover(g.id)?.body; if (!b) { this.grips.delete(key); continue; } Q = P(b, g.l); } else Q = t3.set(...g.l);
-      if (b) qv = b.velocityAtPoint(xyz(Q)); g.T += DT; const z = c.z, haul = !z && (g.t === 'o' || g.t === 'c'), max = Math.min(1, 0.25 + g.T * 2.2) * (jaw ? 95 : z ? 130 : haul ? g.t === 'c' && !this.who(g.id).doll?.up ? BAL.low : BAL.grab : 330), kp = haul ? BAL.gk : 700, kd = haul ? BAL.gd : 24, f = V(Q.x - H.x, Q.y - H.y, Q.z - H.z), l = f.length(); f.multiplyScalar(kp); f.x += (qv.x - hv.x) * kd; f.y += (qv.y - hv.y) * kd; f.z += (qv.z - hv.z) * kd;
+      if (b) qv = b.velocityAtPoint(xyz(Q)); g.T += DT; const z = c.z, haul = !z && (g.t === 'o' || g.t === 'c'), max = Math.min(1, 0.25 + g.T * 2.2) * (jaw ? 95 : z ? 130 : haul ? g.t === 'c' && !this.who(g.id).doll?.up ? BAL.low : BAL.grab : g.t === 'w' && c === this.me && input.grabbing ? CLIMB.max : 330), firm = g.t === 'w' && c === this.me && input.grabbing, kp = haul ? BAL.gk : firm ? CLIMB.k : 700, kd = haul ? BAL.gd : firm ? CLIMB.d : 24, f = V(Q.x - H.x, Q.y - H.y, Q.z - H.z), l = f.length(); f.multiplyScalar(kp); f.x += (qv.x - hv.x) * kd; f.y += (qv.y - hv.y) * kd; f.z += (qv.z - hv.z) * kd;
       f.clampLength(0, max); if (haul) { const o = g.t === 'c' ? this.who(g.id) : this.mover(g.id); slick.add(o); this.link(g, c.doll, arm, hl, b, g.t === 'c' ? g.l.map(v => v * o.scale) : g.l, max, o.doll ? o.doll.up ? 200 * BAL.gv : max : carry(o) ? max : o.d.mass * 9.8 * BAL.gv); }
       const o = !haul ? null : g.t === 'c' ? this.who(g.id) : this.mover(g.id), both = this.grips.get(g.k + ':' + (1 - g.h)), n = both && both.id === g.id ? 2 : 1;
       if (!haul || !o.doll && carry(o)) c.doll.load.add(f); else if (o.doll?.up) c.doll.bear(f, c.ctl, BAL.bp, n, BAL.bi); else c.doll.bear(f, c.ctl, o.doll ? BAL.bd * BAL.slip * 490 : BAL.bo * grit(o) * o.d.mass * 9.8, n);
@@ -475,7 +479,7 @@ export class Game {
     const cam = this.gfx.cam, d = fwd(me.yaw, me.pitch), s = (this.first ? this.eye : this.piv || this.eye).clone().addScaledVector(d, 0.25), wh = this.world.ray(s.x, s.y, s.z, d.x, d.y, d.z, 60); let t = wh ? wh.t : 60;
     for (const e of this.chars()) if (e !== me && e.alive) { const h = e.ch.ray(s, d, t); if (h) t = h.t; } const aim = s.addScaledVector(d, Math.max(t, 1.3)); me.aim = aim;
     c.arms = [0, 1].map(i => this.arm(me, i, aim, held[i], dt));
-    if (input.jump && me.doll.spring(JUMP)) play('swing', me.x, me.pz, 0.4);
+    if ((input.jump || input.jumping && me.doll.cv.y > -0.5) && me.doll.spring(JUMP)) play('swing', me.x, me.pz, 0.4);
     // legs: up on the stick lifts the leg forward, sideways swings it out
     const L = input.leg; c.legs = L[0] || L[1] ? L.map(l => { if (!l) return null; const a = clamp(Math.hypot(l.x, l.y), 0, 1) * 1.75; return V(0, -Math.cos(a), 0).addScaledVector(f, Math.sin(a) * l.y / (Math.hypot(l.x, l.y) || 1)).addScaledVector(V(-f.z, 0, f.x), Math.sin(a) * l.x / (Math.hypot(l.x, l.y) || 1)).normalize(); }) : null;
   }
@@ -501,6 +505,10 @@ export class Game {
     else if (g && (g.t === 'o' || g.t === 'c')) { ty = me.face; tp = clamp((g.t === 'o' ? BAL.po : BAL.pc) + me.pitch * 0.5, -1.2, 0.7); k = BAL.ak; if (g.t === 'o' && carry(this.mover(g.id))) { tp = -0.45 + me.pitch * 0.3; k = 130; } }
     else if (g) { ty = me.face; tp = clamp(ap, -0.9, 0.7); k = 150; }
     else return null; // an empty, idle arm just hangs
+    // Holding on to climb or to crawl: the arm hauls with all it has, and stays as it is while its stick is let go.
+    if (g?.t === 'w' && input.grabbing && !held && !a.sw) { k = CLIMB.ak; dm = CLIMB.ad; max = CLIMB.am; const led = !st && input.arm[1 - i] && this.grip(me.key, 1 - i)?.t === 'w';
+      if (led || !a.haul && !st) { const e = this.armDir(me, i); a.haul = [Math.atan2(-e.x, -e.z), Math.asin(clamp(e.y, -1, 1))]; } // while the other arm hauls, this one just goes along
+      if (st) a.haul = [ty, tp]; else [ty, tp] = a.haul; if (led) { k = 20; dm = 4; max = 20; } } else a.haul = null;
     if (a.sw) {
       const w = a.sw; w.t += dt; const q = w.t / w.T; max = 190;
       if (w.fist) { if (q < 0.34) { tp = -1.9; k = 300; } else { tp = ap + 0.12; k = 620; dm = 17; } } else if (q < 0.42) { tp = Math.min(ap + 1.7, 2.3); ty -= a.side * 0.3; k = 330; dm = 16; } else if (q < 0.85) { tp = ap - 0.75; ty += a.side * 0.35; k = 700; dm = 18; if (!w.s) { w.s = 1; play('swing', me.x, me.pz); } } else k = 160;
@@ -538,7 +546,8 @@ export class Game {
     for (const d of this.doors) if (d.pos.distanceTo(C) < 2) { const l = C.clone().sub(d.pos).applyQuaternion(d.quat.clone().invert()), h = d.half, e = h[0] > h[2] ? 0 : 2, far = d.ax ? d.dir * d.w * 0.4 : d.dir * d.w * 0.4; l.set(e === 0 ? far : clamp(l.x, -h[0], h[0]), 0.02, e === 2 ? far : clamp(l.z, -h[2], h[2])); offer('door', d, l.clone().applyQuaternion(d.quat).add(d.pos), 1.25, 0.15, { l: l.toArray() }); }
     for (const z of this.chars()) if (z !== me && z.alive && Math.hypot(z.x - me.x, z.pz - me.pz) < 1.5) { const h = z.ch.near(S.clone().addScaledVector(at, 0.75)); if (h) offer('char', z, z.ch.world(h.part, h.lp), 1.05, -0.3, { part: h.part, l: h.lp }); }
     // a surface: where the arm points, or else straight ahead
-    if (!best) for (const q of any ? [at, fwd(me.face)] : [at]) { const A = me.ch.world(2 + i, [0, 0, 0]), h = this.world.ray(A.x, A.y, A.z, q.x, q.y, q.z, any ? 0.8 : 0.72, true); if (h && !h.glass && (any || !h.floor)) { best = { kind: 'wall', p: A.addScaledVector(q, h.t - 0.05) }; break; } }
+    // and, for an arm held up or down along a wall, as near to where it points as it gets there
+    if (!best) for (const q of any ? [0, 0.25, 0.5, 0.75, 1].map(n => at.clone().lerp(fwd(me.face), n).normalize()) : [at]) { const A = me.ch.world(2 + i, [0, 0, 0]), h = this.world.ray(A.x, A.y, A.z, q.x, q.y, q.z, any ? 0.8 : 0.72, true); if (h && !h.glass && (any || !h.floor)) { best = { kind: 'wall', p: A.addScaledVector(q, h.t - 0.05) }; break; } }
     return best;
   }
   take(me, i, h) {
@@ -547,15 +556,18 @@ export class Game {
     const L = v => v.map(r3); if (h.kind === 'obj') { const o = h.ref, H = this.handPos(me, i).sub(o.pos).applyQuaternion(o.quat.clone().invert()), n = o.d.half; this.act('grip', { h: i, t: 'o', id: o.id, l: L([clamp(H.x, -n[0], n[0]), clamp(H.y, -n[1], n[1]), clamp(H.z, -n[2], n[2])]) }); }
     else if (h.kind === 'door') this.act('grip', { h: i, t: 'd', id: h.ref.key, l: L(h.l) }); else if (h.kind === 'char') this.act('grip', { h: i, t: 'c', id: h.ref.key, part: h.part, l: L(h.l) }); else if (h.kind === 'gate') this.act('grip', { h: i, t: 'b', id: h.ref.id, part: h.q, l: L(h.p.toArray()) }); else this.act('grip', { h: i, t: 'w', id: 0, l: L(h.p.toArray()) });
   }
-  // The Grab button: fill free hands with whatever is in front, or let go when there is nothing.
-  // The Grab button. A hand that is in use, on its stick or on the ring, grabs whatever it is at, and both do if both are; for
-  // as long as the button is held it keeps trying. With neither in use, whichever hand is free takes what is in front.
+  // The Grab button. A hand that is in use, on its stick or on the ring, grabs whatever it is at, and both do if both are.
+  // With neither in use, whichever hand is free takes what is in front. For as long as the button is held they keep trying,
+  // so a hand catches hold of whatever comes within its reach. Pressing it with nothing new to take lets go. To climb or to
+  // crawl, keep it held: putting a finger on the stick of a hand that has hold of a wall or the floor takes that hand off,
+  // to reach for the next spot, and moving the stick after that pulls.
   grabAny(me, first) {
     const open = i => !this.heldBy(me.key, i) && !this.grip(me.key, i), used = [0, 1].filter(i => (input.arm[i] || input.use[i]) && !this.heldBy(me.key, i)); let got = false;
     if (first) me.letGo = false; else if (me.letGo) return;
-    for (const i of used) if (open(i) && (first || me.arms[i].reach <= 0)) { const h = this.reach(me, i, false, true); if (h) { this.take(me, i, h); got = true; } } if (got || !first && used.length) return;
-    if (!used.length) { if (!first) return; const free = [1, 0].filter(open); for (const i of free) { const h = this.reach(me, i); if (!h || got && !(h.kind === 'obj' && h.ref.d.big || h.kind === 'char' || h.kind === 'gate')) continue; if (h.kind === 'wall' && free.length < 2) continue; this.take(me, i, h); got = true; } }
-    if (!got) for (const i of used.length ? used : [0, 1]) if (this.grip(me.key, i)) { this.act('let', { h: i }); me.letGo = true; }
+    if (!first) for (const i of [0, 1]) if (input.arm[i] && !me.arms[i].on && this.grip(me.key, i)?.t === 'w') { this.act('let', { h: i }); me.arms[i].next = this.time + REACH; }
+    for (const i of used) if (open(i) && (first || me.arms[i].reach <= 0 && !(me.arms[i].next > this.time))) { const h = this.reach(me, i, false, true); if (h) { this.take(me, i, h); got = true; } }
+    if (!used.length) { const free = [1, 0].filter(i => open(i) && (first || me.arms[i].reach <= 0)); for (const i of free) { const h = this.reach(me, i); if (!h || first && (got && !(h.kind === 'obj' && h.ref.d.big || h.kind === 'char' || h.kind === 'gate') || h.kind === 'wall' && free.length < 2)) continue; this.take(me, i, h); got = true; } }
+    if (first && !got) for (const i of used.length ? used : [0, 1]) if (this.grip(me.key, i)) { this.act('let', { h: i }); me.letGo = true; }
   }
   hand(me, i, dt) {
     const a = me.arms[i], raw = input.use[i], o = this.heldBy(me.key, i), g = this.grip(me.key, i); let edge = raw && !a.was, use = raw; a.was = raw; if (!raw) a.lock = false; a.hover = null;
