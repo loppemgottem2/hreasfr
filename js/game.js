@@ -51,6 +51,7 @@ const BITE = { lean: 30, pull: 70, skin: 0.003, press: 0.25, lost: 0.4, jerk: [8
 // off, and the damping), and how strong the arm is that hauls the body along.
 const CLIMB = { max: 1400, k: 3600, d: 90, ak: 1100, ad: 50, am: 525 };
 const STRONG = 1.25; // how much harder a player's hands and arms pull on what they hold than they used to
+const LIFT = 1.15; // and how much more of a heavy thing's weight they take, which still leaves it on the ground
 const REACH = 0.3; // s a hand taken off a wall has to get somewhere else before it grabs again, and s that tell holding the button from a tap
 const FLESH = 1000, BONE = 800; // what a body takes out of a bullet: J for every metre of flesh, and J for a bone in the way
 const WIDEST = [0.085, 0.115, 0.07]; // a crater in the head, the trunk, a limb (m)
@@ -397,7 +398,7 @@ export class Game {
       const c = this.who(g.k); if (!c?.doll || !c.alive) { this.grips.delete(key); continue; } const jaw = g.h === 2, arm = c.doll.bodies[jaw ? 0 : 2 + g.h], hl = jaw ? MOUTH.map(v => v * c.scale) : [0, 0, HAND_Z * c.scale], H = P(arm, hl).clone(), hv = arm.velocityAtPoint(xyz(H)); let b = null, Q, qv = { x: 0, y: 0, z: 0 };
       if (g.t === 'c') { const o = this.who(g.id); if (!o?.doll || !o.alive) { this.grips.delete(key); continue; } b = o.doll.bodies[g.part]; Q = P(b, g.l.map(v => v * o.scale)); } else if (g.t === 'o' || g.t === 'd') { b = this.mover(g.id)?.body; if (!b) { this.grips.delete(key); continue; } Q = P(b, g.l); } else Q = t3.set(...g.l);
       if (b) qv = b.velocityAtPoint(xyz(Q)); g.T += DT; const z = c.z, haul = !z && (g.t === 'o' || g.t === 'c'), max = Math.min(1, 0.25 + g.T * 2.2) * (jaw ? 95 : z ? 130 : haul ? g.t === 'c' && !this.who(g.id).doll?.up ? BAL.low * STRONG : BAL.grab * STRONG : g.t === 'w' && c === this.me && input.grabbing ? CLIMB.max : 330 * STRONG), firm = g.t === 'w' && c === this.me && input.grabbing, kp = haul ? BAL.gk : firm ? CLIMB.k : 700, kd = haul ? BAL.gd : firm ? CLIMB.d : 24, f = V(Q.x - H.x, Q.y - H.y, Q.z - H.z), l = f.length(); f.multiplyScalar(kp); f.x += (qv.x - hv.x) * kd; f.y += (qv.y - hv.y) * kd; f.z += (qv.z - hv.z) * kd;
-      f.clampLength(0, max); if (haul) { const o = g.t === 'c' ? this.who(g.id) : this.mover(g.id); slick.add(o); this.link(g, c.doll, arm, hl, b, g.t === 'c' ? g.l.map(v => v * o.scale) : g.l, max, o.doll ? o.doll.up ? 200 * BAL.gv : max : carry(o) ? max : o.d.mass * 9.8 * BAL.gv); }
+      f.clampLength(0, max); if (haul) { const o = g.t === 'c' ? this.who(g.id) : this.mover(g.id); slick.add(o); this.link(g, c.doll, arm, hl, b, g.t === 'c' ? g.l.map(v => v * o.scale) : g.l, max, o.doll ? o.doll.up ? 200 * BAL.gv : max : carry(o) ? max : o.d.mass * 9.8 * BAL.gv * LIFT); }
       const o = !haul ? null : g.t === 'c' ? this.who(g.id) : this.mover(g.id), both = this.grips.get(g.k + ':' + (1 - g.h)), n = both && both.id === g.id ? 2 : 1;
       if (!haul || !o.doll && carry(o)) c.doll.load.add(f); else if (o.doll?.up) c.doll.bear(f, c.ctl, BAL.bp, n, BAL.bi); else c.doll.bear(f, c.ctl, o.doll ? BAL.bd * BAL.slip * 490 : BAL.bo * grit(o) * o.d.mass * 9.8, n);
       // Someone taken hold of feels the tug the way the other walks, and goes along with it.
