@@ -21,9 +21,9 @@ initInput($('view'));
 const css = h => '#' + h.toString(16).padStart(6, '0');
 function wardrobe() {
   $('opts').replaceChildren(...LOOK_KEYS.map(k => {
-    const f = document.createElement('fieldset'), l = document.createElement('legend'), o = LOOK[k]; l.textContent = o.label; f.append(l); f.hidden = !!o.when && !o.when(look); f.show = () => { f.hidden = !!o.when && !o.when(look); f.querySelectorAll('button').forEach((q, j) => q.setAttribute('aria-pressed', j === look[k])); };
-    (o.names || o.colors).forEach((v, i) => {
-      const b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-pressed', look[k] === i);
+    const f = document.createElement('fieldset'), l = document.createElement('legend'), o = LOOK[k]; l.textContent = o.label; f.append(l); f.hidden = !!o.when && !o.when(look); f.show = () => { f.hidden = !!o.when && !o.when(look); f.querySelectorAll('button').forEach(q => q.setAttribute('aria-pressed', +q.value === look[k])); };
+    const all = o.names || o.colors; (o.order || all.map((_, i) => i)).forEach(i => {
+      const v = all[i], b = document.createElement('button'); b.type = 'button'; b.value = i; b.setAttribute('aria-pressed', look[k] === i);
       if (o.colors) { b.className = 'dye'; b.style.background = css(v); b.setAttribute('aria-label', `${o.label} ${i + 1}`); } else b.textContent = v;
       b.onclick = () => { look[k] = i; if (k === 'hair') look.dye = dyes[i] ?? look.dye; dyes[look.hair] = look.dye; game.setLook(look); save(); for (const q of $('opts').children) q.show(); }; f.append(b);
     });
