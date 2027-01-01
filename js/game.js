@@ -46,11 +46,11 @@ const HIDE = 50; // seconds the last zombie can hide before it shows through the
 // on to them (N), skin: how close counts as touching, for the physics (m), press: how long the face is pressed on before the teeth
 // close (s), lost: how long it may be off before the bite is over (s), jerk: how hard the head is then thrown back (Ns), and
 // rip: how fast it must get away for a piece to come along (m/s).
-const BITE = { lean: 30, pull: 70, skin: 0.003, press: 0.25, lost: 0.4, jerk: [8, 34], rip: 3 };
+const BITE = { lean: 30, pull: 70, skin: 0.003, press: 0.25, lost: 0.4, jerk: [8, 34], rip: 4.3 };
 // Leaping. Whoever comes this near (near to far, m) is leapt at with this chance, and not thought about again for wait
 // seconds. up and over: how fast the legs push off upwards (m/s), on open ground and with something in the way, go: the most
 // forwards, air: how long it stays loose (s), slam: what hitting boards at speed does to them, for every m/s.
-const LEAP = { near: 1.4, far: 3.1, chance: 0.3, wait: 6, up: 2.3, over: 3.1, go: 4.2, air: 1.1, slam: 9 };
+const LEAP = { near: 1.4, far: 3.1, chance: 0.25, wait: 6, up: 2.3, over: 3.1, go: 4.2, air: 1.1, slam: 9 };
 const GLASS = 30, HOLDS = [0, 1, 2], MOUTH = [0, -0.06, -0.135];
 const xyz = v => ({ x: v.x, y: v.y, z: v.z }), nums = (a, n) => Array.isArray(a) && a.length === n && a.every(Number.isFinite), alive = o => o.alive;
 const t0 = V(), t1 = V(), t2 = V(), t3 = V(), q0 = new T.Quaternion(), S1 = V(1, 1, 1);
