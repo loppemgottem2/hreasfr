@@ -79,7 +79,7 @@ function build(layers, fine) {
   };
   // The skull: the head's own shape a little further in, narrower at the jaw, with its eyes and nose sunk in a bit.
   // A zombie's (layer 3) has its eyes further up and apart, behind the ones painted on.
-  const skull = (nw = 40, nh = 28, lay = 2, ex = 0.05, ey = 0.034) => {
+  const skull = (nw = 40, nh = 28, lay = 2, ex = 0.053, ey = 0.05) => {
     const at = (a, b) => { const d = [Math.sin(a) * Math.cos(b), Math.cos(a), Math.sin(a) * Math.sin(b)], e = 2.5, r = ((Math.abs(d[0]) / 0.119) ** e + (Math.abs(d[1]) / 0.129) ** e + (Math.abs(d[2]) / 0.113) ** e) ** (-1 / e), p = d.map(v => v * r), jaw = smooth(0.01, 0.1, -p[1]); p[0] *= 1 - 0.24 * jaw; if (p[2] < 0) p[2] += 0.016 * (1 - smooth(0.6, 1.1, Math.hypot((Math.abs(p[0]) - ex) / 0.034, (p[1] - ey) / 0.036))) + 0.01 * (1 - smooth(0.5, 1.1, Math.hypot(p[0] / 0.017, (p[1] + 0.02) / 0.02))); return [p[0], p[1] + 1.522, p[2]]; };
     const P = [], N = [], Q = [], h = 0.02; for (let j = 0; j <= nh; j++) for (let i = 0; i <= nw; i++) { const a = clamp(j / nh * Math.PI, 0.001, Math.PI - 0.001), b = i / nw * 6.28319, u = V(...at(a + h, b)).sub(V(...at(a - h, b))), w = V(...at(a, b + h)).sub(V(...at(a, b - h))), n = w.cross(u).normalize(); P.push(at(a, b)); N.push(n.toArray()); }
     for (let j = 0; j < nh; j++) for (let i = 0; i < nw; i++) { const a = j * (nw + 1) + i, b = a + nw + 1; Q.push(a, a + 1, b + 1, a, b + 1, b); } add({ P, N, Q }, lay, [0, 1]);
@@ -118,7 +118,7 @@ void main(){
   vec3 c = textureGrad(uT, uv, gx, gy).rgb;
   float nz = vn(vL.xy * 34. + vL.z * 27.) * .6 + vn(vL.zy * 71. + vL.x * 40.) * .4;
   if (lay > 1.5) { c = vec3(.88,.83,.7) * (.85 + .25 * nz); // bone; on the skull black eyes, nose and gaps between the teeth
-    if (part < .5 && vL.z < 0.) { vec2 f = vec2(abs(vL.x), vL.y - 1.522); float o = min(length((f - (lay > 2.5 ? vec2(.06, .063) : vec2(.051, .034))) / vec2(.031, .034)), length(vec2(f.x + max(0., f.y + .02) * .5, f.y + .02) / vec2(.014, .018))); if (abs(f.y + .076) < .014 && f.x < .047) o = min(o, abs(fract(f.x / .0157 + .5) - .5) > .11 ? 2. : 0.); c = mix(vec3(.015), c, smoothstep(.93, 1.03, o)); } }
+    if (part < .5 && vL.z < 0.) { vec2 f = vec2(abs(vL.x), vL.y - 1.522); float o = min(length((f - (lay > 2.5 ? vec2(.06, .063) : vec2(.053, .05))) / vec2(.031, .034)), length(vec2(f.x + max(0., f.y + .02) * .5, f.y + .02) / vec2(.014, .018))); if (abs(f.y + .076) < .014 && f.x < .047) o = min(o, abs(fract(f.x / .0157 + .5) - .5) > .11 ? 2. : 0.); c = mix(vec3(.015), c, smoothstep(.93, 1.03, o)); } }
   else if (lay > .5) c = mix(vec3(.62,.07,.07), vec3(.82,.24,.2), nz);
   if (lay > .5) { float q = 9.; for (int i = 0; i < NM; i++) { if (i >= uN) break; q = min(q, length(vL - uMA[i].xyz) - uMA[i].w); } if (q > .3) discard; }
   for (int i = 0; i < NM; i++) {
