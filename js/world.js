@@ -27,7 +27,7 @@ export class World {
     // A sloping slab: its top runs from y0 at z0 to y1 at z1. The stairs are one, just under the edges of the steps.
     const slope = (x0, x1, z0, z1, y0, y1, t, h, group) => { const a = -Math.atan2(y1 - y0, z1 - z0), l = Math.hypot(y1 - y0, z1 - z0) / 2; q.setFromAxisAngle(v.set(1, 0, 0), a); const c = v.set(0, h - t, 0).applyQuaternion(q); return w.createCollider(R.ColliderDesc.cuboid((x1 - x0) / 2, t, l).setTranslation((x0 + x1) / 2, (y0 + y1) / 2 + c.y, (z0 + z1) / 2 + c.z).setRotation(q).setFriction(1).setCollisionGroups(group)); };
     this.fixed = fixed; fixed(-20, -2, -20, W + 20, -0.4, D + 20);
-    for (const e of [[-1, 0, -1, D + 1], [W, W + 1, -1, D + 1], [0, W, -1, 0], [0, W, D, D + 1]]) fixed(e[0], -2, e[2], e[1], 60, e[3]); // nobody climbs out of the map
+    this.rim = new Set(); for (const e of [[-1, 0, -1, D + 1], [W, W + 1, -1, D + 1], [0, W, -1, 0], [0, W, D, D + 1]]) this.rim.add(fixed(e[0], -2, e[2], e[1], 60, e[3]).handle); // nobody climbs out of the map
     for (const b of this.solids) { b.s = 0; if (b.solid !== 'ray') fixed(b.x0, b.y0, b.z0, b.x1, b.y1, b.z1, b.cyl, b.y1 < 0.35 || b.deck); if (b.solid !== 'body') this.each(b.x0, b.z0, b.x1, b.z1, c => c.push(b)); }
     if (lay) for (const r of lay.ramps) { slope(r.x0, r.x1, r.z0, r.z1, r.y0, r.y1, 0.2, 0, GROUPS.floor); for (const x of r.rails) slope(x - 0.03, x + 0.03, r.z0, r.z1, r.y0, r.y1, 0.45, 0.95, GROUPS.wall); }
     this.solids = this.solids.filter(b => b.solid !== 'ray');
@@ -101,6 +101,11 @@ export class World {
       if (h) { h.n = v.fromArray(h.n).applyQuaternion(d.quat).toArray(); bt = h.t; best = h; h.mat = M.WOOD; h.door = d; h.th = Math.min(h.th, 0.09); }
     }
     return best;
+  }
+  // The nearest spot on anything a hand at p could touch, no further than max away: { p, d, col, floor }. skip: what not to count.
+  touch(p, max, skip, floor = true) {
+    const h = this.w.projectPoint({ x: p.x, y: p.y, z: p.z }, true, undefined, GROUPS.feel, undefined, undefined, c => !this.rim.has(c.handle) && (floor || c.collisionGroups() !== GROUPS.floor) && !skip?.(c)); if (!h) return null;
+    const q = new T.Vector3(h.point.x, h.point.y, h.point.z), d = h.isInside ? 0 : q.distanceTo(p); return d > max ? null : { p: q, d, col: h.collider };
   }
   sees(ax, ay, az, bx, by, bz) { // glass does not hide anyone
     const dx = bx - ax, dy = by - ay, dz = bz - az, l = Math.hypot(dx, dy, dz) || 1; let o = 0;

@@ -13,6 +13,7 @@ export const G = { WALL: 1, CHAR: 2, PROP: 4, HELD: 8, BITS: 16, DOOR: 32, LIMB:
 const SOLID = G.WALL | G.FLOOR;
 const grp = (m, f) => ((m << 16) | f) >>> 0;
 export const GROUPS = {
+  feel: grp(G.LIMB, SOLID | G.PROP | G.DOOR), // what a hand looking for a hold can feel
   wall: grp(G.WALL, 0xffff), floor: grp(G.FLOOR, 0xffff), char: grp(G.CHAR, SOLID | G.CHAR | G.LIMB | G.PROP | G.DOOR | G.DEAD), arm: grp(G.LIMB, SOLID | G.CHAR | G.LIMB | G.PROP | G.DOOR | G.DEAD),
   // Everything is solid to everything: the dead, what lies about, and everybody still walking.
   leg: grp(G.LIMB, SOLID | G.CHAR | G.LIMB | G.PROP | G.DOOR | G.DEAD),

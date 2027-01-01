@@ -4,7 +4,7 @@ import { MAPS, RESIST, M, W, D } from './map.js';
 import { World, gateBlocked, plankCount, boardBox, DT, R } from './world.js';
 import { Gfx, T, U } from './gfx.js';
 import { Char, MK, HAND_Z, paintPlayer, paintZombie, loom, cleanLook, SKIN } from './body.js';
-import { Doll, LEG, HOOKS, BAL, NIMBLE } from './doll.js';
+import { Doll, LEG, HAND_R, HOOKS, BAL, NIMBLE } from './doll.js';
 import { DEF, GUNS, MELEE, BLUNT, MARKS, FRAIL, PIECES, HEFT, FIST, KICK, HEAL, NAMES } from './items.js';
 import { input, readInput, endInput, clearInput } from './input.js';
 import { play, ear } from './audio.js';
@@ -49,6 +49,8 @@ const HIDE = 50; // seconds the last zombie can hide before it shows through the
 const BITE = { lean: 30, pull: 70, skin: 0.003, press: 0.25, lost: 0.4, jerk: [8, 34], rip: 4.3 };
 // Climbing, with the Grab button held: how firmly a hand keeps hold of a wall or the floor (newtons, for each metre it is
 // off, and the damping), and how strong the arm is that hauls the body along.
+// Grabbing with a hand (m): how close to it something has to be to count as touched, and how far round it a hold is looked for.
+const FEEL = { touch: HAND_R + 0.05, far: 0.42 };
 const CLIMB = { max: 1400, k: 3600, d: 90, ak: 1100, ad: 50, am: 525 };
 const STRONG = 1.25; // how much harder a player's hands and arms pull on what they hold than they used to
 const LIFT = 1.15; // and how much more of a heavy thing's weight they take, which still leaves it on the ground
@@ -531,6 +533,20 @@ export class Game {
   // wherever it is, with nothing in between; only what the thing lies on does not count. The rest goes by the chest.
   // items: only what can be picked up and used. any: the floor will do as well.
   reach(me, i, items, any) {
+    // What the hand touches comes first. Otherwise a hold close to it beats something else a good deal further off.
+    const n = any && this.feel(me, i, any); if (n && n.d < FEEL.touch) return n; const h = this.ahead(me, i, items, any === true); if (!n || !h) return h || n;
+    const small = h.kind === 'obj' && !h.ref.d.big; return h.p.distanceTo(this.handPos(me, i)) > n.d + (small ? any === true ? 0.45 : 9 : 0.2) ? n : h;
+  }
+  // The nearest thing round a hand that it could hold on to, whichever way it points: somebody, or any wall, furniture, window,
+  // board, door or loose thing. any: true for a hand in use, which takes the floor as well, 2 for one that hangs idle.
+  feel(me, i, any) {
+    const H = this.handPos(me, i); let best = null; for (const z of this.chars()) if (z !== me && z.alive && Math.hypot(z.x - me.x, z.pz - me.pz) < 1.5) { const h = z.ch.near(H); if (h && h.d < FEEL.touch && (!best || h.d < best.d)) best = { kind: 'char', ref: z, d: h.d, part: h.part, l: h.lp, p: z.ch.world(h.part, h.lp) }; } if (best) return best;
+    const find = c => { const b = c.parent(); return b && [...this.objs.values()].find(o => o.body?.handle === b.handle); }, n = this.world.touch(H, FEEL.far, c => { const o = find(c); return !!o && (!!o.held || !!o.d.scrap); }, any === true || !me.doll.up); if (!n) return null;
+    const p = n.d > 0.06 ? n.p.clone().lerp(H, 0.05 / n.d) : H.clone(), d = n.d, door = this.doors.find(q => q.col3?.handle === n.col.handle); if (door) return { kind: 'door', ref: door, d, p, l: n.p.clone().sub(door.pos).applyQuaternion(door.quat.clone().invert()).toArray() };
+    const o = find(n.col); if (o) return { kind: 'obj', ref: o, d, p }; const g = this.world.gates.find(q => q.cols?.some(c => c.handle === n.col.handle)); if (!g) return { kind: 'wall', d, p };
+    let k = g.cols.findIndex(c => c.handle === n.col.handle); for (let q = 0; q < 4; q++) if (g.planks >> q & 1 && k-- === 0) return { kind: 'gate', ref: g, q, d, p }; return { kind: 'wall', d, p, pane: g };
+  }
+  ahead(me, i, items, any) {
     const st = input.arm[i], at = st ? this.armDir(me, i) : Math.abs(wrapAngle(me.yaw - me.face)) < 0.8 ? fwd(me.yaw, me.pitch) : fwd(me.face, -0.5), S = st ? me.ch.world(2 + i, [0, 0, 0]) : this.first ? this.eye : me.ch.world(0, [0, 0, 0]), C = V(me.x, me.y + 0.2, me.pz), H = this.handPos(me, i), J = me.ch.world(2 + i, [0, 0, 0]); let best = null;
     const open = (a, p, over, less = 0.02) => { const q = p.clone().sub(a), n = q.length(); if (n < less + 0.01) return true; q.divideScalar(n); return !this.world.ray(a.x, a.y, a.z, q.x, q.y, q.z, n - less, false, over); };
     const see = (p, k) => { const q = p.clone().sub(C), n = q.length() || 1; q.divideScalar(n); const h = this.world.ray(C.x, C.y, C.z, q.x, q.y, q.z, n - 0.02); return !h || h.gate && h.gate === k && !h.glass || h.door && h.door === k; };
@@ -553,7 +569,7 @@ export class Game {
     return best;
   }
   take(me, i, h) {
-    const a = me.arms[i]; a.lock = true; a.reach = 0.35; a.target = h.p.clone();
+    const a = me.arms[i]; a.lock = true; a.reach = 0.35; a.target = h.p.clone(); a.pane = h.pane || null;
     if (h.kind === 'obj' && !h.ref.d.big) return this.act('take', { o: h.ref.id, h: i });
     const L = v => v.map(r3); if (h.kind === 'obj') { const o = h.ref, H = this.handPos(me, i).sub(o.pos).applyQuaternion(o.quat.clone().invert()), n = o.d.half; this.act('grip', { h: i, t: 'o', id: o.id, l: L([clamp(H.x, -n[0], n[0]), clamp(H.y, -n[1], n[1]), clamp(H.z, -n[2], n[2])]) }); }
     else if (h.kind === 'door') this.act('grip', { h: i, t: 'd', id: h.ref.key, l: L(h.l) }); else if (h.kind === 'char') this.act('grip', { h: i, t: 'c', id: h.ref.key, part: h.part, l: L(h.l) }); else if (h.kind === 'gate') this.act('grip', { h: i, t: 'b', id: h.ref.id, part: h.q, l: L(h.p.toArray()) }); else this.act('grip', { h: i, t: 'w', id: 0, l: L(h.p.toArray()) });
@@ -568,7 +584,7 @@ export class Game {
     if (first) { me.letGo = false; for (const a of me.arms) a.shut = false; } else if (me.letGo) return; // a hand told to let go or drop stays empty until the button is pressed again
     if (!first) for (const i of [0, 1]) if (input.arm[i] && !me.arms[i].on && this.grip(me.key, i)?.t === 'w') { this.act('let', { h: i }); me.arms[i].next = this.time + REACH; }
     for (const i of used) if (open(i) && (first || me.arms[i].reach <= 0 && !(me.arms[i].next > this.time))) { const h = this.reach(me, i, false, true); if (h) { this.take(me, i, h); got = true; } }
-    if (first) me.press = this.time; if (!used.length && (first || this.time - me.press > REACH)) { const free = [1, 0].filter(i => open(i) && (first || me.arms[i].reach <= 0)); for (const i of free) { const h = this.reach(me, i); if (!h || first && (got && !(h.kind === 'obj' && h.ref.d.big || h.kind === 'char' || h.kind === 'gate') || h.kind === 'wall' && free.length < 2)) continue; this.take(me, i, h); got = true; } }
+    if (first) me.press = this.time; if (!used.length && (first || this.time - me.press > REACH)) { const had = this.grip(me.key, 0) || this.grip(me.key, 1), free = [1, 0].filter(i => open(i) && (first || me.arms[i].reach <= 0)); for (const i of free) { let h = first && !got && this.reach(me, i); if (h?.kind !== 'obj') h = this.reach(me, i, false, 2); if (!h || first && (got && h.kind === 'obj' && !h.ref.d.big || had && h.kind === 'wall')) continue; this.take(me, i, h); got = true; } }
     if (first && !got) for (const i of used.length ? used : [0, 1]) if (this.grip(me.key, i)) { this.act('let', { h: i }); me.letGo = true; }
   }
   hand(me, i, dt) {
@@ -578,6 +594,7 @@ export class Game {
       const by = Math.abs(wrapAngle(me.yaw - (me.doll.up ? me.doll.yaw : me.face))), t = me.aim && me.aim.clone().sub(this.handPos(me, i)).normalize(); a.late = (a.late || 0) + dt;
       if (a.late < 1.6 && (by > 1.2 || o && GUNS[o.kind] && !input.arm[i] && t && this.armDir(me, i).dot(t) < 0.985)) use = edge = false; else if (by > 1.2 && !raw) { use = edge = false; a.want = 0; } else { if (a.want > 0) use = edge = true; a.want = 0; }
     } else a.late = 0;
+    if (g?.t === 'w' && a.pane && !a.pane.glass) this.act('let', { h: i }); // the window it held on to is gone
     if (input.drop[i]) { a.shut = true; if (o) this.toss(me, i, o, 1.5); else if (g) this.act('let', { h: i }); return; }
     if (g) { if (edge) { if (g.t === 'b') { g.pull += 0.35; me.doll.hit(1, fwd(me.face).multiplyScalar(-16).toArray()); } else { const f = fwd(me.face, 0.15).multiplyScalar(g.t === 'c' ? 48 : g.t === 'o' ? 34 : 20); a.sw = { t: 0.12, T: FIST.time, fist: true }; this.act('let', { h: i, v: g.t === 'w' ? undefined : f.toArray().map(r2) }); } } }
     else if (o && GUNS[o.kind]) {
